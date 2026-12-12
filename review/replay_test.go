@@ -82,7 +82,7 @@ func TestReplayRunningAndUntimedJobs(t *testing.T) {
 
 func TestDemoReplayMatchesWorkflow(t *testing.T) {
 	t.Setenv("PATH", "")
-	for _, pr := range demoPRs() {
+	for _, pr := range demoPRs("ja") {
 		for _, run := range pr.WorkflowRuns() {
 			r, err := LoadReplay(t.Context(), DefaultView(), run)
 			if err != nil || r.Duration <= 0 || len(r.Jobs) != len(run.Jobs) {

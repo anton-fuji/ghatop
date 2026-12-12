@@ -12,16 +12,23 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
 </p>
 
-<p align="center">GitHub Actions and pull requests in your terminal.</p>
+<p align="center">Inspect failed GitHub Actions jobs and review pull request diffs in your terminal.</p>
 
 <p align="center">
   <a href="README.ja.md">日本語</a> ·
+  <a href="#keys">Keys</a> ·
+  <a href="#replay-a-workflow">Replay</a> ·
+  <a href="#send-ci-failures-to-codex">Codex</a> ·
   <a href="#theme-reference">Themes</a>
+</p>
+
+<p align="center">
+  <a href="assets/ghatop-demo.gif"><img src="assets/ghatop-demo.gif" width="100%" alt="ghatop demo showing a failed PR check, its test log, the dependency graph, and a replay of the workflow."></a>
 </p>
 
 ## Quick start
 
-Requires Go 1.27.5 or newer on macOS or Linux. The demo uses sample data and needs no GitHub sign-in.
+Use Go 1.27.5 or later on macOS or Linux. The demo uses sample data and needs no GitHub sign-in.
 
 ```sh
 git clone https://github.com/anton-fuji/ghatop.git
@@ -29,31 +36,69 @@ cd ghatop
 go run ./cmd/ghatop demo --lang en
 ```
 
-Press `4` for checks, then `gw` to open the workflow graph. Press `?` for keyboard help.
+**Inspect a failure in the demo**
+
+1. On the first PR, press `4` then `Enter` to open the failed job’s log.
+2. Press `Esc` to return to Checks. Use `gw` for the dependency graph or `gr` to replay the run.
+
+Press `?` for help or `q` to quit.
 
 ## Connect to GitHub
 
-Install the GitHub CLI (`gh`) and sign in with `gh auth login`.
-
-From the ghatop source directory, run `go install ./cmd/ghatop` and make sure the Go binary directory is on your `PATH`.
+Install the GitHub CLI (`gh`) and make sure the Go binary directory is on your `PATH`. From the ghatop checkout above, run these commands.
 
 ```sh
-ghatop
+go install ./cmd/ghatop
+gh auth login
 ```
 
-Run `ghatop` in a Git checkout to open its GitHub `origin` and load all open PRs, following GitHub’s pages automatically. Outside a checkout, it opens the demo. To choose a repository explicitly or see only PRs with a review requested from you, use the `github` subcommand.
+Switch to the repository you want to review and choose a command. The interface defaults to Japanese. Press `Space` then `l` to switch to English.
 
-```sh
-go run ./cmd/ghatop github --repo OWNER/REPO --lang en
-```
+| Command | Pull requests fetched |
+| --- | --- |
+| `ghatop` | All open PRs in the current repository |
+| `ghatop github` | Open PRs that need your review in the current repository |
+| `ghatop github --repo OWNER/REPO --scope all` | All open PRs in the specified repository |
 
-In the `github` subcommand, add `--scope all` to include all open PRs. The list initially shows PRs with failed checks. If the filter hides any loaded PRs, the list shows the count. Press `f` to change the filter.
+Without `--repo`, ghatop uses the checkout’s GitHub `origin`. It fetches successive pages automatically. Outside a Git checkout, running `ghatop` opens the demo.
 
-GitHub views refresh every 30 seconds. With `ghatop github`, pass `--refresh 10s` to change the interval (5 seconds minimum) or `--refresh 0` to turn off polling. Press `r` to refresh once. Add `--watch-ci` when you want automatic reports to an agent.
+**The list initially shows only PRs with failed checks.** If the filter hides any PRs, the list shows how many. Press `f` once to see all fetched PRs.
 
-The Checks tab puts failed jobs first and shows their dependencies when the workflow definition is available. Open the CI Booth with `Space` then `b` for a rundown of failed and skipped jobs. Use the Conversation and Files tabs to read the PR discussion and diff.
+The header counts PRs by CI status. When space permits, a separate meter below the list counts individual checks.
 
-In Checks or the workflow graph, use `{` and `}` to select a failed job and press Enter to open its log. The viewer starts at the failed step when it can identify one. Use `/` to search, `n` and `N` to move between matches, and Esc to return. If a matrix job has multiple failed instances, switch between them with `[` and `]`.
+GitHub data refreshes every 30 seconds. Press `r` to refresh now. Use `ghatop github --refresh 10s` to change the interval (minimum 5 seconds) or `--refresh 0` to disable polling.
+
+## Keys
+
+| Key | Action |
+| --- | --- |
+| `h` / `l` | Focus the PR list or the details |
+| `j` / `k`, `gg` / `G` | Move or scroll, jump to the top or bottom |
+| `1` / `2` / `3` / `4` | Overview / conversation / diff / checks |
+| `[` / `]` | Switch files or workflow runs |
+| `f` / `r` | Cycle CI filters / refresh now |
+| `K` | Show the full PR title |
+| `gw` / `Space b` | Workflow graph / CI Booth |
+| `/`, `n` / `N` | Find a PR and move between matches |
+| `:` / `Ctrl+P` | Command palette |
+| `Space l` | Switch Japanese and English |
+| `?` / `q` | Keyboard help / quit |
+
+### Inspect a failed job
+
+Press `4` to see failed jobs first. When the workflow definition is available, `gw` shows job dependencies. Press `Space` then `b` to open the CI Booth for a rundown of failed and skipped jobs.
+
+1. In Checks or the graph, select a failed job with `{` / `}` and press `Enter`. The log opens at the failed step when available.
+2. Search with `/` and jump between matches with `n` / `N`. For matrix jobs, use `[` / `]` to switch between failed instances.
+3. Press `Esc` to return.
+
+### Mouse controls
+
+In terminals with SGR mouse support, click a PR to select it or double-click to open its details. Click a tab to switch views. Double-click a failed job in Overview, Checks, or the workflow graph to open its log.
+
+Scroll the pane under the pointer with the wheel. Drag the divider to resize the panes for this session. Click outside help or the command palette to dismiss it. Clicking a command selects it. Press `Enter` to run it.
+
+Run `ghatop --mouse=false` to use native terminal text selection. To disable mouse handling by default, set `mouse: false` at the top level of `config.yaml`. Command-line flags take precedence, so `ghatop demo --mouse=true` enables it for one session.
 
 ## Replay a workflow
 
@@ -72,21 +117,29 @@ You can also click or drag the progress bar. Use `:ci-send` for manual sharing w
 
 ## Send CI failures to Codex
 
-Run `hc ls` in Herdr to find the name or terminal address of a Codex session.
+Ask Codex to diagnose a failure and suggest a next step. ghatop does not edit or push code.
+
+The example below fetches PRs that need your review. Add `--scope all` for all open PRs.
+
+Run `hc ls` in Herdr. Replace `SESSION` with the name or terminal address of the Codex session.
 
 ```sh
-go run ./cmd/ghatop github --repo OWNER/REPO --lang en --agent SESSION
+ghatop github --repo OWNER/REPO --lang en --agent SESSION
 ```
 
-Press `Space` then `c`, or run `:ci-send`, to send job details and available links for the selected PR. In Checks, this sends failures from the selected run. In the log viewer, `Space` then `c` sends just the open job and the failed step name when available.
+Press `Space` then `c`, or run `:ci-send`, to send failed job details and available links.
 
-With `--watch-ci 30s`, the first successful fetch sets a baseline. Subsequent fetches report new failures, including those still failing when you restart. The minimum interval is 15 seconds. A busy agent gets a retry. Up to four destinations can receive reports in parallel, one report at a time per destination.
+| View | What gets sent |
+| --- | --- |
+| Overview, Conversation, Files | Failed jobs on the selected PR |
+| Checks, Graph, Replay | Failed jobs in the selected run |
+| Log | Only the open job, including the failed step name when available |
 
-### Restarting ghatop
+### Report new failures automatically
 
-With `--agent`, ghatop saves delivery history and queued manual reports under `$XDG_STATE_HOME/ghatop/ci` (default `~/.local/state/ghatop/ci`). State is private to the current user and scoped by repository, PR scope and agent setting. Only one instance can use the same state at a time. Run without `--agent` to open another view.
+With `--watch-ci 30s`, the first successful fetch sets a baseline. Subsequent fetches report new failures, including those still failing when you restart. The minimum interval is 15 seconds. `--watch-ci` takes precedence over `--refresh`.
 
-On restart, ghatop checks pending reports against current failures, commit and destination. Reports interrupted mid-send require manual confirmation to avoid duplicates. To resend, select the failure and use `:ci-send`. The state file contains identifiers, delivery status and pending step names, without raw logs or PR descriptions.
+ghatop retries delivery when a session is busy. Up to four destinations can receive reports in parallel, one report at a time per destination.
 
 ### Route failures by worktree
 
@@ -96,37 +149,28 @@ Run this in the checkout whose GitHub `origin` you want to monitor.
 ghatop github --scope all --agent auto --watch-ci 30s
 ```
 
-ghatop matches the PR branch to a local Git worktree and looks for exactly one live Herdr Codex session in that directory or a subdirectory. It skips forks, detached checkouts and ambiguous matches. It checks the destination again before sending. A busy session can receive a retry. A different session cannot take over a pending report automatically.
+ghatop matches the PR branch to a local Git worktree and looks for exactly one live Herdr Codex session in that directory or a subdirectory. It skips forks, detached checkouts and ambiguous matches.
 
-Omit `--watch-ci` to inspect the matches and send manually. The list and Overview show the session address and delivery status. After a report, ghatop watches for a new commit and passing checks while the PR remains in the loaded set. Press `f` to see recovered PRs. Reports request a diagnosis and a proposed next step. ghatop does not edit or push code.
+It checks the destination again before sending. A busy session can receive a retry. A different session cannot take over a pending report automatically.
 
-## Keys
+Omit `--watch-ci` to inspect the matches and send manually. The list and Overview show the session address and delivery status.
 
-| Key | Action |
-| --- | --- |
-| `h` / `l` | Focus the PR list or the details |
-| `j` / `k`, `gg` / `G` | Move or scroll, jump to the top or bottom |
-| `1` / `2` / `3` / `4` | Overview / conversation / diff / checks |
-| `[` / `]` | Switch files or workflow runs |
-| `gw` / `Space b` | Workflow graph / CI Booth |
-| `/`, `n` / `N` | Find a PR and move between matches |
-| `:` / `Ctrl+P` | Command palette |
-| `Space l` | Switch Japanese and English |
-| `?` / `q` | Keyboard help / quit |
+After a report, ghatop watches for a new commit and passing checks while the PR remains in the loaded set. Press `f` to see recovered PRs.
 
-## Mouse controls
+<details>
+<summary>Restarting ghatop</summary>
 
-Run `ghatop --mouse=false` to use native terminal text selection. To disable mouse handling by default, set `mouse: false` at the top level of `config.yaml`. Command-line flags take precedence, so `ghatop demo --mouse=true` enables it for one session.
+With `--agent`, ghatop saves delivery history and queued manual reports under `$XDG_STATE_HOME/ghatop/ci` (default `~/.local/state/ghatop/ci`). State is private to the current user and scoped by repository, PR scope and agent setting. Only one instance can use the same state at a time. Run without `--agent` to open another view.
 
-In terminals with SGR mouse support, click a PR to select it or double-click to open its details. Click a tab to switch views. Double-click a failed job in Overview, Checks, or the workflow graph to open its log.
+On restart, ghatop checks pending reports against current failures, commit and destination. Reports interrupted mid-send require manual confirmation to avoid duplicates. To resend, select the failure and use `:ci-send`. The state file contains identifiers, delivery status and pending step names, without raw logs or PR descriptions.
 
-Scroll the pane under the pointer with the wheel. Drag the divider to resize the panes for this session. Click outside help or the command palette to dismiss it. Clicking a command selects it. Press `Enter` to run it.
+</details>
 
 ## Appearance and saved views
 
 The default theme inherits your terminal colors and background, including transparency. Use `--theme dark` for the built-in dark theme, or see the [theme reference](#theme-reference) for YAML configuration.
 
-Press `Space` then `a` and try “add reviewers” in the offline editor. With `--ai codex`, a signed-in Codex CLI receives your request, the focused pane, and the current layout settings. Save the view with `Ctrl+S` or `:w` and reopen it with `go run ./cmd/ghatop open .tui/review.json`.
+Press `Space` then `a` and try “add reviewers” in the offline editor. With `--ai codex`, a signed-in Codex CLI receives your request, the focused pane, and the current layout settings. Save the view with `Ctrl+S` or `:w` and reopen it with `ghatop open .tui/review.json`.
 
 ## Theme reference
 

@@ -15,7 +15,7 @@ func ResolveSource(name string, sources map[string]Source) (Source, error) {
 	}
 	switch name {
 	case "demo":
-		return func(context.Context, View) ([]PR, error) { return demoPRs(), nil }, nil
+		return func(_ context.Context, view View) ([]PR, error) { return demoPRs(view.Locale), nil }, nil
 	case "github":
 		return fetchGitHub, nil
 	default:

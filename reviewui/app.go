@@ -185,12 +185,14 @@ func Run(ctx context.Context, opts Options) error {
 			}
 		}()
 	}
+	var fetchedLocale string
 	refresh := func(automatic bool) {
 		if a.loading {
 			return
 		}
 		a.loading = true
 		view := a.View
+		fetchedLocale = view.Locale
 		autoRoute := a.Agent == "auto"
 		go func() {
 			requestCtx, stop := context.WithTimeout(ctx, 2*time.Minute)
@@ -233,6 +235,10 @@ func Run(ctx context.Context, opts Options) error {
 		a.width, a.height, err = terminal.Size()
 		if err != nil {
 			return err
+		}
+		// Only the built-in demo has translated fixture titles.
+		if a.View.Source == "demo" && a.Sources["demo"] == nil && fetchedLocale != a.View.Locale {
+			refresh(true)
 		}
 		syncPage()
 		if err := renderer.Draw(a.frame()); err != nil {

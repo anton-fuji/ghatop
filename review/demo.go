@@ -8,11 +8,15 @@ import (
 
 func demoCheck(name string, state Filter) Check { return Check{Name: name, State: state} }
 
-func demoPRs() []PR {
+func demoPRs(locale string) []PR {
+	orders, invoices := "注文一覧にステータスフィルターを追加", "請求書のプレビューで日本語の桁揃えを修正"
+	if locale == "en" {
+		orders, invoices = "Filter orders by status", "Align Japanese invoice text"
+	}
 	prs := []PR{
-		{Number: 128, Title: "注文一覧にステータスフィルターを追加", Author: "aoi", Head: "feat/order-filters", Reviewers: []string{"ren", "platform"}, Checks: []Check{demoCheck("test / integration", Failing), demoCheck("test / unit", Passing), demoCheck("lint / go", Passing)}},
+		{Number: 128, Title: orders, Author: "aoi", Head: "feat/order-filters", Reviewers: []string{"ren", "platform"}, Checks: []Check{demoCheck("test / integration", Failing), demoCheck("test / unit", Passing), demoCheck("lint / go", Passing)}},
 		{Number: 126, Title: "Stream logs without blocking input", Author: "ren", Head: "feat/live-logs", Reviewers: []string{"aoi"}, Checks: []Check{demoCheck("test / race", Failing), demoCheck("build / macOS", Passing), demoCheck("build / Linux", Passing)}},
-		{Number: 124, Title: "請求書のプレビューで日本語の桁揃えを修正", Author: "mei", Head: "fix/invoice-width", Reviewers: []string{"aoi", "ui"}, Checks: []Check{demoCheck("snapshot / japanese", Failing), demoCheck("test / unit", Passing)}},
+		{Number: 124, Title: invoices, Author: "mei", Head: "fix/invoice-width", Reviewers: []string{"aoi", "ui"}, Checks: []Check{demoCheck("snapshot / japanese", Failing), demoCheck("test / unit", Passing)}},
 		{Number: 122, Title: "Document the keyboard shortcuts", Author: "haru", Head: "docs/keyboard", Checks: []Check{demoCheck("docs / links", Passing)}},
 		{Number: 119, Title: "Keep scroll position when data refreshes", Author: "sora", Head: "fix/refresh-scroll", Checks: []Check{demoCheck("test / integration", Pending), demoCheck("lint / go", Passing)}},
 	}
