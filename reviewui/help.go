@@ -1,0 +1,170 @@
+package reviewui
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/anton-fuji/ghatop/screen"
+)
+
+type helpBinding struct {
+	keys        string
+	description message
+}
+
+type helpGroup struct {
+	title    message
+	bindings []helpBinding
+}
+
+var helpGroups = []helpGroup{
+	{message{"移動", "Navigation"}, []helpBinding{
+		{"j / k · ↓ / ↑", message{"下 / 上へ移動", "Move down / up"}},
+		{"h / l", message{"一覧 / 詳細", "List / details"}},
+		{"gg / G", message{"先頭 / 末尾へ", "Jump to the first / last row"}},
+		{"Tab", message{"一覧⇄詳細", "Switch panes"}},
+		{"Ctrl+U / Ctrl+D", message{"半画面上 / 下へ", "Scroll half a page up / down"}},
+		{"Ctrl+B / Ctrl+F", message{"1画面上 / 下へ", "Scroll one page up / down"}},
+	}},
+	{message{"PRを探す・読む", "Find and read PRs"}, []helpBinding{
+		{"/", message{"番号・タイトル・作成者で検索", "Find by number, title, or author"}},
+		{"n / N · :noh", message{"次 / 前の検索結果。:noh で解除", "Next / previous match. :noh clears the search"}},
+		{"f · r", message{"CIの絞り込み / 再取得", "Cycle the CI filter / refresh"}},
+		{"1–4", message{"概要・会話・差分・チェック", "Overview, Conversation, Files, Checks"}},
+		{"gt / gT", message{"次 / 前のタブ", "Next / previous tab"}},
+		{"K", message{"選択中のPRタイトルを全文表示", "Read the selected PR's full title"}},
+	}},
+	{message{"差分とCI", "Diffs and CI"}, []helpBinding{
+		{"[ / ]", message{"前 / 次のファイルまたは実行", "Previous / next file or workflow run"}},
+		{"gw", message{"チェックの依存関係を図で見る", "Toggle the workflow dependency graph"}},
+		{"Space b", message{"CI実況席を切り替え", "Toggle the CI Booth"}},
+		{"Space c", message{"失敗を指定したエージェントに共有", "Send failures to the configured agent"}},
+		{"Esc", message{"図や実況席からチェック一覧へ戻る", "Return from the graph or booth to Checks"}},
+	}},
+	{message{"画面設定", "View settings"}, []helpBinding{
+		{": · Ctrl+P", message{"コマンドパレット", "Open the command palette"}},
+		{"Space a · :ai", message{"画面の表示項目を編集", "Edit the view with the configured editor"}},
+		{"Space l · :lang", message{"日本語 / 英語を切り替え", "Switch Japanese / English"}},
+		{":w · Ctrl+S", message{"画面設定を保存", "Save the view"}},
+		{":q · :wq", message{"終了 / 保存して終了", "Quit / save and quit"}},
+	}},
+}
+
+type helpRow struct {
+	keys, text string
+	section    bool
+}
+
+func (a *app) helpRows(width int) []helpRow {
+	const keyColumn = 20
+	var rows []helpRow
+	for i, group := range helpGroups {
+		if i > 0 {
+			rows = append(rows, helpRow{})
+		}
+		rows = append(rows, helpRow{text: group.title.text(a.View.Locale), section: true})
+		for _, binding := range group.bindings {
+			room := width - keyColumn
+			gutter := keyColumn
+			if width < 50 {
+				gutter = screen.TextWidth(binding.keys) + 2
+				room = width - gutter
+			}
+			if room < 13 {
+				rows = append(rows, helpRow{keys: binding.keys})
+				for _, text := range screen.WrapWords(binding.description.text(a.View.Locale), width-2) {
+					rows = append(rows, helpRow{text: "  " + text})
+				}
+				continue
+			}
+			for i, text := range screen.WrapWords(binding.description.text(a.View.Locale), room) {
+				if i == 0 {
+					pad := gutter - screen.TextWidth(binding.keys)
+					rows = append(rows, helpRow{keys: binding.keys, text: strings.Repeat(" ", pad) + text})
+				} else {
+					rows = append(rows, helpRow{text: strings.Repeat(" ", gutter) + text})
+				}
+			}
+		}
+	}
+	return rows
+}
+
+func helpPageSize(height int) int {
+	if height < 16 {
+		return max(1, height-7)
+	}
+	return max(1, height-max(2, min(8, height/4))-3)
+}
+
+func popupWidth(w int) int {
+	if w < 28 {
+		return w - 2
+	}
+	if w < 56 {
+		return w - 4
+	}
+	return min(76, w-12)
+}
+
+func (a *app) drawPopupContext(c *screen.Canvas, y, width int) {
+	if !a.detailFocus && !a.titleOpen {
+		if pr, ok := a.selectedPR(); ok {
+			c.Fill(0, y, width, 1, style(ink, base, false))
+			c.Text(2, y, width-4, fmt.Sprintf("#%d  %s", pr.Number, pr.Title), style(link, base, true))
+		}
+	}
+}
+
+func drawPopupFrame(c *screen.Canvas, x, y, width, height int, title, scroll string) {
+	c.Fill(x, y, width, height, style(ink, chrome, false))
+	border := style(link, chrome, false)
+	edge := strings.Repeat("─", width-2)
+	c.Text(x, y, width, "╭"+edge+"╮", border)
+	c.Text(x, y+height-1, width, "╰"+edge+"╯", border)
+	for row := y + 1; row < y+height-1; row++ {
+		c.Text(x, row, 1, "│", border)
+		c.Text(x+width-1, row, 1, "│", border)
+	}
+	c.Text(x+2, y, width-6, title, style(ink, chrome, true))
+	c.Text(x+width-3, y, 1, scroll, style(link, chrome, true))
+}
+
+func (a *app) drawHelp(c *screen.Canvas) {
+	w, h := c.Size()
+	width := popupWidth(w)
+	contentWidth := width - 4
+	rows := a.helpRows(contentWidth)
+	visible := min(len(rows), helpPageSize(h))
+	height := visible + 3
+	x, y := (w-width)/2, (h-height)/2
+	if h < 16 {
+		y = 3
+		a.drawPopupContext(c, y-1, w)
+	}
+	a.helpTop = min(a.helpTop, len(rows)-visible)
+	title := a.tr(" キー操作 ", " Keyboard shortcuts ")
+	if screen.TextWidth(title) > width-6 {
+		title = a.tr(" ヘルプ ", " Help ")
+	}
+	drawPopupFrame(c, x, y, width, height, title, scrollIndicator(a.helpTop, len(rows), visible))
+
+	for i, row := range rows[a.helpTop : a.helpTop+visible] {
+		rowY := y + 1 + i
+		if row.section {
+			c.Text(x+2, rowY, contentWidth, row.text, style(link, chrome, true))
+			continue
+		}
+		keyWidth := screen.TextWidth(row.keys)
+		c.Text(x+2+keyWidth, rowY, contentWidth-keyWidth, row.text, style(ink, chrome, false))
+		c.Text(x+2, rowY, keyWidth, row.keys, style(muted, chrome, true))
+	}
+	hint := a.tr("jk 移動  gg/G 先頭/末尾  Esc / ? 閉じる", "jk Scroll  gg/G Ends  Esc / ? Close")
+	if screen.TextWidth(hint) > width-2 {
+		hint = a.tr("jk gg/G  Esc/? 閉じる", "jk gg/G  Esc/? Close")
+	}
+	if screen.TextWidth(hint) > width-2 {
+		hint = "jk gg/G Esc/?"
+	}
+	c.Text(x+1, y+height-2, width-2, hint, style(link, chrome, false))
+}
