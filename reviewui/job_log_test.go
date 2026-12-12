@@ -2,6 +2,7 @@ package reviewui
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/anton-fuji/ghatop/review"
@@ -55,5 +56,55 @@ func TestJobLogSharesTheDisplayedMatrixInstance(t *testing.T) {
 	a.openJobLog()
 	if a.jobLog == nil || a.jobLog.target().Check.JobID != 23 {
 		t.Fatalf("navigation did not choose the next failed job: %+v", a.jobLog)
+	}
+}
+
+func TestLogSearchLocatesStartAcrossRows(t *testing.T) {
+	v := &jobLogView{targets: []review.CIFailure{{}}, match: -1}
+	log := review.JobLog{Lines: []string{
+		strings.Repeat("x", 239) + "FAIL",
+		"\t" + strings.Repeat("界", 33) + "失敗",
+	}}
+	v.wrap(log, 24)
+	a := app{jobLog: v, pages: map[pageKey]pageData{v.key(): {log: log}}}
+	for query, want := range map[string]int{"fail": 9, "失敗": 13, "ail": 10} {
+		a.searchJobLog(query)
+		if v.top != want {
+			t.Errorf("search %q landed on row %d, want %d", query, v.top, want)
+		}
+	}
+}
+
+func TestLogPaletteKeepsJobUntilCommandExecutes(t *testing.T) {
+	a := mouseApp()
+	a.openTab(checksTab)
+	a.openJobLog()
+	log := a.jobLog
+	if log == nil {
+		t.Fatal("expected log")
+	}
+	typeKeys := func(keys string) {
+		t.Helper()
+		for _, key := range keys {
+			if a.handleKey(t.Context(), key, nil, nil, nil) || a.jobLog != log {
+				t.Fatalf("left log while typing %q", keys)
+			}
+		}
+	}
+	typeKeys(":ci-s\r")
+	if a.prompt != commandPrompt || string(a.input) != "ci-send" || a.ciStatus != (message{}) {
+		t.Fatal("partial command should only complete")
+	}
+	typeKeys("\r")
+	if a.prompt != noPrompt || !strings.Contains(a.ciStatus.en, "--agent") {
+		t.Fatal("ci-send not dispatched")
+	}
+	typeKeys("\x10find\r")
+	if a.prompt != logSearchPrompt {
+		t.Fatal("Ctrl+P find did not search the log")
+	}
+	typeKeys("\x1b:quit")
+	if a.prompt != commandPrompt || !a.handleKey(t.Context(), '\r', nil, nil, nil) {
+		t.Fatal("quit should require Enter")
 	}
 }

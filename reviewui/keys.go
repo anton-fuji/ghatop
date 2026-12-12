@@ -67,6 +67,8 @@ func (a *app) handleKey(ctx context.Context, key rune, refresh func(bool), edit 
 		a.handleHelpKey(key)
 	case a.titleOpen:
 		return a.handleTitleKey(key)
+	case key == ':' || key == 16: // Ctrl+P
+		a.openPrompt(commandPrompt, "")
 	case key == 'q':
 		return true
 	case key == sendCI:
@@ -136,8 +138,6 @@ func (a *app) handleViewKey(key rune, refresh func(bool)) bool {
 		}
 	case '/', 's':
 		a.openPrompt(searchPrompt, "")
-	case ':', 16: // Ctrl+P
-		a.openPrompt(commandPrompt, "")
 	case clearSearch:
 		a.query = ""
 		a.reconcile()

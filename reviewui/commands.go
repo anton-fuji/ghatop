@@ -16,13 +16,36 @@ func commandQuery(input []rune) string {
 	return strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(string(input)), ":"))
 }
 
+func (a *app) paletteMatches(query string) []binding {
+	if a.jobLog == nil {
+		return commandMatches(query, a.View.Locale)
+	}
+	// Only offer commands that can run without leaving the displayed job.
+	var commands []binding
+	for _, key := range []rune{'/', sendCI, 'r', toggleLanguage, '?', 'q'} {
+		command := keymap.byAction[key]
+		switch key {
+		case '/':
+			command.description = message{"ログを検索", "Find in log"}
+		case 'r':
+			command.description = message{"ログを再取得", "Reload log"}
+		}
+		commands = append(commands, command)
+	}
+	return matchCommands(commands, query, a.View.Locale)
+}
+
 func commandMatches(query, locale string) []binding {
+	return matchCommands(keymap.commands, query, locale)
+}
+
+func matchCommands(commands []binding, query, locale string) []binding {
 	query = strings.ToLower(query)
 	if query == "" {
-		return keymap.commands
+		return commands
 	}
 	var exact, prefix, related []binding
-	for _, c := range keymap.commands {
+	for _, c := range commands {
 		switch {
 		case c.matchesExactly(query):
 			exact = append(exact, c)
@@ -39,7 +62,7 @@ func commandMatches(query, locale string) []binding {
 
 func (a *app) commandKey(key rune) (rune, bool) {
 	query := commandQuery(a.input)
-	matches := commandMatches(query, a.View.Locale)
+	matches := a.paletteMatches(query)
 	switch key {
 	case term.Up, term.Down, 14, 16:
 		if len(matches) > 0 {
@@ -73,7 +96,7 @@ func (a *app) commandKey(key rune) (rune, bool) {
 func (a *app) drawCommandPalette(c *screen.Canvas) {
 	w, h := c.Size()
 	width := popupWidth(w)
-	matches := commandMatches(commandQuery(a.input), a.View.Locale)
+	matches := a.paletteMatches(commandQuery(a.input))
 	descriptionRows := 0
 	if width < 40 && h >= 10 && len(matches) > 0 {
 		descriptionRows = 1

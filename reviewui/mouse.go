@@ -214,7 +214,11 @@ func (m *mouseState) footerTargets(x, y, width int, segment string) {
 		if size > width {
 			break
 		}
-		if key, ok := keymap.footer[word]; ok {
+		if word == "{}" {
+			for i, brace := range word {
+				m.add(x+i, y, 1, 1, mouseTarget{key: keymap.footer[string(brace)]})
+			}
+		} else if key, ok := keymap.footer[word]; ok {
 			m.add(x, y, size, 1, mouseTarget{key: key})
 		}
 		x += size + 1

@@ -131,16 +131,21 @@ func (a *app) nextLogMatch(backward, includeCurrent bool) {
 	query := strings.ToLower(view.query)
 	for offset := first; offset < len(log.Lines)+first; offset++ {
 		line := (start + step*offset + len(log.Lines)) % len(log.Lines)
-		if !strings.Contains(strings.ToLower(log.Lines[line]), query) {
+		// Use the same tab expansion as WrapText. A match can span several rows.
+		text := strings.ReplaceAll(log.Lines[line], "\t", "    ")
+		offset := strings.Index(strings.ToLower(text), query)
+		if offset < 0 {
 			continue
 		}
 		view.match = line
 		view.top = view.rowAt(line)
 		for i := view.top; i < len(view.rows) && view.rows[i].line == line; i++ {
-			if strings.Contains(strings.ToLower(view.rows[i].text), query) {
+			size := len(strings.ToLower(view.rows[i].text))
+			if offset < size {
 				view.top = i
 				break
 			}
+			offset -= size
 		}
 		a.status = message{fmt.Sprintf("検索結果 · %d行", line+1), fmt.Sprintf("Match · line %d", line+1)}
 		return

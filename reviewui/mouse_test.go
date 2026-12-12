@@ -190,3 +190,32 @@ func TestMouseDoesNotTypeIntoPrompts(t *testing.T) {
 		}
 	}
 }
+
+func TestFooterJobClicks(t *testing.T) {
+	for _, width := range []int{32, 120} {
+		a := mouseApp()
+		a.width = width
+		a.openTab(checksTab)
+		a.frame()
+		var left, right image.Rectangle
+		for _, target := range a.mouse.targets {
+			switch target.key {
+			case '{':
+				left = target.area
+			case '}':
+				right = target.area
+			}
+		}
+		if left.Dx() != 1 || right.Dx() != 1 || left.Min.Add(image.Pt(1, 0)) != right.Min {
+			t.Fatalf("%d columns: expected adjacent job buttons, got %v %v", width, left, right)
+		}
+		clickAt(t, a, right.Min, 0)
+		if a.checkChoice != "1:job:2" {
+			t.Fatalf("next job: %q", a.checkChoice)
+		}
+		clickAt(t, a, left.Min, 100)
+		if a.checkChoice != "1:job:1" {
+			t.Fatalf("previous job: %q", a.checkChoice)
+		}
+	}
+}
