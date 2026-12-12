@@ -180,4 +180,10 @@ go vet ./...
 
 `screen` は描画、`review` はデータ取得、`reviewui` は TUI の操作と表示を担当します。
 
+## License / ライセンス
+
+ghatop is available under the [MIT License](LICENSE).
+
+ghatop には [MIT ライセンス](LICENSE)が適用されます。
+
 <p align="center"><a href="assets/ghatop-log-mono.png">Monochrome mascot / モノクロ版</a></p>
