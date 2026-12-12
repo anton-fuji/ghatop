@@ -1,0 +1,120 @@
+<p align="center">
+  <img src="assets/ghatop-log.png" width="200" height="200" alt="ghatop のマスコット">
+</p>
+
+<h1 align="center">ghatop</h1>
+
+<p align="center">GitHub Actions とプルリクエストをターミナルで。</p>
+
+<p align="center">
+  <a href="README.md">English</a> ·
+  <a href="#配色リファレンス">配色設定</a>
+</p>
+
+失敗したジョブの依存関係やプルリクエスト（PR）の差分を調べ、CI の失敗を Herdr の Codex セッションに送れます。
+
+## デモの起動
+
+macOS または Linux と Go 1.27.5 以降が必要です。デモはサンプルデータで動くため、GitHub へのログインは不要です。
+
+```sh
+git clone https://github.com/anton-fuji/ghatop.git
+cd ghatop
+go run ./cmd/ghatop demo --lang ja
+```
+
+`4` でチェック結果を表示し、`gw` でワークフロー図を開きます。キー操作は `?` で確認できます。
+
+## GitHub に接続する
+
+GitHub CLI（`gh`）をインストールし、`gh auth login` でログインします。
+
+```sh
+go run ./cmd/ghatop github --repo OWNER/REPO --lang ja
+```
+
+取得するのは、自分にレビュー依頼が届いたオープンな PR です。上限は20件で、`--scope all` を付けるとレビュー依頼の有無にかかわらず取得します。
+
+起動時の一覧にはチェックが失敗した PR が並びます。`f` で絞り込み、`r` で再取得できます。
+
+チェックタブは失敗したジョブから確認できる並びです。ワークフロー定義を取得できれば、図でジョブの依存関係をたどれます。
+
+`Space` に続けて `b` を押すと、CI 実況席で失敗やスキップの概要を読めます。PR のコメントは会話タブ、パッチは差分タブで確認できます。
+
+## CI の失敗を Codex に送る
+
+Herdr で `hc ls` を実行し、Codex セッション名か端末アドレスを確認します。
+
+```sh
+go run ./cmd/ghatop github --repo OWNER/REPO --lang ja --agent SESSION
+```
+
+`Space` に続けて `c` を押すか `:ci-send` を実行すると、選択中の PR で失敗したジョブの情報と、取得できたリンクを送れます。チェック画面から送る場合は選択中の実行だけが対象です。
+
+`--watch-ci 30s` を付けると、ghatop の起動中は最初に取得できた結果を基準に、新しい失敗だけを送ります。監視間隔は最短15秒です。重複送信を防ぎ、宛先が作業中なら送信を再試行します。
+
+## キー操作
+
+| キー | 操作 |
+| --- | --- |
+| `h` / `l` | PR 一覧と詳細を切り替える |
+| `j` / `k`、`gg` / `G` | 移動・スクロール、先頭・末尾に移動 |
+| `1` / `2` / `3` / `4` | 概要・会話・差分・チェック |
+| `[` / `]` | ファイルやワークフローの実行を切り替える |
+| `gw` / `Space b` | ワークフロー図・CI 実況席 |
+| `/`、`n` / `N` | PR を検索し、次または前の結果に移動 |
+| `:` / `Ctrl+P` | コマンドパレット |
+| `Space l` | 日本語と英語を切り替える |
+| `?` / `q` | キー操作のヘルプ・終了 |
+
+## 配色と表示設定
+
+既定のテーマは透過を含めてターミナルの配色と背景を引き継ぎます。固定のダークテーマを使うには `--theme dark` を指定します。色を個別に変える方法は [配色リファレンス](#配色リファレンス) を参照してください。
+
+`Space` に続けて `a` を押すと、オフラインの編集欄で「担当者も出して」などの指示を試せます。`--ai codex` を指定した場合は、入力した依頼、選択中のペイン、現在の表示設定をログイン済みの Codex CLI に渡します。
+
+`Ctrl+S` または `:w` で表示設定を保存し、`go run ./cmd/ghatop open .tui/review.json` で開き直せます。
+
+## 配色リファレンス
+
+起動時に `~/.config/ghatop/config.yaml` を読み込みます。`XDG_CONFIG_HOME` に絶対パスを指定している場合は、その配下の `ghatop/config.yaml` を使います。`theme.colors` に変えたい色を指定します。
+
+```yaml
+theme:
+  base: terminal
+  colors:
+    active_tab_foreground: cyan
+    selection_background: 236
+    failure: bright-red
+    dependency_line: "#708b9d"
+```
+
+### 配色ファイルの読み込み
+
+- 単体の配色ファイルでは `base` と `colors` を最上位に置きます。`theme.file` に相対パスを書く場合の基準は `config.yaml` のあるディレクトリです。両方に同じ項目があれば `config.yaml` の設定が優先されます。
+- `--theme-file ./theme.yaml` を指定すると、その起動に限り指定した配色ファイルを使います。`--theme` でベーステーマを上書きできます。
+- 値には `default`、`cyan` や `bright-red` などの ANSI 色名、`0`〜`255` の番号、引用符で囲んだ16進色を指定できます。端末が True Color に対応していない場合は、最も近い256色パレットの色を使います。
+
+### 設定できる色
+
+| 用途 | 設定項目 |
+| --- | --- |
+| 文字・強調 | `foreground`, `muted`, `accent`, `border` |
+| 背景 | `background`, `panel_background`, `popup_background`, `active_background`, `selection_background` |
+| 選択中のタブ | `active_tab_foreground`, `active_tab_background` |
+| CI・差分 | `success`, `failure`, `pending`, `dependency_line`, `diff_added`, `diff_removed` |
+
+## 開発
+
+```sh
+go test ./...
+go vet ./...
+```
+
+`screen` は描画、`review` はデータ取得、`reviewui` は TUI の操作と表示を担当します。
+
+## ライセンス
+
+ghatop には [MIT ライセンス](LICENSE)が適用されます。
+
+<p align="center"><a href="assets/ghatop-log-mono.png">モノクロ版のマスコット</a></p>
