@@ -27,11 +27,21 @@ Press `4` for checks, then `gw` to open the workflow graph. Press `?` for keyboa
 
 Install the GitHub CLI (`gh`) and sign in with `gh auth login`.
 
+From the ghatop source directory, run `go install ./cmd/ghatop` and make sure the Go binary directory is on your `PATH`.
+
+```sh
+ghatop
+```
+
+Run `ghatop` in a Git checkout to open its GitHub `origin` and load up to 20 open PRs. Outside a checkout, it opens the demo. To choose a repository explicitly or see only PRs with a review requested from you, use the `github` subcommand.
+
 ```sh
 go run ./cmd/ghatop github --repo OWNER/REPO --lang en
 ```
 
-ghatop loads up to 20 open PRs with a review requested from you. Use `--scope all` to include other open PRs within the same limit. The list initially shows PRs with failed checks. Press `f` to change the filter and `r` to refresh.
+In the `github` subcommand, add `--scope all` to include other open PRs within the same limit. The list initially shows PRs with failed checks. If the filter hides any loaded PRs, the list shows the count. Press `f` to change the filter.
+
+GitHub views refresh every 30 seconds. With `ghatop github`, pass `--refresh 10s` to change the interval (5 seconds minimum) or `--refresh 0` to turn off polling. Press `r` to refresh once. Add `--watch-ci` when you want automatic reports to an agent.
 
 The Checks tab puts failed jobs first and shows their dependencies when the workflow definition is available. Open the CI Booth with `Space` then `b` for a rundown of failed and skipped jobs. Use the Conversation and Files tabs to read the PR discussion and diff.
 
@@ -45,7 +55,7 @@ Run `hc ls` in Herdr to find the name or terminal address of a Codex session.
 go run ./cmd/ghatop github --repo OWNER/REPO --lang en --agent SESSION
 ```
 
-Press `Space` then `c`, or run `:ci-send`, to send job details and available links for the selected PR. In Checks, this sends failures from the selected run. In the log viewer, `Space` then `c` sends just the open job and the failed step name when available. Add `--watch-ci 30s` to send new failures after the first successful fetch while ghatop is open. The minimum interval is 15 seconds. ghatop avoids duplicate reports during that watch and retries when the destination is busy.
+Press `Space` then `c`, or run `:ci-send`, to send job details and available links for the selected PR. In Checks, this sends failures from the selected run. In the log viewer, `Space` then `c` sends just the open job and the failed step name when available. Add `--watch-ci 30s` to send new failures after the first successful fetch while ghatop is open. This sets the refresh interval and accepts a minimum of 15 seconds. ghatop avoids duplicate reports during that watch and retries when the destination is busy.
 
 ## Keys
 

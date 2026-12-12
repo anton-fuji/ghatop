@@ -151,6 +151,9 @@ func (a *app) handleKey(ctx context.Context, key rune, refresh func(bool), edit 
 		switch key {
 		case 'K', 'h', 27, '\r', '\n':
 			a.titleOpen = false
+			if !a.detailFocus {
+				a.reconcile()
+			}
 		case 'q':
 			return true
 		case term.Up, term.Down, term.PageUp, term.PageDown, term.Home, term.End, 'j', 'k', 4, 21, 6, 2:
@@ -247,7 +250,11 @@ func (a *app) handleKey(ctx context.Context, key rune, refresh func(bool), edit 
 			return true
 		}
 	case '\t':
-		a.detailFocus = !a.detailFocus
+		if a.detailFocus {
+			a.focusList()
+		} else {
+			a.detailFocus = true
+		}
 	case '\r', '\n':
 		if a.canOpenJobLog() {
 			a.openJobLog()
@@ -265,9 +272,9 @@ func (a *app) handleKey(ctx context.Context, key rune, refresh func(bool), edit 
 			a.query = ""
 			a.reconcile()
 		}
-		a.detailFocus = false
+		a.focusList()
 	case 'h', term.Left:
-		a.detailFocus = false
+		a.focusList()
 	case term.Up, term.Down, term.PageUp, term.PageDown, term.Home, term.End, 'j', 'k', 4, 21, 6, 2:
 		a.move(key)
 	}

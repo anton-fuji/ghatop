@@ -41,10 +41,19 @@ func (a *app) jobLogHints(width int) string {
 	if width < 65 {
 		keys = "jk / nN Esc"
 	}
+	data, loaded := a.pages[a.jobLog.key()]
+	switch {
+	case !loaded:
+		keys = a.tr("Esc 戻る", "Esc Back")
+	case data.err != nil:
+		keys = a.tr("r 再試行  Esc 戻る", "r Retry  Esc Back")
+	case len(data.log.Lines) == 0:
+		keys = a.tr("r 再取得  Esc 戻る", "r Reload  Esc Back")
+	}
 	if len(a.jobLog.targets) > 1 {
 		keys += "  [ ]"
 	}
-	if a.Agent != "" {
+	if a.Agent != "" && loaded && data.err == nil {
 		share := a.tr("  Space+c 共有", "  Space+c Send")
 		if screen.TextWidth(keys+share) > width-4 {
 			share = "  Space+c"
@@ -188,7 +197,7 @@ func (a *app) drawJobLog(c *screen.Canvas) {
 		}
 		return
 	case len(data.log.Lines) == 0:
-		c.Text(2, 4, width-4, a.tr("ログなし", "No log output"), style(muted, base, false))
+		c.Text(2, 4, width-4, a.tr("ログ出力なし", "No log output"), style(muted, base, false))
 		return
 	}
 	log := data.log

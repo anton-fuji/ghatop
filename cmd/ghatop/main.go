@@ -10,17 +10,24 @@ import (
 	"os/signal"
 	"path/filepath"
 	"syscall"
+	"time"
 
 	"github.com/anton-fuji/ghatop/review"
 	"github.com/anton-fuji/ghatop/reviewui"
 )
 
 const usage = `Usage:
+  ghatop                 Open the current GitHub repo (demo outside Git)
   ghatop demo [--lang ja|en] [--ai local|codex] [--save FILE]
-  ghatop github --repo OWNER/REPO [--scope requested|all] [--lang ja|en] [--ai local|codex] [--save FILE]
+  ghatop github [--repo OWNER/REPO] [--scope requested|all] [--lang ja|en] [--ai local|codex] [--save FILE]
   ghatop open FILE [--lang ja|en] [--ai local|codex] [--save FILE]
 
+GitHub repo: Without --repo, use the checkout's GitHub origin.
+             Bare ghatop uses scope all; ghatop github uses requested.
+Refresh:   --refresh 30s (GitHub views by default)
+           Use 0 to disable or an interval of at least 5s.
 GitHub CI: --agent SESSION [--watch-ci 30s]
+           --watch-ci sets the refresh interval and enables notifications.
            Space+c sends selected failures · :ci-send
 
 Appearance: --theme terminal|dark [--theme-file FILE]
@@ -68,15 +75,25 @@ func userConfigPath() string {
 }
 
 func parseArgs(args []string) (reviewui.Options, error) {
+	opts := reviewui.Options{View: review.DefaultView(), Path: ".tui/review.json"}
 	if len(args) == 0 {
-		args = []string{"demo"}
+		repo, err := detectGitHubOrigin()
+		switch {
+		case errors.Is(err, errNoGitRepository):
+			args = []string{"demo"}
+		case err != nil:
+			return opts, originError(err)
+		default:
+			args = []string{"github", "--repo", repo, "--scope", "all"}
+		}
 	}
 	command, args := args[0], args[1:]
-	opts := reviewui.Options{View: review.DefaultView(), Path: ".tui/review.json"}
 	switch command {
 	case "-h", "--help", "help":
 		return opts, flag.ErrHelp
-	case "demo", "github":
+	case "demo":
+	case "github":
+		opts.View.Source = "github"
 	case "open":
 		if len(args) == 0 || args[0] == "" {
 			return opts, errors.New("open requires a view file")
@@ -99,8 +116,12 @@ func parseArgs(args []string) (reviewui.Options, error) {
 	flags.StringVar(&opts.Path, "save", opts.Path, "view save path")
 	flags.StringVar(&opts.Agent, "agent", "", "Herdr target session for CI failure reports")
 	flags.DurationVar(&opts.WatchCI, "watch-ci", 0, "poll CI and report new failures after the first scan")
+	var defaultRefresh time.Duration
+	if opts.View.Source == "github" {
+		defaultRefresh = 30 * time.Second
+	}
+	flags.DurationVar(&opts.RefreshInterval, "refresh", defaultRefresh, "refresh a GitHub view without sending notifications")
 	if command == "github" {
-		opts.View.Source = "github"
 		flags.StringVar(&opts.View.Repo, "repo", "", "GitHub owner/repo")
 		flags.StringVar(&opts.View.Scope, "scope", "requested", "requested or all")
 	}
@@ -115,6 +136,21 @@ func parseArgs(args []string) (reviewui.Options, error) {
 	}
 	if opts.Path == "" {
 		return opts, errors.New("save path is empty")
+	}
+	if command == "github" && opts.View.Repo == "" {
+		repoProvided := false
+		flags.Visit(func(f *flag.Flag) {
+			if f.Name == "repo" {
+				repoProvided = true
+			}
+		})
+		if !repoProvided {
+			repo, err := detectGitHubOrigin()
+			if err != nil {
+				return opts, originError(err)
+			}
+			opts.View.Repo = repo
+		}
 	}
 	return opts, opts.View.Validate()
 }

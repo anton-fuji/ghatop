@@ -53,8 +53,18 @@ func (a *app) chosenCheckJob(jobs []checkJob) (int, int) {
 				return index, member
 			}
 		}
+		return -1, -1
 	}
 	return 0, 0
+}
+
+func (a *app) checkChoiceLost() bool {
+	if a.checkChoice == "" || a.runReplaced {
+		return false
+	}
+	workflow, _, _, _, _ := a.displayWorkflow()
+	index, _ := a.chosenCheckJob(a.checkJobs(workflow))
+	return index < 0
 }
 
 func (a *app) chosenCheckID(workflow review.Workflow) string {
@@ -63,6 +73,9 @@ func (a *app) chosenCheckID(workflow review.Workflow) string {
 		return ""
 	}
 	index, _ := a.chosenCheckJob(jobs)
+	if index < 0 {
+		return ""
+	}
 	return jobs[index].id
 }
 
@@ -76,9 +89,13 @@ func (a *app) moveCheckJob(key rune) {
 	step := 1
 	if key == '{' {
 		step = -1
+		if index < 0 {
+			index = 0
+		}
 	}
 	a.checkChoice = jobs[(index+step+len(jobs))%len(jobs)].failures[0].Key()
 	a.revealCheck = true
+	a.status = message{}
 }
 
 func (a *app) openJobLog() {
@@ -94,6 +111,10 @@ func (a *app) openJobLog() {
 		return
 	}
 	index, member := a.chosenCheckJob(jobs)
+	if index < 0 {
+		a.status = message{"{ } でジョブを選び直す", "{ } Select another failed job"}
+		return
+	}
 	a.checkChoice = jobs[index].failures[member].Key()
 	a.jobLog = &jobLogView{targets: jobs[index].failures, index: member, match: -1}
 	a.status = message{}

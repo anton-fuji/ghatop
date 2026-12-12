@@ -83,14 +83,14 @@ func (a *app) frame() *screen.Canvas {
 		a.drawTitleSheet(canvas, 2, 2, w-4, h-4)
 	} else if a.detailFocus {
 		const detailTop = 2
-		a.drawDetail(canvas, 2, detailTop, w-4, h-detailTop-2, prs)
+		a.drawDetail(canvas, 2, detailTop, w-4, h-detailTop-2)
 	} else if w >= splitAt {
 		left := min(58, w*45/100)
 		a.drawList(canvas, 2, bodyTop, left-3, body, prs)
 		for row := bodyTop; row < bodyTop+body; row++ {
 			canvas.Text(left-1, row, 1, "│", style(rule, base, false))
 		}
-		a.drawDetail(canvas, left+1, bodyTop, w-left-3, body, prs)
+		a.drawDetail(canvas, left+1, bodyTop, w-left-3, body)
 	} else {
 		a.drawList(canvas, 2, bodyTop, w-4, body, prs)
 	}

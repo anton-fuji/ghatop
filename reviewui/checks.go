@@ -87,7 +87,14 @@ func (a *app) drawChecks(c *screen.Canvas, x, y, width, height int) {
 		shift = chipWidth + 2
 		c.Text(x+2, y, chipWidth, mode, style(link, active, true))
 	}
-	c.Text(x+2+shift, y, width-6-shift, label, style(ink, base, true))
+	labelWidth := width - 6 - shift
+	if a.detailFocus && a.checkView == graphPane && width >= 46 && a.chosenCheckID(workflow) != "" {
+		hint := a.tr("Enter ログ", "Enter Log")
+		hintWidth := screen.TextWidth(hint)
+		labelWidth -= hintWidth + 2
+		c.Text(x+width-4-hintWidth, y, hintWidth, hint, style(link, base, true))
+	}
+	c.Text(x+2+shift, y, labelWidth, label, style(ink, base, true))
 	if height < 2 {
 		return
 	}
@@ -155,6 +162,9 @@ func (a *app) checkLines(workflow review.Workflow, width int) []detailLine {
 			text: job.Name, fg: ink, bold: job.State == review.Failing,
 			mark: job.State, outcome: job.Outcome, job: true,
 			selected: selected != "" && job.ID == selected,
+		}
+		if line.selected && a.detailFocus {
+			line.action = a.tr("Enter ログ", "Enter Log")
 		}
 		deps := dependencyNames(job.Needs, names)
 		if len(deps) == 0 {

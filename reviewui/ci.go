@@ -16,6 +16,12 @@ const maxCIReportChecks = 25
 const ciDeliveryTimeout = 75 * time.Second // Herdr may hold delivery for an unfinished draft.
 
 func (opts Options) validateCI() error {
+	if opts.RefreshInterval != 0 && opts.RefreshInterval < 5*time.Second {
+		return errors.New("--refresh must be 0 or at least 5s")
+	}
+	if opts.RefreshInterval > 0 && opts.View.Source != "github" {
+		return errors.New("--refresh requires a GitHub view")
+	}
 	if opts.WatchCI < 0 || opts.WatchCI > 0 && opts.WatchCI < minCIInterval {
 		return fmt.Errorf("--watch-ci must be at least %s", minCIInterval)
 	}
@@ -164,25 +170,6 @@ func (a *app) sendManual(ctx context.Context, results chan<- deliveryResult) {
 	failures := slices.Clone(a.delivery.manual[:count])
 	a.delivery.manual = a.delivery.manual[count:]
 	a.sendFailures(ctx, failures, true, results)
-}
-
-func (a *app) invalidateChangedPages(next []review.PR, pending pageKey) bool {
-	previous := make(map[int]review.PR, len(a.prs))
-	for _, pr := range a.prs {
-		previous[pr.Number] = pr
-	}
-	stable := make(map[int]bool, len(next))
-	for _, pr := range next {
-		old, found := previous[pr.Number]
-		stable[pr.Number] = found && pr.UpdatedAt.Equal(old.UpdatedAt) &&
-			pr.HeadOID == old.HeadOID && slices.Equal(pr.Checks, old.Checks)
-	}
-	for key := range a.pages {
-		if key.tab != jobLogTab && !stable[key.pr] {
-			delete(a.pages, key)
-		}
-	}
-	return pending.tab != jobLogTab && pending.pr != 0 && !stable[pending.pr]
 }
 
 func (a *app) finishCI(result deliveryResult) {

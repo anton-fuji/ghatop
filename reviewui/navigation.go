@@ -12,14 +12,23 @@ import (
 func (a *app) visible() []review.PR {
 	var visible []review.PR
 	for _, pr := range a.prs {
-		if a.query == "" && a.View.Filter != review.All && a.View.Filter != pr.State() {
-			continue
-		}
-		if a.query == "" || strings.Contains(strings.ToLower(fmt.Sprintf("#%d %s @%s", pr.Number, pr.Title, pr.Author)), a.query) {
+		if a.matchesPR(pr) {
 			visible = append(visible, pr)
 		}
 	}
 	return visible
+}
+
+func (a *app) matchesPR(pr review.PR) bool {
+	if a.query != "" {
+		return strings.Contains(strings.ToLower(fmt.Sprintf("#%d %s @%s", pr.Number, pr.Title, pr.Author)), a.query)
+	}
+	return a.View.Filter == review.All || a.View.Filter == pr.State()
+}
+
+func (a *app) focusList() {
+	a.detailFocus = false
+	a.reconcile()
 }
 
 func (a *app) reconcile() {

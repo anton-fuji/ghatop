@@ -1,7 +1,6 @@
 package reviewui
 
 import (
-	"slices"
 	"strings"
 
 	"github.com/anton-fuji/ghatop/review"
@@ -10,6 +9,7 @@ import (
 
 type detailLine struct {
 	text     string
+	action   string
 	fg       int
 	bold     bool
 	mark     review.Filter
@@ -18,13 +18,12 @@ type detailLine struct {
 	selected bool
 }
 
-func (a *app) drawDetail(c *screen.Canvas, x, y, w, height int, prs []review.PR) {
-	index := slices.IndexFunc(prs, func(pr review.PR) bool { return pr.Number == a.selected })
-	if index < 0 {
+func (a *app) drawDetail(c *screen.Canvas, x, y, w, height int) {
+	pr, ok := a.selectedPR()
+	if !ok {
 		a.pane(c, x, y, w, a.tr("PR詳細", "PR details"), a.detailFocus)
 		return
 	}
-	pr := prs[index]
 	header := a.drawPRHeader(c, x, y, w, height, pr)
 	y, height = y+header, height-header
 	if height <= 0 {
@@ -57,7 +56,12 @@ func drawDetailRows(c *screen.Canvas, x, y, w, height int, lines []detailLine, t
 				c.Text(x+1, row, 1, "›", style(link, bg, true))
 			}
 			c.Text(x+2, row, 1, mark, style(color, bg, true))
-			c.Text(x+4, row, w-6, line.text, style(line.fg, bg, line.bold || line.selected))
+			textWidth := w - 6
+			if actionWidth := screen.TextWidth(line.action); w >= 42 && actionWidth > 0 && screen.TextWidth(line.text)+actionWidth+2 <= textWidth {
+				textWidth -= actionWidth + 2
+				c.Text(x+w-2-actionWidth, row, actionWidth, line.action, style(link, bg, true))
+			}
+			c.Text(x+4, row, textWidth, line.text, style(line.fg, bg, line.bold || line.selected))
 		} else {
 			c.Text(x+2, row, w-4, line.text, style(line.fg, base, line.bold))
 		}

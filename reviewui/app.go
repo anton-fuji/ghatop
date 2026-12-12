@@ -15,15 +15,16 @@ import (
 
 // Options configures the saved view and optional data sources for an embedded review UI.
 type Options struct {
-	View       review.View
-	Path       string
-	AI         string
-	Theme      string
-	ThemeFile  string
-	ConfigPath string
-	Agent      string
-	WatchCI    time.Duration
-	Sources    map[string]review.Source
+	View            review.View
+	Path            string
+	AI              string
+	Theme           string
+	ThemeFile       string
+	ConfigPath      string
+	Agent           string
+	WatchCI         time.Duration
+	RefreshInterval time.Duration // Poll for display updates. WatchCI takes precedence.
+	Sources         map[string]review.Source
 }
 
 type app struct {
@@ -39,6 +40,7 @@ type app struct {
 	input                  []rune
 	cursor                 int
 	editing, loading       bool
+	lastRefresh            time.Time
 	status                 message
 	ciStatus               message
 	delivery               ciDelivery
@@ -123,11 +125,13 @@ func Run(ctx context.Context, opts Options) error {
 		defer ticker.Stop()
 		manualTick = ticker.C
 	}
-	var ciTick <-chan time.Time
-	if opts.WatchCI > 0 {
-		ticker := time.NewTicker(opts.WatchCI)
+	var refreshTick <-chan time.Time
+	if interval := opts.pollInterval(); interval > 0 {
+		ticker := time.NewTicker(interval)
 		defer ticker.Stop()
-		ciTick = ticker.C
+		refreshTick = ticker.C
+	}
+	if opts.WatchCI > 0 {
 		a.ciStatus = message{"CI監視中 · " + opts.Agent, "Watching CI · " + opts.Agent}
 	}
 	pageUpdates := make(chan pageResult)
@@ -211,7 +215,7 @@ func Run(ctx context.Context, opts Options) error {
 		case <-ctx.Done():
 			return nil
 		case <-resizes:
-		case <-ciTick:
+		case <-refreshTick:
 			refresh(true)
 		case <-retryManual:
 			a.sendManual(ctx, delivered)
@@ -223,22 +227,9 @@ func Run(ctx context.Context, opts Options) error {
 				a.status = message{"取得エラー · " + result.err.Error(), "Refresh failed · " + result.err.Error()}
 				continue
 			}
-			run, _, runCount := a.currentWorkflow()
-			selected := a.selected
-			if result.automatic {
-				if a.invalidateChangedPages(result.prs, pending) {
-					cancelPage()
-				}
-			} else {
-				clear(a.pages)
+			if a.applyRefresh(result, pending) {
 				cancelPage()
 			}
-			a.prs = result.prs
-			a.reconcile()
-			if runCount > 0 && selected == a.selected {
-				a.retainWorkflow(run)
-			}
-			a.status = message{}
 			if opts.WatchCI > 0 {
 				failures := a.delivery.newlyFailed(a.prs)
 				if len(a.delivery.manual) == 0 {

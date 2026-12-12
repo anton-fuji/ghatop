@@ -49,11 +49,14 @@ func (a *app) drawFooter(c *screen.Canvas) {
 	case a.editing:
 		status = a.tr("画面を編集中 · 一覧は操作できます", "Editing view · navigation is available")
 	case a.loading:
-		status = a.tr("PRを読み込み中", "Loading pull requests")
+		status = a.refreshStatus(w)
 	case a.jobLog == nil && a.tab == checksTab && a.runReplaced:
 		status = a.tr("元の実行が一覧にありません · 4 または [ ] で選択", "Previous run unavailable · select with 4 or [ ]")
 	case a.jobLog == nil && a.query != "" && status == "":
 		status = a.tr("全CI状態を検索中  :noh 解除", "Searching all CI states  :noh clear")
+	}
+	if status == "" {
+		status = a.refreshStatus(w)
 	}
 	if status != "" {
 		c.Fill(2, y, w-4, 1, style(ink, base, false))
@@ -85,10 +88,7 @@ func (a *app) drawFooter(c *screen.Canvas) {
 				keys = "jk [ ] gw Space+b h K"
 			}
 			if a.hasCheckJobs() {
-				keys = a.tr("↵ ログ  {} 失敗ジョブ  [ ] 実行  gw 図  Space+b 実況  h 一覧", "↵ Log  {} Failed jobs  [ ] Runs  gw Graph  Space+b Booth  h List")
-				if w < 57 {
-					keys = a.tr("↵ ログ  {}  [ ]  gw  jk", "↵ Log  {}  [ ]  gw  jk")
-				}
+				keys = a.checkKeyHints(w, false)
 			}
 		case a.tab == checksTab && a.checkView == graphPane:
 			keys = a.tr("jk 移動  [ ] 実行  Space+b 実況  Esc 結果  h 一覧", "jk Scroll  [ ] Runs  Space+b Booth  Esc Checks  h List")
@@ -96,10 +96,7 @@ func (a *app) drawFooter(c *screen.Canvas) {
 				keys = "jk [ ] Space+b Esc h K"
 			}
 			if a.hasCheckJobs() {
-				keys = a.tr("↵ ログ  {} 失敗ジョブ  [ ] 実行  jk 移動  Esc 結果", "↵ Log  {} Failed jobs  [ ] Runs  jk Scroll  Esc Checks")
-				if w < 57 {
-					keys = a.tr("↵ ログ  {}  [ ]  jk  Esc", "↵ Log  {}  [ ]  jk  Esc")
-				}
+				keys = a.checkKeyHints(w, true)
 			}
 		case a.tab == checksTab && a.checkView == boothPane:
 			keys = a.tr("jk 実況全文  [ ] 実行  Esc 結果  h 一覧", "jk Read all  [ ] Runs  Esc Checks  h List")
@@ -132,6 +129,27 @@ func (a *app) drawFooter(c *screen.Canvas) {
 	}
 	c.Fill(0, y+1, w, 1, style(muted, chrome, false))
 	drawKeyHints(c, 2, y+1, w-4, keys)
+}
+
+func (a *app) checkKeyHints(width int, graph bool) string {
+	action := a.tr("Enter ログ", "Enter Log")
+	if a.checkChoiceLost() {
+		action = ""
+	}
+	navigation := a.tr("{} ジョブ  [ ] 実行  gw 図  h 一覧  Space+b 実況", "{} Jobs  [ ] Runs  gw Graph  h List  Space+b Booth")
+	if graph {
+		navigation = a.tr("{} ジョブ  [ ] 実行  Esc 結果  jk 移動  Space+b 実況", "{} Jobs  [ ] Runs  Esc Checks  jk Scroll  Space+b Booth")
+	}
+	if width < 57 {
+		navigation = "{} [ ] gw h"
+		if graph {
+			navigation = "{} [ ] Esc jk"
+		}
+	}
+	if action == "" {
+		return navigation
+	}
+	return action + "  " + navigation
 }
 
 func drawKeyHints(c *screen.Canvas, x, y, width int, hints string) {
