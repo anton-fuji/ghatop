@@ -20,74 +20,6 @@ const (
 	logSearchPrompt
 )
 
-const (
-	openEditor rune = -100 - iota
-	toggleBooth
-	toggleLanguage
-	toggleGraph
-	toggleReplay
-	nextPageTab
-	previousPageTab
-	writeAndQuit
-	clearSearch
-	sendCI
-)
-
-func (a *app) normalKey(key rune) rune {
-	prefix := a.prefix
-	a.prefix = 0
-	if key == '?' {
-		return key
-	}
-	switch prefix {
-	case 'g':
-		switch key {
-		case 'g':
-			return term.Home
-		case 't':
-			return nextPageTab
-		case 'T':
-			return previousPageTab
-		case 'r':
-			return toggleReplay
-		case 'w':
-			return toggleGraph
-		}
-		return 0
-	case ' ':
-		switch key {
-		case 'a':
-			return openEditor
-		case 'b':
-			return toggleBooth
-		case 'c':
-			return sendCI
-		case 'l':
-			return toggleLanguage
-		case 'w':
-			return 19
-		}
-		return 0
-	case 23: // Ctrl+W
-		switch key {
-		case 'h', 'l', term.Left, term.Right:
-			return key
-		case 'w':
-			return '\t'
-		}
-		return 0
-	}
-	switch key {
-	case 'g', ' ', 23:
-		a.prefix = key
-		return 0
-	case 'G':
-		return term.End
-	default:
-		return key
-	}
-}
-
 func (a *app) openPrompt(mode promptMode, initial string) {
 	a.prompt, a.input = mode, []rune(initial)
 	a.cursor = len(a.input)
@@ -107,34 +39,15 @@ func (a *app) saveView() bool {
 
 // handleKey reports whether the key requested that the application exit.
 func (a *app) handleKey(ctx context.Context, key rune, refresh func(bool), edit func(string), delivered chan<- deliveryResult) bool {
-	if a.prompt == commandPrompt {
+	switch a.prompt {
+	case commandPrompt:
 		var run bool
 		key, run = a.commandKey(key)
 		if !run {
 			return false
 		}
-	} else if a.prompt != noPrompt {
-		mode := a.prompt
-		request := a.promptKey(key)
-		if key != '\r' && key != '\n' {
-			return false
-		}
-		switch mode {
-		case searchPrompt:
-			a.query = strings.ToLower(request)
-			a.tab, a.detailFocus = overviewTab, false
-			a.reconcile()
-			return false
-		case logSearchPrompt:
-			a.searchJobLog(request)
-			return false
-		case editPrompt:
-			if request != "" {
-				edit(request)
-			}
-			return false
-		}
-	} else {
+	case noPrompt:
+		// In replay, an unprefixed Space controls playback instead of starting a sequence.
 		if a.inReplay() && a.prefix == 0 && key == ' ' {
 			a.replayInput(key)
 			return false
@@ -143,58 +56,80 @@ func (a *app) handleKey(ctx context.Context, key rune, refresh func(bool), edit 
 		if a.inReplay() && a.replayInput(key) {
 			return false
 		}
+	default:
+		a.handlePromptInput(key, edit)
+		return false
 	}
-	if key == '?' {
+	switch {
+	case key == '?':
 		a.helpOpen, a.helpTop = !a.helpOpen, 0
-		return false
+	case a.helpOpen:
+		a.handleHelpKey(key)
+	case a.titleOpen:
+		return a.handleTitleKey(key)
+	case key == 'q':
+		return true
+	case key == sendCI:
+		a.manualCI(ctx, delivered)
+	case key == toggleLanguage:
+		a.toggleLocale()
+	case a.jobLog != nil:
+		a.handleJobLogKey(key)
+	default:
+		return a.handleViewKey(key, refresh)
 	}
-	if a.helpOpen {
-		switch key {
-		case 27, 'q':
-			a.helpOpen = false
-		case term.Up, term.Down, term.PageUp, term.PageDown, term.Home, term.End, 'j', 'k', 4, 21, 6, 2:
-			a.helpTop = max(0, a.helpTop+scrollOffset(key, helpPageSize(a.height)))
-		}
-		return false
-	}
-	if a.titleOpen {
-		switch key {
-		case 'K', 'h', 27, '\r', '\n':
-			a.titleOpen = false
-			if !a.detailFocus {
-				a.reconcile()
-			}
-		case 'q':
-			return true
-		case term.Up, term.Down, term.PageUp, term.PageDown, term.Home, term.End, 'j', 'k', 4, 21, 6, 2:
-			page := max(1, a.height-6)
-			a.titleTop = max(0, a.titleTop+scrollOffset(key, page))
-		}
-		return false
-	}
-	if a.jobLog != nil {
-		switch key {
-		case 'q':
-			return true
-		case sendCI:
-			a.manualCI(ctx, delivered)
-		case toggleLanguage:
-			a.toggleLocale()
-		default:
-			a.handleJobLogKey(key)
-		}
-		return false
-	}
+	return false
+}
 
+func (a *app) handlePromptInput(key rune, edit func(string)) {
+	mode := a.prompt
+	request := a.promptKey(key)
+	if key != '\r' && key != '\n' {
+		return
+	}
+	switch mode {
+	case searchPrompt:
+		a.query = strings.ToLower(request)
+		a.tab, a.detailFocus = overviewTab, false
+		a.reconcile()
+	case logSearchPrompt:
+		a.searchJobLog(request)
+	case editPrompt:
+		if request != "" {
+			edit(request)
+		}
+	}
+}
+
+func (a *app) handleHelpKey(key rune) {
+	if key == 27 || key == 'q' {
+		a.helpOpen = false
+		return
+	}
+	a.helpTop = max(0, a.helpTop+scrollOffset(key, helpPageSize(a.height)))
+}
+
+func (a *app) handleTitleKey(key rune) bool {
 	switch key {
+	case 'K', 'h', 27, '\r', '\n':
+		a.titleOpen = false
+		if !a.detailFocus {
+			a.reconcile()
+		}
 	case 'q':
 		return true
+	default:
+		a.titleTop = max(0, a.titleTop+scrollOffset(key, max(1, a.height-6)))
+	}
+	return false
+}
+
+func (a *app) handleViewKey(key rune, refresh func(bool)) bool {
+	switch key {
 	case 'K':
 		if a.selected != 0 {
 			a.titleOpen, a.titleTop = true, 0
 		}
-	case sendCI:
-		a.manualCI(ctx, delivered)
 	case openEditor:
 		if !a.editing {
 			a.openPrompt(editPrompt, "")
@@ -216,6 +151,23 @@ func (a *app) handleKey(ctx context.Context, key rune, refresh func(bool), edit 
 		}
 	case 'r':
 		refresh(false)
+	case 'f':
+		order := []review.Filter{review.Failing, review.All, review.Pending, review.Passing}
+		a.query = ""
+		a.View.Filter = order[(slices.Index(order, a.View.Filter)+1)%len(order)]
+		a.reconcile()
+	case 19, writeAndQuit: // Ctrl+S and :write.
+		if a.saveView() && key == writeAndQuit {
+			return true
+		}
+	default:
+		a.handleNavigation(key)
+	}
+	return false
+}
+
+func (a *app) handleNavigation(key rune) {
+	switch key {
 	case '1', '2', '3', '4':
 		a.openTab(pageTab(key - '1'))
 	case nextPageTab:
@@ -223,27 +175,11 @@ func (a *app) handleKey(ctx context.Context, key rune, refresh func(bool), edit 
 	case previousPageTab:
 		a.openTab((a.tab + 3) % 4)
 	case toggleReplay:
-		if a.tab == checksTab && a.checkView == replayPane {
-			a.showChecks(summaryPane)
-		} else {
-			a.showChecks(replayPane)
-		}
+		a.toggleChecksView(replayPane)
 	case toggleGraph:
-		if a.tab == checksTab && a.checkView == graphPane {
-			a.showChecks(summaryPane)
-		} else {
-			a.showChecks(graphPane)
-		}
+		a.toggleChecksView(graphPane)
 	case toggleBooth:
-		if a.tab == checksTab && a.checkView == boothPane {
-			a.showChecks(a.boothReturn)
-		} else {
-			a.boothReturn = summaryPane
-			if a.tab == checksTab {
-				a.boothReturn = a.checkView
-			}
-			a.showChecks(boothPane)
-		}
+		a.toggleChecksView(boothPane)
 	case '[', ']':
 		if a.tab == checksTab {
 			a.cycleWorkflow(key)
@@ -253,17 +189,6 @@ func (a *app) handleKey(ctx context.Context, key rune, refresh func(bool), edit 
 	case '{', '}':
 		if a.canOpenJobLog() {
 			a.moveCheckJob(key)
-		}
-	case toggleLanguage:
-		a.toggleLocale()
-	case 'f':
-		order := []review.Filter{review.Failing, review.All, review.Pending, review.Passing}
-		a.query = ""
-		a.View.Filter = order[(slices.Index(order, a.View.Filter)+1)%len(order)]
-		a.reconcile()
-	case 19, writeAndQuit: // Ctrl+S and :write.
-		if a.saveView() && key == writeAndQuit {
-			return true
 		}
 	case '\t':
 		if a.detailFocus {
@@ -282,7 +207,7 @@ func (a *app) handleKey(ctx context.Context, key rune, refresh func(bool), edit 
 	case 27:
 		if a.tab == checksTab && a.detailFocus && a.checkView != summaryPane {
 			a.showChecks(summaryPane)
-			return false
+			return
 		}
 		if !a.detailFocus && a.query != "" {
 			a.query = ""
@@ -294,7 +219,26 @@ func (a *app) handleKey(ctx context.Context, key rune, refresh func(bool), edit 
 	case term.Up, term.Down, term.PageUp, term.PageDown, term.Home, term.End, 'j', 'k', 4, 21, 6, 2:
 		a.move(key)
 	}
-	return false
+}
+
+// The booth is a temporary view over the current checks pane. Toggling
+// other panes off always returns to the summary.
+func (a *app) toggleChecksView(pane checkPane) {
+	if a.tab == checksTab && a.checkView == pane {
+		back := summaryPane
+		if pane == boothPane {
+			back = a.boothReturn
+		}
+		a.showChecks(back)
+		return
+	}
+	if pane == boothPane {
+		a.boothReturn = summaryPane
+		if a.tab == checksTab {
+			a.boothReturn = a.checkView
+		}
+	}
+	a.showChecks(pane)
 }
 
 func (a *app) promptKey(key rune) string {

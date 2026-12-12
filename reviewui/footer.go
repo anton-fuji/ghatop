@@ -3,6 +3,7 @@ package reviewui
 import (
 	"strings"
 
+	"github.com/anton-fuji/ghatop/internal/term"
 	"github.com/anton-fuji/ghatop/screen"
 )
 
@@ -10,43 +11,64 @@ func (a *app) drawFooter(c *screen.Canvas) {
 	w, h := c.Size()
 	y := h - 2
 	if a.prompt != noPrompt && a.prompt != commandPrompt {
-		c.Fill(0, y, w, 2, style(ink, chrome, false))
-		editor := a.tr("ローカル編集", "Local editor")
-		mark := "›"
-		action := a.tr("Enter 適用 · Esc 閉じる", "Enter apply · Esc close")
-		switch a.prompt {
-		case searchPrompt:
-			editor, mark = a.tr("PRを検索", "Find PRs"), "/"
-			action = a.tr("#番号・タイトル・作成者", "#number, title, author")
-		case logSearchPrompt:
-			editor, mark = a.tr("ログ内検索", "Find in log"), "/"
-			action = a.tr("Enter 検索", "Enter Find")
-		case editPrompt:
-			if a.AI == "codex" {
-				editor = "Codex"
-			}
-		}
-		caption := editor + "  " + action
-		x := a.drawMode(c, y, w-4-screen.TextWidth(caption))
-		c.Text(x, y, w-x-2, caption, style(link, chrome, true))
-		c.Text(2, y+1, 2, mark, style(link, chrome, true))
-		c.Text(4, y+1, w-5, a.promptDisplay(w-5), style(ink, chrome, false))
+		a.drawPrompt(c, y, w)
 		return
 	}
 	if !a.dashboard() {
 		horizontal(c, 0, y, w, rule, base)
 	}
-	status := a.status.text(a.View.Locale)
+	status := a.footerStatus(w)
+	if status != "" {
+		c.Fill(2, y, w-4, 1, style(ink, base, false))
+		c.Text(2, y, w-4, status, style(link, base, false))
+	}
+	a.drawStatusLine(c, a.footerHints(w))
+}
+
+func (a *app) drawPrompt(c *screen.Canvas, y, w int) {
+	c.Fill(0, y, w, 2, style(ink, chrome, false))
+	editor := a.tr("ローカル編集", "Local editor")
+	mark := "›"
+	action := a.tr("Enter 適用 · Esc 閉じる", "Enter apply · Esc close")
+	switch a.prompt {
+	case searchPrompt:
+		editor, mark = a.tr("PRを検索", "Find PRs"), "/"
+		action = a.tr("#番号・タイトル・作成者", "#number, title, author")
+	case logSearchPrompt:
+		editor, mark = a.tr("ログ内検索", "Find in log"), "/"
+		action = a.tr("Enter 検索", "Enter Find")
+	case editPrompt:
+		if a.AI == "codex" {
+			editor = "Codex"
+		}
+	}
+	caption := editor + "  " + action
+	x := a.drawMode(c, y, w-4-screen.TextWidth(caption))
+	c.Text(x, y, w-x-2, caption, style(link, chrome, true))
+	c.Text(2, y+1, 2, mark, style(link, chrome, true))
+	c.Text(4, y+1, w-5, a.promptDisplay(w-5), style(ink, chrome, false))
+}
+
+func (a *app) footerStatus(w int) string {
+	status := a.label(a.status)
 	if status == "" {
 		status = a.deliveryNotice()
 	}
 	switch {
 	case a.prefix == 'g':
-		status = a.tr("gg 先頭   gt 次のタブ   gT 前のタブ   gw フロー   gr 再生", "gg top   gt next tab   gT previous tab   gw graph   gr replay")
+		status = a.joinHints("   ",
+			hint(shortcut(term.Home), "先頭", "top"),
+			hint(shortcut(nextPageTab), "次のタブ", "next tab"), hint(shortcut(previousPageTab), "前のタブ", "previous tab"),
+			hint(shortcut(toggleGraph), "フロー", "graph"), hint(shortcut(toggleReplay), "再生", "replay"),
+		)
 	case a.prefix == ' ':
-		status = a.tr("Space + a 編集   b 実況   c CI共有   l 言語   w 保存", "Space + a edit   b booth   c send CI   l language   w save")
+		suffix := func(action rune, ja, en string) message { return hint(keyName(keymap.byAction[action].key), ja, en) }
+		edit, booth := suffix(openEditor, "編集", "edit"), suffix(toggleBooth, "実況", "booth")
+		send, lang := suffix(sendCI, "CI共有", "send CI"), suffix(toggleLanguage, "言語", "language")
 		if a.Agent != "" {
-			status = a.tr("Space + c CI共有   a 編集   b 実況   l 言語", "Space + c send CI   a edit   b booth   l language")
+			status = "Space + " + a.joinHints("   ", send, edit, booth, lang)
+		} else {
+			status = "Space + " + a.joinHints("   ", edit, booth, send, lang, hint("w", "保存", "save"))
 		}
 	case a.prefix == 23:
 		status = a.tr("Ctrl+W + h 一覧   l 詳細   w 切替", "Ctrl+W + h list   l details   w switch")
@@ -62,111 +84,161 @@ func (a *app) drawFooter(c *screen.Canvas) {
 	if status == "" {
 		status = a.refreshStatus(w)
 	}
-	if status != "" {
-		c.Fill(2, y, w-4, 1, style(ink, base, false))
-		c.Text(2, y, w-4, status, style(link, base, false))
+	return status
+}
+
+// Keep display keys and click targets in sync. These labels are built once,
+// while the choice of locale and layout remains specific to each frame.
+func hint(keys, ja, en string) message {
+	return message{keys + " " + ja, keys + " " + en}
+}
+
+var (
+	tabKeys          = shortcut(nextPageTab) + "/" + shortcut(previousPageTab)
+	endKeys          = shortcut(term.Home) + "/" + shortcut(term.End)
+	moveHint         = hint("hjkl", "移動", "Move")
+	scrollHint       = hint("jk", "移動", "Scroll")
+	tabHint          = hint(tabKeys, "タブ", "Tabs")
+	endHint          = hint(endKeys, "先頭末尾", "Ends")
+	findHint         = hint(shortcut('/'), "検索", "Find")
+	shortTitleHint   = hint(shortcut('K'), "題", "Title")
+	titleHint        = hint(shortcut('K'), "タイトル", "Title")
+	editHint         = hint(shortcut(openEditor), "編集", "Edit")
+	saveHint         = hint(commandName(19), "保存", "Save")
+	listHint         = hint(shortcut('h'), "一覧", "List")
+	runsHint         = hint("[ ]", "実行", "Runs")
+	jobsHint         = hint("{}", "ジョブ", "Jobs")
+	graphHint        = hint(shortcut(toggleGraph), "図", "Graph")
+	boothHint        = hint(shortcut(toggleBooth), "実況", "Booth")
+	replayHint       = hint(shortcut(toggleReplay), "再生", "Replay")
+	shareHint        = hint(shortcut(sendCI), "共有", "Send")
+	backToChecksHint = hint(shortcut(27), "結果", "Checks")
+)
+
+func (a *app) sendHint() string { return a.label(shareHint) }
+
+func (a *app) hints(labels ...message) string { return a.joinHints("  ", labels...) }
+
+func (a *app) joinHints(separator string, labels ...message) string {
+	var line strings.Builder
+	line.Grow(16 * len(labels))
+	for i, label := range labels {
+		if i > 0 {
+			line.WriteString(separator)
+		}
+		line.WriteString(a.label(label))
 	}
-	keys := a.tr("hjkl 移動  gg/G 先頭末尾  / 検索  K 題  gt/gT タブ  Space+a 編集  :w 保存",
-		"hjkl Move  gg/G Ends  / Find  K Title  gt/gT Tabs  Space+a Edit  :w Save")
-	if w < splitAt {
-		keys = a.tr("hjkl 移動  gt/gT タブ  / 検索  K 題", "hjkl Move  gt/gT Tabs  / Find  K Title")
+	return line.String()
+}
+
+func (a *app) footerHints(w int) string {
+	switch {
+	case a.jobLog != nil:
+		return a.jobLogHints(w)
+	case a.titleOpen:
+		if w < 42 {
+			return "jk  Esc / K"
+		}
+		return a.tr("jk 移動  Esc または K で閉じる", "jk Scroll  Esc or K Close")
+	case !a.detailFocus:
+		return a.listHints(w)
 	}
-	if w < 42 {
-		keys = "hjkl / gt/gT K"
-		if w >= 28 {
-			keys = a.tr("hjkl / gt/gT K 題", "hjkl / gt/gT K Title")
+	keys := a.detailHints(w)
+	appendIfFits := func(hint string) {
+		if screen.TextWidth(keys+"  "+hint) <= w-4 {
+			keys += "  " + hint
 		}
 	}
-	if a.jobLog != nil {
-		keys = a.jobLogHints(w)
-	} else if a.detailFocus || a.titleOpen {
-		switch {
-		case a.titleOpen:
-			keys = a.tr("jk 移動  Esc または K で閉じる", "jk Scroll  Esc or K Close")
+	if a.tab == checksTab && a.checkView != replayPane {
+		appendIfFits(a.label(replayHint))
+		if a.Agent != "" {
+			appendIfFits(a.sendHint())
+		}
+	}
+	if w >= 50 {
+		appendIfFits(a.label(titleHint))
+	}
+	return keys
+}
+
+func (a *app) listHints(w int) string {
+	switch {
+	case w < 28:
+		return "hjkl / " + tabKeys + " K"
+	case w < 42:
+		return "hjkl / " + tabKeys + " " + a.label(shortTitleHint)
+	case w < splitAt:
+		return a.hints(moveHint, tabHint, findHint, shortTitleHint)
+	default:
+		return a.hints(moveHint, endHint, findHint, shortTitleHint, tabHint, editHint, saveHint)
+	}
+}
+
+func (a *app) detailHints(w int) string {
+	switch a.tab {
+	case checksTab:
+		switch a.checkView {
+		case replayPane:
+			keys := a.hints(
+				hint(shortcut(' '), "再生/停止", "Play/Pause"), hint("h/l", "前後", "Seek"), scrollHint,
+				hint(endKeys, "先頭/末尾", "Ends"), runsHint, hint(shortcut(27), "戻る", "Back"),
+			)
+			if screen.TextWidth(keys) <= w-4 {
+				return keys
+			}
+			if w < 29 {
+				return "Space h/l jk Esc"
+			}
+			return "Space h/l jk " + endKeys + " [ ] Esc"
+		case boothPane:
 			if w < 42 {
-				keys = "jk  Esc / K"
+				return "jk [ ] Esc h K"
 			}
-		case a.tab == checksTab && a.checkView == replayPane:
-			keys = a.tr("Space 再生/停止  h/l 前後  jk 移動  gg/G 先頭/末尾  [ ] 実行  Esc 戻る", "Space Play/Pause  h/l Seek  jk Scroll  gg/G Ends  [ ] Runs  Esc Back")
-			if screen.TextWidth(keys) > w-4 {
-				keys = "Space h/l jk gg/G [ ] Esc"
-				if w < 29 {
-					keys = "Space h/l jk Esc"
-				}
-			}
-		case a.tab == checksTab && a.checkView == summaryPane:
-			keys = a.tr("gw 図  Space+b 実況  h 一覧  [ ] 実行", "gw Graph  Space+b Booth  h List  [ ] Runs")
-			if w < 50 {
-				keys = "jk [ ] gw Space+b h K"
-			}
-			if a.hasCheckJobs() {
-				keys = a.checkKeyHints(w, false)
-			}
-		case a.tab == checksTab && a.checkView == graphPane:
-			keys = a.tr("jk 移動  [ ] 実行  Space+b 実況  Esc 結果  h 一覧", "jk Scroll  [ ] Runs  Space+b Booth  Esc Checks  h List")
-			if w < 50 {
-				keys = "jk [ ] Space+b Esc h K"
-			}
-			if a.hasCheckJobs() {
-				keys = a.checkKeyHints(w, true)
-			}
-		case a.tab == checksTab && a.checkView == boothPane:
-			keys = a.tr("jk 実況全文  [ ] 実行  Esc 結果  h 一覧", "jk Read all  [ ] Runs  Esc Checks  h List")
-			if w < 42 {
-				keys = "jk [ ] Esc h K"
-			}
-		case a.tab == filesTab:
-			keys = a.tr("jk 移動  [ ] ファイル  gt/gT タブ  h 一覧", "jk Scroll  [ ] Files  gt/gT Tabs  h List")
-			if w < 42 {
-				keys = "jk [ ] gt/gT h K"
-			}
+			return a.hints(hint("jk", "実況全文", "Read all"), runsHint, backToChecksHint, listHint)
 		default:
-			keys = a.tr("jk 移動  gt/gT タブ  h 一覧  Space+a 編集", "jk Scroll  gt/gT Tabs  h List  Space+a Edit")
-			if w < 42 {
-				keys = a.tr("jk gt/gT h 一覧 K 題", "jk gt/gT h List K Title")
-			}
+			return a.checkKeyHints(w, a.checkView == graphPane)
 		}
-	}
-	if a.detailFocus && a.jobLog == nil && !a.titleOpen && a.tab == checksTab && a.checkView != replayPane {
-		replay := a.tr("gr 再生", "gr Replay")
-		if screen.TextWidth(keys+"  "+replay) <= w-4 {
-			keys += "  " + replay
+	case filesTab:
+		if w < 42 {
+			return "jk [ ] " + tabKeys + " h K"
 		}
-	}
-	if a.jobLog == nil && a.Agent != "" && a.detailFocus && !a.titleOpen && a.tab == checksTab && a.checkView != replayPane {
-		share := a.tr("Space+c 共有", "Space+c Send")
-		if screen.TextWidth(keys+"  "+share) <= w-4 {
-			keys += "  " + share
+		return a.hints(scrollHint, hint("[ ]", "ファイル", "Files"), tabHint, listHint)
+	default:
+		if w < 42 {
+			return "jk " + tabKeys + " " + a.label(listHint) + " " + a.label(shortTitleHint)
 		}
+		return a.hints(scrollHint, tabHint, listHint, editHint)
 	}
-	if a.jobLog == nil && a.detailFocus && !a.titleOpen && w >= 50 {
-		titleHelp := a.tr("K タイトル", "K Title")
-		if screen.TextWidth(keys+"  "+titleHelp) <= w-4 {
-			keys += "  " + titleHelp
-		}
-	}
-	a.drawStatusLine(c, keys)
 }
 
 func (a *app) checkKeyHints(width int, graph bool) string {
-	action := a.tr("Enter ログ", "Enter Log")
-	if a.checkChoiceLost() {
-		action = ""
-	}
-	navigation := a.tr("{} ジョブ  [ ] 実行  gw 図  h 一覧  Space+b 実況", "{} Jobs  [ ] Runs  gw Graph  h List  Space+b Booth")
-	if graph {
-		navigation = a.tr("{} ジョブ  [ ] 実行  Esc 結果  jk 移動  Space+b 実況", "{} Jobs  [ ] Runs  Esc Checks  jk Scroll  Space+b Booth")
-	}
-	if width < 57 {
-		navigation = "{} [ ] gw h"
+	if !a.hasCheckJobs() {
 		if graph {
-			navigation = "{} [ ] Esc jk"
+			if width < 50 {
+				return "jk [ ] " + shortcut(toggleBooth) + " Esc h K"
+			}
+			return a.hints(scrollHint, runsHint, boothHint, backToChecksHint, listHint)
 		}
+		if width < 50 {
+			return "jk [ ] " + shortcut(toggleGraph) + " " + shortcut(toggleBooth) + " h K"
+		}
+		return a.hints(graphHint, boothHint, listHint, runsHint)
 	}
-	if action == "" {
+	var navigation string
+	switch {
+	case width < 57 && graph:
+		navigation = "{} [ ] Esc jk"
+	case width < 57:
+		navigation = "{} [ ] " + shortcut(toggleGraph) + " h"
+	case graph:
+		navigation = a.hints(jobsHint, runsHint, backToChecksHint, scrollHint, boothHint)
+	default:
+		navigation = a.hints(jobsHint, runsHint, graphHint, listHint, boothHint)
+	}
+	if a.checkChoiceLost() {
 		return navigation
 	}
-	return action + "  " + navigation
+	return a.label(openLogHint) + "  " + navigation
 }
 
 func (a *app) drawKeyHints(c *screen.Canvas, x, y, width int, hints string) {

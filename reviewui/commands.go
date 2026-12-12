@@ -8,37 +8,7 @@ import (
 	"github.com/anton-fuji/ghatop/screen"
 )
 
-type command struct {
-	name        string
-	aliases     []string
-	action      rune
-	description message
-	explicit    bool
-}
-
-var commands = []command{
-	{name: "find", action: '/', description: message{"PRを検索", "Find a pull request"}},
-	{name: "checks", action: '4', description: message{"チェック結果を開く", "Open checks"}},
-	{name: "files", aliases: []string{"diff"}, action: '3', description: message{"変更ファイルを開く", "Open the diff"}},
-	{name: "graph", action: toggleGraph, description: message{"依存関係の図を切り替え", "Toggle the workflow graph"}},
-	{name: "replay", action: toggleReplay, description: message{"CIの実行を再生", "Replay the CI timeline"}},
-	{name: "booth", action: toggleBooth, description: message{"CI実況席を切り替え", "Toggle the CI Booth"}},
-	{name: "ci-send", action: sendCI, description: message{"CI失敗をエージェントへ送る", "Send CI failures to the agent"}, explicit: true},
-	{name: "overview", action: '1', description: message{"PR概要を開く", "Open the PR overview"}},
-	{name: "conversation", aliases: []string{"talk"}, action: '2', description: message{"会話を開く", "Open the conversation"}},
-	{name: "title", action: 'K', description: message{"PRタイトルを全文表示", "Read the full PR title"}},
-	{name: "filter", action: 'f', description: message{"CIフィルターを切り替え", "Cycle the CI filter"}},
-	{name: "refresh", action: 'r', description: message{"PRを再取得", "Refresh pull requests"}},
-	{name: "noh", aliases: []string{"nohlsearch"}, action: clearSearch, description: message{"PR検索を解除", "Clear the PR search"}},
-	{name: "ai", action: openEditor, description: message{"画面の表示項目を編集", "Edit the current view"}},
-	{name: "lang", action: toggleLanguage, description: message{"日本語 / 英語の切り替え", "Switch Japanese / English"}},
-	{name: "help", aliases: []string{"h"}, action: '?', description: message{"キー操作のヘルプ", "Open keyboard help"}},
-	{name: "w", aliases: []string{"write"}, action: 19, description: message{"画面設定を保存", "Save the view"}, explicit: true},
-	{name: "q", aliases: []string{"quit"}, action: 'q', description: message{"終了", "Quit"}, explicit: true},
-	{name: "wq", aliases: []string{"x"}, action: writeAndQuit, description: message{"保存して終了", "Save and quit"}, explicit: true},
-}
-
-func (c command) matchesExactly(query string) bool {
+func (c binding) matchesExactly(query string) bool {
 	return c.name == query || slices.Contains(c.aliases, query)
 }
 
@@ -46,13 +16,13 @@ func commandQuery(input []rune) string {
 	return strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(string(input)), ":"))
 }
 
-func commandMatches(query, locale string) []command {
+func commandMatches(query, locale string) []binding {
 	query = strings.ToLower(query)
 	if query == "" {
-		return commands
+		return keymap.commands
 	}
-	var exact, prefix, related []command
-	for _, c := range commands {
+	var exact, prefix, related []binding
+	for _, c := range keymap.commands {
 		switch {
 		case c.matchesExactly(query):
 			exact = append(exact, c)

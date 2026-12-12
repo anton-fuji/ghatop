@@ -1,0 +1,90 @@
+package notification
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/anton-fuji/ghatop/review"
+)
+
+const deliveryTimeout = 75 * time.Second // Herdr may hold delivery for an unfinished draft.
+
+type Result struct {
+	Agent string
+	Err   error
+}
+
+type Report struct {
+	PR     int
+	Count  int
+	Manual bool
+	Status Status
+}
+
+func (e *Engine) Dispatch(ctx context.Context, prs []review.PR, results chan<- Result) (string, Skip) {
+	return e.dispatch(ctx, prs, results, e.send)
+}
+
+func (e *Engine) send(ctx context.Context, t task) error {
+	if e.agent == "auto" {
+		return review.SendRoutedFailures(ctx, t.agent, e.repo, t.pr, t.failures)
+	}
+	return review.SendCIFailures(ctx, t.agent, e.repo, t.failures)
+}
+
+func (e *Engine) dispatch(ctx context.Context, prs []review.PR, results chan<- Result, send func(context.Context, task) error) (string, Skip) {
+	ready, skip := e.take(prs)
+	// Commit in-flight markers before any external send can start.
+	if !e.checkpoint() {
+		return "", skip
+	}
+	var last string
+	for _, t := range ready {
+		last = t.agent
+		go func() {
+			req, cancel := context.WithTimeout(ctx, deliveryTimeout)
+			defer cancel()
+			err := send(req, t)
+			select {
+			case results <- Result{Agent: t.agent, Err: err}:
+			case <-ctx.Done():
+			}
+		}()
+	}
+	return last, skip
+}
+
+func (e *Engine) Finish(result Result) (Report, bool) {
+	b, ok := e.active[result.Agent]
+	if !ok {
+		return Report{}, false
+	}
+	delete(e.active, result.Agent)
+	status := delivered
+	switch {
+	case errors.Is(result.Err, review.ErrAgentChanged):
+		status = unverified
+	case errors.Is(result.Err, review.ErrAgentBusy):
+		status = busy
+		// Only manual retries retain their batch. Automatic retries are
+		// recreated from fresh observations.
+		if b.manual {
+			e.retry = append(e.retry, b)
+		}
+	case errors.Is(result.Err, review.ErrDeliveryUnknown):
+		e.remember(b.failures)
+		status = unconfirmed
+	case result.Err != nil:
+		status = deliveryError
+	default:
+		e.remember(b.failures)
+	}
+	if e.agent == "auto" {
+		if e.history == nil {
+			e.history = make(map[int]savedRoute)
+		}
+		e.history[b.number] = savedRoute{Agent: b.agent, SHA: b.failures[0].HeadOID, Status: status}
+	}
+	return Report{PR: b.number, Count: len(b.failures), Manual: b.manual, Status: status}, true
+}

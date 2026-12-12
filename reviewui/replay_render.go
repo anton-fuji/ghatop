@@ -131,10 +131,10 @@ func (a *app) drawReplayLegend(c *screen.Canvas, x, y, width int, jobs []review.
 	}{
 		{"○", a.tr("待機中", "waiting"), muted},
 		{"●", a.tr("実行中", "running"), yellow},
-		{"✓", a.tr("成功", "passed"), green},
-		{"×", a.tr("失敗", "failed"), red},
-		{"−", a.tr("スキップ", "skipped"), muted},
-		{"?", a.tr("不明", "unknown"), muted},
+		{"✓", a.label(passedLabel), green},
+		{"×", a.label(failedLabel), red},
+		{"−", a.label(skippedLabel), muted},
+		{"?", a.label(unknownLabel), muted},
 	} {
 		count := counts[item.mark]
 		if count == 0 {

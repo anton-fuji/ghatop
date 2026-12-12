@@ -8,19 +8,7 @@ import (
 )
 
 func (a *app) drawTabs(c *screen.Canvas, x, y, w int, underline bool) (activeX, activeWidth int) {
-	labels := []string{
-		a.tr("概要", "Overview"), a.tr("会話", "Conversation"),
-		a.tr("変更ファイル", "Files changed"), a.tr("チェック", "Checks"),
-	}
-	if w < 59 {
-		labels = []string{a.tr("概要", "PR"), a.tr("会話", "Talk"), a.tr("差分", "Diff"), "CI"}
-	}
-	if w < 34 {
-		labels = []string{"PR", a.tr("話", "Talk"), a.tr("差", "Diff"), "CI"}
-	}
-	if w < 23 {
-		labels = []string{"", "", "", ""}
-	}
+	labels := a.tabLabels(w)
 	pad := 0
 	if w >= 60 {
 		pad = 1

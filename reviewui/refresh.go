@@ -121,12 +121,12 @@ func sameRunChecks(runID int64, before, after []review.Check) bool {
 func (a *app) refreshStatus(width int) string {
 	if a.loading {
 		if a.lastRefresh.IsZero() {
-			return a.tr("PRを読み込み中", "Loading pull requests")
+			return a.label(loadingPRs)
 		}
 		return a.tr("CIを更新中", "Refreshing CI")
 	}
 	if a.jobLog == nil && a.detailFocus && a.tab == checksTab && a.checkChoiceLost() && a.hasCheckJobs() {
-		return a.tr("{ } でジョブを選び直す", "{ } Select another failed job")
+		return a.label(selectAnotherJob)
 	}
 	if a.jobLog == nil && a.detailFocus {
 		if pr, ok := a.selectedPR(); ok && !a.matchesPR(pr) {

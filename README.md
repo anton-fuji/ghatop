@@ -219,6 +219,7 @@ go vet ./...
 | [`review`](review) | Review models, GitHub data, demo fixtures, and agent handoff |
 | [`reviewui`](reviewui) | TUI event loop, key bindings, and views |
 | [`screen`](screen) | Cell canvas, text measurement, and ANSI rendering |
+| [`internal/notification`](internal/notification) | CI notification queue, retries, and delivery history |
 | [`internal/term`](internal/term) | Terminal input, dimensions, and OS-specific settings |
 | [`internal/workflowgraph`](internal/workflowgraph) | Job placement and dependency line routing |
 

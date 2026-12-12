@@ -223,6 +223,7 @@ go vet ./...
 | [`review`](review) | レビューのデータ型、GitHub からの取得、デモデータ、エージェントへの共有 |
 | [`reviewui`](reviewui) | TUI のイベントループ、キー操作、各画面の表示 |
 | [`screen`](screen) | 文字セルの配置、文字幅の計算、ANSI 描画 |
+| [`internal/notification`](internal/notification) | CI 通知の送信待ちキュー、再試行、送信履歴の保存 |
 | [`internal/term`](internal/term) | 端末入力、画面サイズ、OS ごとの端末設定 |
 | [`internal/workflowgraph`](internal/workflowgraph) | ワークフロー図のジョブ配置と依存線の経路計算 |
 

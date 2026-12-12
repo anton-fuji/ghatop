@@ -112,7 +112,7 @@ func (a *app) openJobLog() {
 	}
 	index, member := a.chosenCheckJob(jobs)
 	if index < 0 {
-		a.status = message{"{ } でジョブを選び直す", "{ } Select another failed job"}
+		a.status = selectAnotherJob
 		return
 	}
 	a.checkChoice = jobs[index].failures[member].Key()

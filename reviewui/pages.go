@@ -42,12 +42,6 @@ type pageData struct {
 	err          error
 }
 
-type pageResult struct {
-	key    pageKey
-	serial uint64
-	data   pageData
-}
-
 func (a *app) selectedPR() (review.PR, bool) {
 	for _, pr := range a.prs {
 		if pr.Number == a.selected {

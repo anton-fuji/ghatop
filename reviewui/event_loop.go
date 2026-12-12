@@ -1,0 +1,153 @@
+package reviewui
+
+import (
+	"context"
+	"os"
+	"time"
+
+	"github.com/anton-fuji/ghatop/internal/term"
+	"github.com/anton-fuji/ghatop/review"
+	"github.com/anton-fuji/ghatop/screen"
+)
+
+// Only the event loop mutates app state. Workers receive snapshots and return
+// results through channels sized for the maximum number of in-flight requests.
+type eventLoop struct {
+	app           *app
+	source        review.Source
+	events        <-chan term.Event
+	resizes       <-chan os.Signal
+	fetched       chan fetchResult
+	edited        chan editResult
+	delivered     chan deliveryResult
+	fetchedLocale string
+	page          pageLoader
+	replayTimer   *time.Ticker
+}
+
+func newEventLoop(a *app, source review.Source, events <-chan term.Event, resizes <-chan os.Signal) *eventLoop {
+	return &eventLoop{
+		app: a, source: source, events: events, resizes: resizes,
+		fetched: make(chan fetchResult, 1), edited: make(chan editResult, 1),
+		delivered: make(chan deliveryResult, maxParallelRoutes),
+	}
+}
+
+func (l *eventLoop) run(ctx context.Context, size func() (int, int, error), draw func(*screen.Canvas) error) error {
+	a := l.app
+	var manualTick, refreshTick <-chan time.Time
+	if a.Agent != "" {
+		ticker := time.NewTicker(5 * time.Second)
+		defer ticker.Stop()
+		manualTick = ticker.C
+	}
+	if interval := a.pollInterval(); interval > 0 {
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+		refreshTick = ticker.C
+	}
+	if a.WatchCI > 0 {
+		a.ciStatus = message{"CI監視中 · " + a.Agent, "Watching CI · " + a.Agent}
+	}
+	defer l.page.cancel()
+	defer l.stopReplay()
+	l.refresh(ctx, false)
+	for {
+		if err := a.notifications.Err(); err != nil {
+			return err
+		}
+		w, h, err := size()
+		if err != nil {
+			return err
+		}
+		a.width, a.height = w, h
+		// Only the built-in demo has translated fixture titles.
+		if a.View.Source == "demo" && a.Sources["demo"] == nil && l.fetchedLocale != a.View.Locale {
+			l.refresh(ctx, true)
+		}
+		l.page.sync(ctx, a)
+		if err := draw(a.frame()); err != nil {
+			return err
+		}
+		if l.next(ctx, refreshTick, manualTick) {
+			return nil
+		}
+	}
+}
+
+// next waits for one event and reports whether to close the view.
+func (l *eventLoop) next(ctx context.Context, refreshTick, manualTick <-chan time.Time) bool {
+	a := l.app
+	replayTick := l.replayTick()
+	if !a.notifications.HasRetry() {
+		manualTick = nil
+	}
+	select {
+	case <-ctx.Done():
+		return true
+	case <-l.resizes:
+		a.cancelPointer()
+	case now := <-replayTick:
+		a.tickReplay(now)
+	case <-refreshTick:
+		l.refresh(ctx, true)
+	case <-manualTick:
+		a.notifications.Retry()
+		a.dispatchRoute(ctx, l.delivered)
+	case result := <-l.delivered:
+		a.finishRoute(result)
+		a.dispatchRoute(ctx, l.delivered)
+	case result := <-l.fetched:
+		l.acceptRefresh(ctx, result)
+	case result := <-l.edited:
+		a.applyEdit(result)
+	case data := <-l.page.result:
+		a.pages[l.page.pending] = data
+		l.page.cancel()
+	case event, ok := <-l.events:
+		return !ok || l.input(ctx, event)
+	}
+	return false
+}
+
+func (a *app) cancelPointer() {
+	a.mouse.cancel()
+	a.replay.scrubbing = false
+}
+
+func (l *eventLoop) input(ctx context.Context, event term.Event) bool {
+	a := l.app
+	key := event.Key
+	if key == 3 {
+		return true
+	}
+	if event.Mouse.Kind != 0 {
+		key = a.mouseKey(event.Mouse, time.Now())
+		if key == 0 {
+			return false
+		}
+	} else {
+		a.cancelPointer()
+	}
+	return a.handleKey(ctx, key, func(auto bool) { l.refresh(ctx, auto) }, func(request string) { l.edit(ctx, request) }, l.delivered)
+}
+
+func (l *eventLoop) stopReplay() {
+	if l.replayTimer != nil {
+		l.replayTimer.Stop()
+		l.replayTimer = nil
+	}
+}
+
+func (l *eventLoop) replayTick() <-chan time.Time {
+	a := l.app
+	if !a.inReplay() || !a.replay.playing || a.replayDuration() <= 0 {
+		l.stopReplay()
+		return nil
+	}
+	if l.replayTimer == nil {
+		l.replayTimer = time.NewTicker(80 * time.Millisecond)
+		a.replay.last = time.Now()
+	}
+	return l.replayTimer.C
+}

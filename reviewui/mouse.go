@@ -208,19 +208,13 @@ func (a *app) openOverviewLog(key string) {
 	}
 }
 
-// Allow navigation only. Saving, sending CI and quitting require keyboard input.
-var footerKeys = map[string]rune{
-	"Esc": 27, "Enter": '\r', "gw": toggleGraph, "gr": toggleReplay, "Space": ' ', "Space+b": toggleBooth, "h": 'h', "K": 'K', "/": '/', "r": 'r',
-	"[": '[', "]": ']', "{": '{', "}": '}',
-}
-
 func (m *mouseState) footerTargets(x, y, width int, segment string) {
 	for _, word := range strings.Split(segment, " ") {
 		size := screen.TextWidth(word)
 		if size > width {
 			break
 		}
-		if key, ok := footerKeys[word]; ok {
+		if key, ok := keymap.footer[word]; ok {
 			m.add(x, y, size, 1, mouseTarget{key: key})
 		}
 		x += size + 1

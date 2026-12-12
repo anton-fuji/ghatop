@@ -54,9 +54,9 @@ func (a *app) jobLogHints(width int) string {
 		keys += "  [ ]"
 	}
 	if a.Agent != "" && loaded && data.err == nil {
-		share := a.tr("  Space+c 共有", "  Space+c Send")
+		share := "  " + a.sendHint()
 		if screen.TextWidth(keys+share) > width-4 {
-			share = "  Space+c"
+			share = "  " + shortcut(sendCI)
 		}
 		keys += share
 	}

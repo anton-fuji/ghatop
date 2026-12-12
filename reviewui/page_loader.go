@@ -1,0 +1,44 @@
+package reviewui
+
+import (
+	"context"
+	"time"
+)
+
+// Each request owns its result channel. Dropping it on cancellation prevents
+// even a late response for the same PR and tab from replacing newer data.
+type pageLoader struct {
+	pending pageKey
+	result  <-chan pageData
+	stop    context.CancelFunc
+}
+
+func (p *pageLoader) cancel() {
+	if p.stop != nil {
+		p.stop()
+	}
+	*p = pageLoader{}
+}
+
+func (p *pageLoader) sync(ctx context.Context, a *app) {
+	key, fetch := a.pageRequest()
+	if _, cached := a.pages[key]; fetch == nil || cached {
+		p.cancel()
+		return
+	}
+	if p.pending == key && p.stop != nil {
+		return
+	}
+	p.start(ctx, key, fetch)
+}
+
+func (p *pageLoader) start(ctx context.Context, key pageKey, fetch func(context.Context) pageData) {
+	p.cancel()
+	request, stop := context.WithTimeout(ctx, 15*time.Second)
+	result := make(chan pageData, 1)
+	*p = pageLoader{pending: key, result: result, stop: stop}
+	go func() {
+		defer stop()
+		result <- fetch(request)
+	}()
+}

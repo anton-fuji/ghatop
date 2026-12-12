@@ -26,7 +26,7 @@ func (a *app) drawList(c *screen.Canvas, x, y, w, height int, prs []review.PR) {
 		filter = a.tr("検索 ", "Find ") + a.query
 		hint = ":noh"
 	} else if hidden > 0 && len(prs) > 0 {
-		label := fmt.Sprintf(a.tr("f 絞込 · %d件非表示", "f Filter · %d hidden"), hidden)
+		label := fmt.Sprintf(a.label(hiddenByFilter), hidden)
 		if screen.TextWidth(filter)+screen.TextWidth(label)+7 > w {
 			label = fmt.Sprintf(a.tr("f 非表示%d", "f %d hidden"), hidden)
 		}
@@ -84,7 +84,7 @@ func (a *app) emptyPRList(hidden int) (label, hint string) {
 	switch {
 	case a.lastRefresh.IsZero():
 		if a.loading {
-			return a.tr("PRを読み込み中", "Loading pull requests"), ""
+			return a.label(loadingPRs), ""
 		}
 		return a.tr("PRを取得できません", "Could not load PRs"), a.tr("r 再取得", "r Retry")
 	case a.query != "":
@@ -97,7 +97,7 @@ func (a *app) emptyPRList(hidden int) (label, hint string) {
 	case a.View.Filter == review.Failing:
 		return a.tr("失敗したチェックなし", "No failed checks"), fmt.Sprintf(a.tr("f 全件 · %d件非表示", "f Show all · %d hidden"), hidden)
 	default:
-		return a.tr("絞り込みに該当するPRなし", "No PRs match this filter"), fmt.Sprintf(a.tr("f 絞込 · %d件非表示", "f Filter · %d hidden"), hidden)
+		return a.tr("絞り込みに該当するPRなし", "No PRs match this filter"), fmt.Sprintf(a.label(hiddenByFilter), hidden)
 	}
 }
 

@@ -5,6 +5,7 @@ import (
 	"image"
 	"strings"
 
+	"github.com/anton-fuji/ghatop/internal/term"
 	"github.com/anton-fuji/ghatop/screen"
 )
 
@@ -18,32 +19,34 @@ type helpGroup struct {
 	bindings []helpBinding
 }
 
+func withCommand(action rune) string { return helpKey(action) + " · " + commandName(action) }
+
 var helpGroups = []helpGroup{
 	{message{"移動", "Navigation"}, []helpBinding{
 		{"j / k · ↓ / ↑", message{"下 / 上へ移動", "Move down / up"}},
 		{"h / l", message{"一覧 / 詳細", "List / details"}},
-		{"gg / G", message{"先頭 / 末尾へ", "Jump to the first / last row"}},
+		{helpKey(term.Home) + " / " + helpKey(term.End), message{"先頭 / 末尾へ", "Jump to the first / last row"}},
 		{"Tab", message{"一覧⇄詳細", "Switch panes"}},
 		{"Ctrl+U / Ctrl+D", message{"半画面上 / 下へ", "Scroll half a page up / down"}},
 		{"Ctrl+B / Ctrl+F", message{"1画面上 / 下へ", "Scroll one page up / down"}},
 	}},
 	{message{"PRを探す・読む", "Find and read PRs"}, []helpBinding{
-		{"/", message{"番号・タイトル・作成者で検索", "Find by number, title, or author"}},
-		{"n / N · :noh", message{"次 / 前の検索結果。:noh で解除", "Next / previous match. :noh clears the search"}},
-		{"f · r", message{"CIの絞り込み / 再取得", "Cycle the CI filter / refresh"}},
-		{"1–4", message{"概要・会話・差分・チェック", "Overview, Conversation, Files, Checks"}},
-		{"gt / gT", message{"次 / 前のタブ", "Next / previous tab"}},
-		{"K", message{"選択中のPRタイトルを全文表示", "Read the selected PR's full title"}},
+		{helpKey('/'), message{"番号・タイトル・作成者で検索", "Find by number, title, or author"}},
+		{"n / N · " + commandName(clearSearch), message{"次 / 前の検索結果。:noh で解除", "Next / previous match. :noh clears the search"}},
+		{helpKey('f') + " · " + helpKey('r'), message{"CIの絞り込み / 再取得", "Cycle the CI filter / refresh"}},
+		{helpKey('1') + "–" + helpKey('4'), message{"概要・会話・差分・チェック", "Overview, Conversation, Files, Checks"}},
+		{helpKey(nextPageTab) + " / " + helpKey(previousPageTab), message{"次 / 前のタブ", "Next / previous tab"}},
+		{helpKey('K'), message{"選択中のPRタイトルを全文表示", "Read the selected PR's full title"}},
 	}},
 	{message{"差分とCI", "Diffs and CI"}, []helpBinding{
 		{"[ / ]", message{"前 / 次のファイルまたは実行", "Previous / next file or workflow run"}},
-		{"gr · :replay", message{"CIの実行を再生", "Open the CI timeline"}},
+		{withCommand(toggleReplay), message{"CIの実行を再生", "Open the CI timeline"}},
 		{"Space · h / l", message{"再生・一時停止 / 前後に移動", "Play or pause / seek in replay"}},
-		{"gw", message{"チェックの依存関係を図で見る", "Toggle the workflow dependency graph"}},
+		{helpKey(toggleGraph), message{"チェックの依存関係を図で見る", "Toggle the workflow dependency graph"}},
 		{"{ / } · Enter", message{"失敗ジョブを選ぶ / ログを開く", "Select failed job / open log"}},
 		{"/ · n / N", message{"ログを検索 / 次・前の一致", "Find in log / next or previous match"}},
-		{"Space b", message{"CI実況席を切り替え", "Toggle the CI Booth"}},
-		{"Space c", message{"失敗を指定したエージェントに共有", "Send failures to the configured agent"}},
+		{helpKey(toggleBooth), message{"CI実況席を切り替え", "Toggle the CI Booth"}},
+		{helpKey(sendCI), message{"失敗を指定したエージェントに共有", "Send failures to the configured agent"}},
 		{"Esc", message{"ログ・図・実況席から戻る", "Return from the log, graph or booth"}},
 	}},
 	{message{"マウス", "Mouse"}, []helpBinding{
@@ -55,10 +58,10 @@ var helpGroups = []helpGroup{
 	}},
 	{message{"画面設定", "View settings"}, []helpBinding{
 		{": · Ctrl+P", message{"コマンドパレット", "Open the command palette"}},
-		{"Space a · :ai", message{"画面の表示項目を編集", "Edit the view with the configured editor"}},
-		{"Space l · :lang", message{"日本語 / 英語を切り替え", "Switch Japanese / English"}},
-		{":w · Ctrl+S", message{"画面設定を保存", "Save the view"}},
-		{":q · :wq", message{"終了 / 保存して終了", "Quit / save and quit"}},
+		{withCommand(openEditor), message{"画面の表示項目を編集", "Edit the view with the configured editor"}},
+		{withCommand(toggleLanguage), message{"日本語 / 英語を切り替え", "Switch Japanese / English"}},
+		{commandName(19) + " · " + helpKey(19), message{"画面設定を保存", "Save the view"}},
+		{commandName('q') + " · " + commandName(writeAndQuit), message{"終了 / 保存して終了", "Quit / save and quit"}},
 	}},
 }
 

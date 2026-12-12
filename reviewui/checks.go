@@ -63,7 +63,7 @@ func (a *app) displayWorkflow() (review.Workflow, int, int, pageData, bool) {
 func (a *app) drawChecks(c *screen.Canvas, x, y, width, height int) {
 	workflow, index, total, result, loaded := a.displayWorkflow()
 	if total == 0 {
-		c.Text(x+2, y, width-4, a.tr("チェックなし", "No checks"), style(muted, base, false))
+		c.Text(x+2, y, width-4, a.label(noChecks), style(muted, base, false))
 		return
 	}
 	label := workflow.Name
@@ -73,15 +73,7 @@ func (a *app) drawChecks(c *screen.Canvas, x, y, width, height int) {
 	if total > 1 {
 		label = fmt.Sprintf("%d/%d  %s", index+1, total, label)
 	}
-	mode := ""
-	switch a.checkView {
-	case replayPane:
-		mode = a.tr("再生", "Replay")
-	case boothPane:
-		mode = a.tr("実況", "Booth")
-	case graphPane:
-		mode = a.tr("依存図", "Graph")
-	}
+	mode := a.checkPaneLabel()
 	shift := 0
 	if mode != "" {
 		if width >= 44 {
@@ -93,7 +85,7 @@ func (a *app) drawChecks(c *screen.Canvas, x, y, width, height int) {
 	}
 	labelWidth := width - 6 - shift
 	if a.detailFocus && a.checkView == graphPane && width >= 46 && a.chosenCheckID(workflow) != "" {
-		hint := a.tr("Enter ログ", "Enter Log")
+		hint := a.label(openLogHint)
 		hintWidth := screen.TextWidth(hint)
 		labelWidth -= hintWidth + 2
 		c.Text(x+width-4-hintWidth, y, hintWidth, hint, style(link, base, true))
@@ -172,7 +164,7 @@ func (a *app) checkLines(workflow review.Workflow, width int) []detailLine {
 			selected: selected != "" && job.ID == selected,
 		}
 		if line.selected && a.detailFocus {
-			line.action = a.tr("Enter ログ", "Enter Log")
+			line.action = a.label(openLogHint)
 		}
 		deps := dependencyNames(job.Needs, names)
 		if len(deps) == 0 {
@@ -286,10 +278,10 @@ func (a *app) countRows(c checkCounts) []checkCountRow {
 		{"×", stateLabel(a, review.Failing), red, c.failed},
 		{"○", stateLabel(a, review.Pending), yellow, c.pending},
 		{"✓", stateLabel(a, review.Passing), green, c.passed},
-		{"−", a.tr("スキップ", "skipped"), muted, c.skipped},
+		{"−", a.label(skippedLabel), muted, c.skipped},
 	}
 	if c.unknown > 0 {
-		rows = append(rows, checkCountRow{"?", a.tr("不明", "unknown"), muted, c.unknown})
+		rows = append(rows, checkCountRow{"?", a.label(unknownLabel), muted, c.unknown})
 	}
 	return rows
 }

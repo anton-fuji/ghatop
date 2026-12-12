@@ -103,35 +103,6 @@ func (a *app) drawPRStatus(c *screen.Canvas, x, y, width int, pr review.PR) {
 	}
 }
 
-func (a *app) compactCILabel(state review.Filter) string {
-	switch state {
-	case review.Failing:
-		return a.tr("失敗", "fail")
-	case review.Passing:
-		return a.tr("成功", "pass")
-	default:
-		return a.tr("未確定", "wait")
-	}
-}
-
-func (a *app) prReviewLabel(pr review.PR, compact bool) string {
-	if pr.Draft {
-		return a.tr("下書き", "Draft")
-	}
-	if pr.ReviewDecision == "" {
-		return a.tr("オープン", "Open")
-	}
-	if compact {
-		switch pr.ReviewDecision {
-		case "REVIEW_REQUIRED":
-			return a.tr("要レビュー", "Review due")
-		case "CHANGES_REQUESTED":
-			return a.tr("変更依頼", "Changes req.")
-		}
-	}
-	return a.reviewState(pr.ReviewDecision)
-}
-
 func (a *app) drawTitleSheet(c *screen.Canvas, x, y, width, height int) {
 	pr, ok := a.selectedPR()
 	if !ok || height < 2 {

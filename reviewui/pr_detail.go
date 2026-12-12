@@ -104,9 +104,9 @@ func (a *app) detailLines(pr review.PR) []detailLine {
 	for _, field := range a.View.Details {
 		switch field {
 		case review.CI:
-			lines = append(lines, detailLine{}, detailLine{text: a.tr("チェック", "Checks"), section: true})
+			lines = append(lines, detailLine{}, detailLine{text: a.label(checksLabel), section: true})
 			if len(pr.Checks) == 0 {
-				lines = append(lines, detailLine{text: a.tr("チェックなし", "No checks"), fg: muted})
+				lines = append(lines, detailLine{text: a.label(noChecks), fg: muted})
 				continue
 			}
 			lines = append(lines, detailLine{text: a.checkSummary(pr.Checks), fg: muted})

@@ -10,8 +10,6 @@ import (
 )
 
 const minCIInterval = 15 * time.Second
-const maxCIReportChecks = 25
-const ciDeliveryTimeout = 75 * time.Second // Herdr may hold delivery for an unfinished draft.
 
 func (opts Options) validateCI() error {
 	if opts.RefreshInterval != 0 && opts.RefreshInterval < 5*time.Second {
@@ -30,41 +28,6 @@ func (opts Options) validateCI() error {
 		return errors.New("--agent requires a GitHub view")
 	}
 	return nil
-}
-
-type deliveryResult struct {
-	agent string
-	err   error
-}
-
-type ciDelivery struct {
-	seen     map[string]struct{}
-	baseline bool
-}
-
-func (d *ciDelivery) remember(failures []review.CIFailure) {
-	if d.seen == nil {
-		d.seen = make(map[string]struct{})
-	}
-	for _, failure := range failures {
-		d.seen[deliveryID(failure)] = struct{}{}
-	}
-}
-
-func (d *ciDelivery) newlyFailed(prs []review.PR) []review.CIFailure {
-	failures := review.CIFailures(prs)
-	if !d.baseline {
-		d.remember(failures)
-		d.baseline = true
-		return nil
-	}
-	pending := failures[:0]
-	for _, failure := range failures {
-		if _, already := d.seen[deliveryID(failure)]; !already {
-			pending = append(pending, failure)
-		}
-	}
-	return pending
 }
 
 func (a *app) selectedFailures() []review.CIFailure {

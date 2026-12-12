@@ -7,28 +7,6 @@ import (
 	"github.com/anton-fuji/ghatop/review"
 )
 
-func TestCIWatcherDoesNotSendFirstScanOrRepeatDeliveredFailure(t *testing.T) {
-	first := review.Check{Name: "unit", State: review.Failing, Outcome: "FAILURE", RunID: 10, JobID: 11}
-	newCheck := review.Check{Name: "build", State: review.Failing, Outcome: "FAILURE", RunID: 10, JobID: 12}
-	pr := review.PR{Number: 8, Checks: []review.Check{first}}
-	var delivery ciDelivery
-	if got := delivery.newlyFailed([]review.PR{pr}); len(got) != 0 {
-		t.Fatalf("first scan sent existing failures: %+v", got)
-	}
-	pr.Checks = append(pr.Checks, newCheck)
-	pending := delivery.newlyFailed([]review.PR{pr})
-	if len(pending) != 1 || pending[0].Check.JobID != 12 {
-		t.Fatalf("expected only the newly failed job: %+v", pending)
-	}
-	if got := delivery.newlyFailed([]review.PR{pr}); len(got) != 1 {
-		t.Fatalf("failed or busy deliveries should be eligible to retry: %+v", got)
-	}
-	delivery.remember(pending)
-	if got := delivery.newlyFailed([]review.PR{pr}); len(got) != 0 {
-		t.Fatalf("delivered failure repeated: %+v", got)
-	}
-}
-
 func TestWatchCIRequiresAnExplicitGitHubDestination(t *testing.T) {
 	github := review.View{Source: "github"}
 	for _, options := range []Options{

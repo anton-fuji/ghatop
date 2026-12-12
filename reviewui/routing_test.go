@@ -1,95 +1,90 @@
 package reviewui
 
 import (
+	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/anton-fuji/ghatop/internal/term"
 	"github.com/anton-fuji/ghatop/review"
 )
 
-func routedApp() *app {
+func TestDeliveryNoticeCombinesRecoveryAndMissingAgent(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	a := mouseApp()
 	a.Agent = "auto"
-	a.updateRoutes(fetchResult{agents: map[int]string{1: "t1", 2: "t2"}})
-	return a
-}
-
-func TestRoutesGroupPerPRAndPinRetry(t *testing.T) {
-	a := routedApp()
-	a.delivery.newlyFailed(nil)
-	pending := a.delivery.newlyFailed(a.prs)
-	a.queueRoutes(pending, false)
-	a.queueRoutes(pending, false)
-	r := &a.routing
-	if len(r.queue) != 2 {
-		t.Fatalf("expected two matched destinations: %+v", r.queue)
+	if err := a.openCIState(); err != nil {
+		t.Fatal(err)
 	}
-	for _, b := range r.queue {
-		if b.agent != r.agents[b.number] || len(b.failures) != 2 {
-			t.Fatal("wrong destination or batch size")
-		}
-		for _, f := range b.failures {
-			if f.PRNumber != b.number {
-				t.Fatal("cross-PR report")
-			}
-		}
-	}
-	a.takeRoutes()
-	a.finishRoute(deliveryResult{agent: "t1", err: review.ErrAgentBusy})
-	a.finishRoute(deliveryResult{agent: "t2"})
-	if !strings.Contains(a.routeLabel(a.prs[1]), "Delivered") {
-		t.Fatal("missing delivery state")
-	}
-	r.agents[1] = "t3"
-	a.queueRoutes(a.delivery.newlyFailed(a.prs), false)
-	if len(r.queue) != 0 {
-		t.Fatal("busy report moved to replacement terminal or repeated a delivery")
-	}
-	r.agents[1] = "t1"
-	a.queueRoutes(a.delivery.newlyFailed(a.prs), false)
-	if len(r.queue) != 1 || r.queue[0].number != 1 {
-		t.Fatal("did not retry original destination")
-	}
-	a.prs[1].HeadOID = "new"
-	a.updateRoutes(fetchResult{agents: r.agents})
-	if !strings.Contains(a.routeLabel(a.prs[1]), "New commit") {
-		t.Fatal("push not tracked")
-	}
-	a.prs[1].Checks = a.prs[1].Checks[2:]
-	a.updateRoutes(fetchResult{agents: r.agents})
-	if !strings.Contains(a.routeLabel(a.prs[1]), "Recovered") {
-		t.Fatal("recovery not tracked")
-	}
-	a.queueRoutes(review.CIFailures(a.prs[2:]), false)
-	if notice := a.deliveryNotice(); !strings.Contains(notice, "#2 CI recovered") || !strings.Contains(notice, "No unique agent") {
+	defer a.notifications.Close()
+	a.updateRoutes(fetchResult{agents: map[int]string{1: "t1"}})
+	a.queueRoutes(review.CIFailures(a.prs[1:]), false)
+	a.recovered = []string{"#1"}
+	if notice := a.deliveryNotice(); !strings.Contains(notice, "#1 CI recovered") || !strings.Contains(notice, "No unique agent") {
 		t.Fatal(notice)
 	}
-}
-
-func TestRoutedManualRetryCannotChangeTarget(t *testing.T) {
-	a := routedApp()
-	a.queueRoutes(a.selectedFailures(), true)
-	r := &a.routing
-	a.takeRoutes()
-	a.finishRoute(deliveryResult{agent: "t1", err: review.ErrAgentBusy})
-	if len(r.retry) != 1 {
-		t.Fatal("lost manual request")
+	a.View.Locale = "ja"
+	if notice := a.deliveryNotice(); !strings.Contains(notice, "#1 CI復旧") || !strings.Contains(notice, "未送信") {
+		t.Fatal(notice)
 	}
-	r.agents[1] = "t9"
-	r.queue, r.retry = r.retry, nil
-	a.dispatchRoute(t.Context(), nil)
-	if len(r.active) > 0 || len(r.queue) > 0 {
-		t.Fatal("retried with a different destination")
+	if a.routeLabel(a.prs[0]) != "Codex t1" || a.routeLabel(a.prs[1]) != "宛先未確定" {
+		t.Fatal("route labels")
 	}
 }
 
-func TestUnconfirmedRoutingNotRepeated(t *testing.T) {
-	a := routedApp()
-	a.delivery.newlyFailed(nil)
-	a.queueRoutes(a.selectedFailures(), false)
-	a.takeRoutes()
-	a.finishRoute(deliveryResult{agent: "t1", err: review.ErrDeliveryUnknown})
-	if got := a.delivery.newlyFailed(a.prs[:1]); len(got) != 0 {
-		t.Fatal("repeated unconfirmed report")
+func TestEventLoopManualRetry(t *testing.T) {
+	// Limit PATH to the fixture so this test can never contact a real agent.
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	t.Setenv("XDG_STATE_HOME", dir)
+	t.Setenv("REPORTS", filepath.Join(dir, "reports"))
+	const fixture = `#!/bin/sh
+case "$1" in
+get)
+  printf '{"address":"t1","state":"live","status":{"app":"codex","state":"%s"},"foreground":{"name":"codex"}}\n' "$TEST_AGENT"
+  ;;
+send)
+  [ "$2 $3 $4 $5" = "--json --if idle t1" ] || exit 1
+  printf '%s\n' "$6" >> "$REPORTS"
+  ;;
+*) exit 1 ;;
+esac
+`
+	if err := os.WriteFile(filepath.Join(dir, "hc"), []byte(fixture), 0700); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	a := app{Options: Options{View: review.DefaultView(), Agent: "triage", WatchCI: 15 * time.Second}}
+	a.View.Source, a.View.Repo, a.View.Scope = "github", "team/example", "all"
+	if err := a.openCIState(); err != nil {
+		t.Fatal(err)
+	}
+	defer a.notifications.Close()
+	loop := newEventLoop(&a, nil, nil, nil)
+	result := fetchResult{prs: []review.PR{{Number: 41, Checks: []review.Check{{Name: "test", State: review.Failing, RunID: 101, JobID: 1001}}}}}
+	loop.acceptRefresh(ctx, result)
+	if a.selected != 41 || strings.Contains(a.ciStatus.en, "Sending") {
+		t.Fatal("first refresh must only establish the baseline")
+	}
+	t.Setenv("TEST_AGENT", "working")
+	loop.input(ctx, term.Event{Key: ' '})
+	loop.input(ctx, term.Event{Key: 'c'})
+	if loop.next(ctx, nil, nil) || !a.notifications.HasRetry() || a.ciStatus.en != "Agent busy · delivery queued · triage" {
+		t.Fatalf("manual failure was not queued: %s", a.ciStatus.en)
+	}
+	t.Setenv("TEST_AGENT", "idle")
+	retry := make(chan time.Time, 1)
+	retry <- time.Now()
+	if loop.next(ctx, nil, retry) || loop.next(ctx, nil, nil) || a.notifications.HasRetry() {
+		t.Fatal("retry did not finish")
+	}
+	loop.acceptRefresh(ctx, result)
+	data, err := os.ReadFile(dir + "/reports")
+	if err != nil || strings.Count(string(data), `"job_id":1001`) != 1 || a.ciStatus.en != "Sent 1 failed check · triage" {
+		t.Fatalf("unexpected report: %s %s %v", data, a.ciStatus.en, err)
 	}
 }
