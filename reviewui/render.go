@@ -2,6 +2,7 @@ package reviewui
 
 import (
 	"fmt"
+	"image"
 	"strings"
 
 	"github.com/anton-fuji/ghatop/screen"
@@ -49,6 +50,9 @@ func (a *app) detailPageSize() int {
 		headerHeight += 2
 	case checksTab:
 		headerHeight++
+		if a.checkView == replayPane {
+			return max(1, replayPageRows(a.width-4, a.height-4-headerHeight))
+		}
 		if a.checkView == graphPane {
 			headerHeight++
 		}
@@ -56,17 +60,29 @@ func (a *app) detailPageSize() int {
 	return max(1, a.height-4-headerHeight)
 }
 
-func (a *app) listRowHeight() int {
+func (a *app) listRowHeight(count int) int {
 	if a.bodyHeight() < 7 {
 		return 1
+	}
+	// Expand short lists only when every visible PR still fits.
+	if a.dashboard() && count > 0 {
+		available := (a.bodyHeight() - 2) / count
+		if available >= 3 {
+			return min(4, available)
+		}
 	}
 	return 2
 }
 
-func (a *app) listPage() int { return max(1, (a.bodyHeight()-2)/a.listRowHeight()) }
+func (a *app) listLayout(count int) (page, stride int) {
+	stride = a.listRowHeight(count)
+	return max(1, (a.bodyHeight()-2)/stride), stride
+}
 
 func (a *app) frame() *screen.Canvas {
 	w, h := a.width, a.height
+	a.mouse.beginFrame()
+	a.replay.track = image.Rectangle{}
 	canvas := screen.New(w, h, nil)
 	canvas.Fill(0, 0, w, h, style(ink, base, false))
 	if w < 22 || h < 9 {
@@ -84,8 +100,10 @@ func (a *app) frame() *screen.Canvas {
 	} else if a.detailFocus {
 		const detailTop = 2
 		a.drawDetail(canvas, 2, detailTop, w-4, h-detailTop-2)
+	} else if a.dashboard() {
+		a.drawDashboard(canvas, prs)
 	} else if w >= splitAt {
-		left := min(58, w*45/100)
+		left := a.mouse.split(w, min(58, w*45/100))
 		a.drawList(canvas, 2, bodyTop, left-3, body, prs)
 		for row := bodyTop; row < bodyTop+body; row++ {
 			canvas.Text(left-1, row, 1, "│", style(rule, base, false))
@@ -96,6 +114,9 @@ func (a *app) frame() *screen.Canvas {
 	}
 
 	a.drawFooter(canvas)
+	if w >= splitAt && h >= 15 && !a.dashboard() && (a.prompt == noPrompt || a.prompt == commandPrompt) {
+		drawDetailBorder(canvas, w, h)
+	}
 	if a.helpOpen {
 		a.drawHelp(canvas)
 	} else if a.prompt == commandPrompt {
@@ -116,6 +137,9 @@ func (a *app) drawHeader(c *screen.Canvas, count int) {
 		}
 		hintWidth := screen.TextWidth(hint)
 		repoWidth -= hintWidth + 2
+		helpX := w - 2 - screen.TextWidth(hint[strings.Index(hint, "?"):])
+		a.mouse.add(w-hintWidth-2, 0, helpX-(w-hintWidth-2), 1, mouseTarget{key: ':'})
+		a.mouse.add(helpX, 0, w-2-helpX, 1, mouseTarget{key: '?'})
 		c.Text(w-hintWidth-2, 0, hintWidth, hint, style(link, chrome, true))
 	}
 	const brand = "ghatop"
@@ -125,7 +149,7 @@ func (a *app) drawHeader(c *screen.Canvas, count int) {
 	} else {
 		c.Text(2, 0, repoWidth, source, style(ink, chrome, true))
 	}
-	if a.detailFocus || a.titleOpen {
+	if a.detailFocus || a.titleOpen || a.jobLog != nil {
 		horizontal(c, 0, 1, w, rule, base)
 		return
 	}
@@ -140,6 +164,9 @@ func (a *app) drawHeader(c *screen.Canvas, count int) {
 	}
 	c.Text(2, 1, w-4, heading, style(ink, chrome, true))
 	a.drawCICounts(c, w, screen.TextWidth(heading))
+	if a.dashboard() {
+		return
+	}
 	horizontal(c, 0, 2, w, rule, base)
 	horizontal(c, 2, 2, min(w-4, screen.TextWidth(label)), link, base)
 }

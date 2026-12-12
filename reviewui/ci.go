@@ -142,6 +142,11 @@ func (a *app) manualCI(ctx context.Context, results chan<- deliveryResult) {
 		a.ciStatus = message{"選択中に失敗ジョブがありません", "No failed jobs in the selection"}
 		return
 	}
+	if a.Agent == "auto" {
+		a.queueRoutes(failures, true)
+		a.dispatchRoute(ctx, results)
+		return
+	}
 	a.delivery.queueManual(failures)
 	if a.delivery.inFlight {
 		a.ciStatus = message{"CI共有を順番待ちに追加", "CI delivery queued"}

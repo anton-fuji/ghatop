@@ -21,6 +21,7 @@ var commands = []command{
 	{name: "checks", action: '4', description: message{"チェック結果を開く", "Open checks"}},
 	{name: "files", aliases: []string{"diff"}, action: '3', description: message{"変更ファイルを開く", "Open the diff"}},
 	{name: "graph", action: toggleGraph, description: message{"依存関係の図を切り替え", "Toggle the workflow graph"}},
+	{name: "replay", action: toggleReplay, description: message{"CIの実行を再生", "Replay the CI timeline"}},
 	{name: "booth", action: toggleBooth, description: message{"CI実況席を切り替え", "Toggle the CI Booth"}},
 	{name: "ci-send", action: sendCI, description: message{"CI失敗をエージェントへ送る", "Send CI failures to the agent"}, explicit: true},
 	{name: "overview", action: '1', description: message{"PR概要を開く", "Open the PR overview"}},
@@ -123,6 +124,7 @@ func (a *app) drawCommandPalette(c *screen.Canvas) {
 	}
 	for i, command := range matches[start:min(len(matches), start+shown)] {
 		row := y + 2 + i
+		a.mouse.add(x+1, row, width-2, 1, mouseTarget{command: start + i + 1})
 		bg, fg, marker := popupBG, ink, " "
 		if start+i == a.commandIndex {
 			bg, fg, marker = selectionBG, link, "›"

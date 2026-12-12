@@ -2,6 +2,7 @@ package reviewui
 
 import (
 	"fmt"
+	"image"
 	"strings"
 
 	"github.com/anton-fuji/ghatop/screen"
@@ -36,12 +37,21 @@ var helpGroups = []helpGroup{
 	}},
 	{message{"差分とCI", "Diffs and CI"}, []helpBinding{
 		{"[ / ]", message{"前 / 次のファイルまたは実行", "Previous / next file or workflow run"}},
+		{"gr · :replay", message{"CIの実行を再生", "Open the CI timeline"}},
+		{"Space · h / l", message{"再生・一時停止 / 前後に移動", "Play or pause / seek in replay"}},
 		{"gw", message{"チェックの依存関係を図で見る", "Toggle the workflow dependency graph"}},
 		{"{ / } · Enter", message{"失敗ジョブを選ぶ / ログを開く", "Select failed job / open log"}},
 		{"/ · n / N", message{"ログを検索 / 次・前の一致", "Find in log / next or previous match"}},
 		{"Space b", message{"CI実況席を切り替え", "Toggle the CI Booth"}},
 		{"Space c", message{"失敗を指定したエージェントに共有", "Send failures to the configured agent"}},
 		{"Esc", message{"ログ・図・実況席から戻る", "Return from the log, graph or booth"}},
+	}},
+	{message{"マウス", "Mouse"}, []helpBinding{
+		{"Click", message{"PR・タブ・失敗ジョブを選択", "Select a PR, tab or failed job"}},
+		{"Double-click", message{"PRの詳細・失敗ログを開く", "Open PR details or a failed job log"}},
+		{"Wheel", message{"ポインター下をスクロール", "Scroll the pane under the pointer"}},
+		{"Drag", message{"境界をドラッグして幅を調整", "Drag the divider to resize panes"}},
+		{"Click outside", message{"ヘルプ・パレットを閉じる", "Dismiss help or the palette"}},
 	}},
 	{message{"画面設定", "View settings"}, []helpBinding{
 		{": · Ctrl+P", message{"コマンドパレット", "Open the command palette"}},
@@ -112,9 +122,15 @@ func popupWidth(w int) int {
 func (a *app) popupPosition(c *screen.Canvas, width, height int) (int, int) {
 	w, h := c.Size()
 	x, y := (w-width)/2, max(3, (h-height)/2)
-	if w < splitAt && y <= bodyTop+1 {
+	if a.dashboard() && y <= bodyTop-1 {
+		if pr, ok := a.selectedPR(); ok {
+			caption := fmt.Sprintf(" #%d  %s ", pr.Number, pr.Title)
+			c.Text(3, bodyTop-2, w-6, caption, style(link, base, true))
+		}
+	} else if (w < splitAt || h < 15) && y <= bodyTop+1 {
 		a.drawPopupContext(c, y-1, w)
 	}
+	a.mouse.popup = image.Rect(x, y, x+width, y+height)
 	return x, y
 }
 

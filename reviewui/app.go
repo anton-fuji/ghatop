@@ -28,6 +28,8 @@ type Options struct {
 }
 
 type app struct {
+	mouse  mouseState
+	replay replayState
 	Options
 	prs                    []review.PR
 	selected               int
@@ -44,6 +46,7 @@ type app struct {
 	status                 message
 	ciStatus               message
 	delivery               ciDelivery
+	routing                routingState
 	tab                    pageTab
 	checkView, boothReturn checkPane
 	checksTop, boothTop    int
@@ -64,6 +67,8 @@ type app struct {
 }
 
 type fetchResult struct {
+	agents    map[int]string
+	routeErr  error
 	prs       []review.PR
 	err       error
 	automatic bool
@@ -111,7 +116,7 @@ func Run(ctx context.Context, opts Options) error {
 		return err
 	}
 	defer terminal.Close()
-	keys := terminal.Keys(ctx)
+	events := terminal.Events(ctx)
 	resizes := make(chan os.Signal, 1)
 	signal.Notify(resizes, syscall.SIGWINCH)
 	defer signal.Stop(resizes)
@@ -176,11 +181,18 @@ func Run(ctx context.Context, opts Options) error {
 		}
 		a.loading = true
 		view := a.View
+		autoRoute := a.Agent == "auto"
 		go func() {
 			requestCtx, stop := context.WithTimeout(ctx, 25*time.Second)
 			defer stop()
 			prs, err := source(requestCtx, view)
-			fetched <- fetchResult{prs, err, automatic}
+			result := fetchResult{prs: prs, err: err, automatic: automatic}
+			if err == nil && autoRoute {
+				discovery, cancel := context.WithTimeout(requestCtx, 4*time.Second)
+				defer cancel()
+				result.agents, result.routeErr = review.DiscoverAgents(discovery, view.Repo, prs)
+			}
+			fetched <- result
 		}()
 	}
 	edit := func(request string) {
@@ -198,6 +210,12 @@ func Run(ctx context.Context, opts Options) error {
 		}()
 	}
 	refresh(false)
+	var timer *time.Ticker
+	defer func() {
+		if timer != nil {
+			timer.Stop()
+		}
+	}()
 	for {
 		a.width, a.height, err = terminal.Size()
 		if err != nil {
@@ -207,20 +225,46 @@ func Run(ctx context.Context, opts Options) error {
 		if err := renderer.Draw(a.frame()); err != nil {
 			return err
 		}
+		var replayTick <-chan time.Time
+		if a.inReplay() && a.replay.playing && a.replayDuration() > 0 {
+			if timer == nil {
+				timer = time.NewTicker(80 * time.Millisecond)
+				a.replay.last = time.Now()
+			}
+			replayTick = timer.C
+		} else if timer != nil {
+			timer.Stop()
+			timer = nil
+		}
 		var retryManual <-chan time.Time
-		if !a.delivery.inFlight && len(a.delivery.manual) > 0 {
+		if !a.delivery.inFlight && (len(a.delivery.manual) > 0 || len(a.routing.retry) > 0) {
 			retryManual = manualTick
 		}
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-resizes:
+			a.mouse.cancel()
+			a.replay.scrubbing = false
+		case now := <-replayTick:
+			a.tickReplay(now)
 		case <-refreshTick:
 			refresh(true)
 		case <-retryManual:
-			a.sendManual(ctx, delivered)
+			if a.Agent == "auto" {
+				a.routing.queue = append(a.routing.queue, a.routing.retry...)
+				a.routing.retry = nil
+				a.dispatchRoute(ctx, delivered)
+			} else {
+				a.sendManual(ctx, delivered)
+			}
 		case result := <-delivered:
-			a.finishCI(result)
+			if a.Agent == "auto" {
+				a.finishRoute(result)
+				a.dispatchRoute(ctx, delivered)
+			} else {
+				a.finishCI(result)
+			}
 		case result := <-fetched:
 			a.loading = false
 			if result.err != nil {
@@ -230,9 +274,15 @@ func Run(ctx context.Context, opts Options) error {
 			if a.applyRefresh(result, pending) {
 				cancelPage()
 			}
+			if a.Agent == "auto" {
+				a.updateRoutes(result)
+			}
 			if opts.WatchCI > 0 {
 				failures := a.delivery.newlyFailed(a.prs)
-				if len(a.delivery.manual) == 0 {
+				if a.Agent == "auto" {
+					a.queueRoutes(failures, false)
+					a.dispatchRoute(ctx, delivered)
+				} else if len(a.delivery.manual) == 0 {
 					a.sendFailures(ctx, failures[:min(len(failures), maxCIReportChecks)], false, delivered)
 				}
 			}
@@ -243,9 +293,19 @@ func Run(ctx context.Context, opts Options) error {
 				a.pages[result.key] = result.data
 				cancelPage()
 			}
-		case key, ok := <-keys:
+		case event, ok := <-events:
+			key := event.Key
 			if !ok || key == 3 {
 				return nil
+			}
+			if event.Mouse.Kind != 0 {
+				key = a.mouseKey(event.Mouse, time.Now())
+				if key == 0 {
+					continue
+				}
+			} else {
+				a.mouse.cancel()
+				a.replay.scrubbing = false
 			}
 			if a.handleKey(ctx, key, refresh, edit, delivered) {
 				return nil

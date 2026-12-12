@@ -27,6 +27,7 @@ func (a *app) retainWorkflow(previous review.Workflow) {
 			return
 		}
 	}
+	a.replay = replayState{}
 	a.workflowIndex, a.graphTop, a.checksTop, a.boothTop = 0, 0, 0, 0
 	a.checkChoice, a.revealCheck = "", false
 	a.runReplaced = true
@@ -44,6 +45,7 @@ func (a *app) cycleWorkflow(key rune) {
 	if key == '[' {
 		change = count - 1
 	}
+	a.replay = replayState{}
 	a.workflowIndex = (index + change) % count
 	a.graphTop, a.checksTop, a.boothTop = 0, 0, 0
 	a.checkChoice, a.revealCheck = "", false
@@ -73,6 +75,8 @@ func (a *app) drawChecks(c *screen.Canvas, x, y, width, height int) {
 	}
 	mode := ""
 	switch a.checkView {
+	case replayPane:
+		mode = a.tr("再生", "Replay")
 	case boothPane:
 		mode = a.tr("実況", "Booth")
 	case graphPane:
@@ -98,6 +102,10 @@ func (a *app) drawChecks(c *screen.Canvas, x, y, width, height int) {
 	if height < 2 {
 		return
 	}
+	if a.checkView == replayPane {
+		a.renderReplay(c, x, y+1, width, height-1, workflow)
+		return
+	}
 	notice := a.dependencyNotice(workflow, result, loaded)
 	var indicator string
 	switch a.checkView {
@@ -119,7 +127,7 @@ func (a *app) drawChecks(c *screen.Canvas, x, y, width, height int) {
 		if notice.text != "" {
 			lines = append(lines, notice)
 		}
-		drawDetailRows(c, x, y+1, width, height-1, lines, top)
+		a.drawDetailRows(c, x, y+1, width, height-1, lines, top)
 		indicator = scrollIndicator(*top, len(lines), height-1)
 	}
 	a.revealCheck = false
@@ -159,7 +167,7 @@ func (a *app) checkLines(workflow review.Workflow, width int) []detailLine {
 	selected := a.chosenCheckID(workflow)
 	for _, job := range jobs {
 		line := detailLine{
-			text: job.Name, fg: ink, bold: job.State == review.Failing,
+			jobID: job.ID, text: job.Name, fg: ink, bold: job.State == review.Failing,
 			mark: job.State, outcome: job.Outcome, job: true,
 			selected: selected != "" && job.ID == selected,
 		}
@@ -173,6 +181,7 @@ func (a *app) checkLines(workflow review.Workflow, width int) []detailLine {
 		}
 		needs := "← " + strings.Join(deps, ", ")
 		if screen.TextWidth(line.text+"  "+needs) <= width-2 {
+			line.dependency = needs
 			line.text += "  " + needs
 			lines = append(lines, line)
 			continue

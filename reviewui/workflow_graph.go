@@ -26,7 +26,17 @@ func (a *app) drawWorkflow(c *screen.Canvas, x, y, width, height int, workflow r
 				revealRow(&a.graphTop, pos.Y, area)
 			}
 			a.graphTop = min(a.graphTop, max(0, layout.Height-area))
-			drawGraph(c, x+2+(width-4-layout.Width)/2, graphY, area, a.graphTop, workflow.Jobs, layout, a.tr("ステージ", "Stage"), selected)
+			origin := x + 2 + (width-4-layout.Width)/2
+			for id, pos := range layout.Positions {
+				center := pos.Y - a.graphTop
+				radius := 0
+				if layout.Framed {
+					radius = 1
+				}
+				start, end := max(0, center-radius), min(area, center+radius+1)
+				a.mouse.add(origin+pos.X, graphY+start, layout.Box, end-start, mouseTarget{job: id})
+			}
+			drawGraph(c, origin, graphY, area, a.graphTop, workflow.Jobs, layout, a.tr("ステージ", "Stage"), selected)
 			return scrollIndicator(a.graphTop, layout.Height, area)
 		}
 	}
@@ -43,6 +53,7 @@ func (a *app) drawCompactWorkflow(c *screen.Canvas, x, y, width, height int, wor
 		slices.SortStableFunc(jobs, func(a, b review.Job) int { return depth[a.ID] - depth[b.ID] })
 	}
 	type row struct {
+		id       string
 		name     string
 		mark     string
 		color    int
@@ -53,7 +64,7 @@ func (a *app) drawCompactWorkflow(c *screen.Canvas, x, y, width, height int, wor
 	selected := a.chosenCheckID(workflow)
 	for _, job := range jobs {
 		mark, color := jobMark(job)
-		rows = append(rows, row{name: job.Name, mark: mark, color: color, selected: selected != "" && job.ID == selected})
+		rows = append(rows, row{id: job.ID, name: job.Name, mark: mark, color: color, selected: selected != "" && job.ID == selected})
 		for _, need := range job.Needs {
 			name := names[need]
 			if name == "" {
@@ -76,6 +87,7 @@ func (a *app) drawCompactWorkflow(c *screen.Canvas, x, y, width, height int, wor
 	}
 	a.graphTop = min(a.graphTop, limit)
 	if owner := rows[a.graphTop].owner; height > 1 && owner.ID != "" {
+		a.mouse.add(x, y, width, 1, mouseTarget{job: owner.ID})
 		mark, color := jobMark(owner)
 		c.Fill(x, y, width, 1, style(ink, chrome, false))
 		c.Text(x, y, 1, mark, style(color, chrome, true))
@@ -84,6 +96,9 @@ func (a *app) drawCompactWorkflow(c *screen.Canvas, x, y, width, height int, wor
 		height--
 	}
 	for i, row := range rows[a.graphTop:min(len(rows), a.graphTop+height)] {
+		if row.id != "" {
+			a.mouse.add(x, y+i, width, 1, mouseTarget{job: row.id})
+		}
 		fg, bg := ink, base
 		if row.selected {
 			bg = selectionBG
@@ -134,7 +149,7 @@ func drawGraph(c *screen.Canvas, x, y, height, top int, jobs []review.Job, layou
 				}
 				c.Fill(col, y+row, layout.Box, 1, style(ink, bg, false))
 				if focused {
-					c.Text(col, y+row, 1, "›", style(link, bg, true))
+					c.Text(col, y+row, 1, "▎", style(link, bg, true))
 				}
 				c.Text(col+1, y+row, 1, mark, style(color, bg, true))
 				c.Text(col+3, y+row, layout.Box-4, job.Name, style(ink, bg, true))

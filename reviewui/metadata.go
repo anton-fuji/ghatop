@@ -7,11 +7,23 @@ import (
 	"github.com/anton-fuji/ghatop/review"
 )
 
+type changeStats struct {
+	shortLabel     string
+	added, deleted int
+}
+
 func (a *app) metadata(pr review.PR) []detailLine {
 	var metadata []detailLine
 	if pr.HasDiffStats {
-		text := fmt.Sprintf(a.tr("%d ファイル変更  +%d  −%d", "%d files changed  +%d  −%d"), pr.ChangedFiles, pr.Added, pr.Deleted)
-		metadata = append(metadata, detailLine{text: text, fg: ink})
+		label := fmt.Sprintf(a.tr("%d ファイル変更", "%d files changed"), pr.ChangedFiles)
+		if pr.ChangedFiles == 1 {
+			label = a.tr("1 ファイル変更", "1 file changed")
+		}
+		short := fmt.Sprintf(a.tr("%d件", "%d files"), pr.ChangedFiles)
+		if pr.ChangedFiles == 1 {
+			short = a.tr("1件", "1 file")
+		}
+		metadata = append(metadata, detailLine{stats: &changeStats{short, pr.Added, pr.Deleted}, text: label})
 	}
 	if pr.MergeState != "" && pr.MergeState != "DRAFT" {
 		metadata = append(metadata, detailLine{text: a.mergeState(pr.MergeState), fg: muted})

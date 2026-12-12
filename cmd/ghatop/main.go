@@ -26,7 +26,8 @@ GitHub repo: Without --repo, use the checkout's GitHub origin.
              Bare ghatop uses scope all; ghatop github uses requested.
 Refresh:   --refresh 30s (GitHub views by default)
            Use 0 to disable or an interval of at least 5s.
-GitHub CI: --agent SESSION [--watch-ci 30s]
+GitHub CI: --agent SESSION|auto [--watch-ci 30s]
+           auto matches a unique local Herdr Codex session by Git worktree.
            --watch-ci sets the refresh interval and enables notifications.
            Space+c sends selected failures · :ci-send
 
@@ -37,7 +38,7 @@ Keys: ? help · : or Ctrl+P command palette · hjkl navigate · gg/G top/end
       Ctrl+U/D half-page · Ctrl+B/F page
       gt/gT next/previous tab · 1 Overview · 2 Talk · 3 Diff · 4 Checks
       / find · n/N matches · Space+a edit · Space+b booth · Space+l language
-      gw workflow graph · [ ] switch file or run · K full PR title
+      gw workflow graph · gr CI replay · [ ] switch file or run · K full PR title
       :w save · :q quit
       Tab switch panes · f filter · r refresh
 `
@@ -114,7 +115,7 @@ func parseArgs(args []string) (reviewui.Options, error) {
 	flags.StringVar(&opts.Theme, "theme", "", "inherit the terminal theme or use the built-in dark theme")
 	flags.StringVar(&opts.ThemeFile, "theme-file", "", "load color overrides from a YAML file")
 	flags.StringVar(&opts.Path, "save", opts.Path, "view save path")
-	flags.StringVar(&opts.Agent, "agent", "", "Herdr target session for CI failure reports")
+	flags.StringVar(&opts.Agent, "agent", "", "Herdr target session or auto for worktree routing")
 	flags.DurationVar(&opts.WatchCI, "watch-ci", 0, "poll CI and report new failures after the first scan")
 	var defaultRefresh time.Duration
 	if opts.View.Source == "github" {

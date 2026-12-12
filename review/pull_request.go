@@ -16,6 +16,7 @@ type Check struct {
 }
 
 type PR struct {
+	CrossRepository                bool
 	Number                         int
 	Title, Author, Head, Base, URL string
 	HeadOID                        string

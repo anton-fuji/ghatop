@@ -59,7 +59,7 @@ func (a *app) drawPRHeader(c *screen.Canvas, x, y, width, height int, pr review.
 	}
 	if underline {
 		horizontal(c, x+2, y+i+2, textWidth, rule, base)
-		horizontal(c, activeX, y+i+2, activeWidth, link, base)
+		c.Text(activeX, y+i+2, activeWidth, strings.Repeat("━", activeWidth), style(tabKeyFG, base, true))
 	}
 	return min(height, headerHeight)
 }

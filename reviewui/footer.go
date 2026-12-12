@@ -31,14 +31,16 @@ func (a *app) drawFooter(c *screen.Canvas) {
 		c.Text(4, y+1, w-5, a.promptDisplay(w-5), style(ink, chrome, false))
 		return
 	}
-	horizontal(c, 0, y, w, rule, base)
+	if !a.dashboard() {
+		horizontal(c, 0, y, w, rule, base)
+	}
 	status := a.status.text(a.View.Locale)
 	if status == "" {
-		status = a.ciStatus.text(a.View.Locale)
+		status = a.deliveryNotice()
 	}
 	switch {
 	case a.prefix == 'g':
-		status = a.tr("gg 先頭   gt 次のタブ   gT 前のタブ   gw フロー", "gg top   gt next tab   gT previous tab   gw graph")
+		status = a.tr("gg 先頭   gt 次のタブ   gT 前のタブ   gw フロー   gr 再生", "gg top   gt next tab   gT previous tab   gw graph   gr replay")
 	case a.prefix == ' ':
 		status = a.tr("Space + a 編集   b 実況   c CI共有   l 言語   w 保存", "Space + a edit   b booth   c send CI   l language   w save")
 		if a.Agent != "" {
@@ -82,6 +84,14 @@ func (a *app) drawFooter(c *screen.Canvas) {
 			if w < 42 {
 				keys = "jk  Esc / K"
 			}
+		case a.tab == checksTab && a.checkView == replayPane:
+			keys = a.tr("Space 再生/停止  h/l 前後  jk 移動  gg/G 先頭/末尾  [ ] 実行  Esc 戻る", "Space Play/Pause  h/l Seek  jk Scroll  gg/G Ends  [ ] Runs  Esc Back")
+			if screen.TextWidth(keys) > w-4 {
+				keys = "Space h/l jk gg/G [ ] Esc"
+				if w < 29 {
+					keys = "Space h/l jk Esc"
+				}
+			}
 		case a.tab == checksTab && a.checkView == summaryPane:
 			keys = a.tr("gw 図  Space+b 実況  h 一覧  [ ] 実行", "gw Graph  Space+b Booth  h List  [ ] Runs")
 			if w < 50 {
@@ -115,7 +125,13 @@ func (a *app) drawFooter(c *screen.Canvas) {
 			}
 		}
 	}
-	if a.jobLog == nil && a.Agent != "" && a.detailFocus && !a.titleOpen && a.tab == checksTab {
+	if a.detailFocus && a.jobLog == nil && !a.titleOpen && a.tab == checksTab && a.checkView != replayPane {
+		replay := a.tr("gr 再生", "gr Replay")
+		if screen.TextWidth(keys+"  "+replay) <= w-4 {
+			keys += "  " + replay
+		}
+	}
+	if a.jobLog == nil && a.Agent != "" && a.detailFocus && !a.titleOpen && a.tab == checksTab && a.checkView != replayPane {
 		share := a.tr("Space+c 共有", "Space+c Send")
 		if screen.TextWidth(keys+"  "+share) <= w-4 {
 			keys += "  " + share
@@ -128,7 +144,7 @@ func (a *app) drawFooter(c *screen.Canvas) {
 		}
 	}
 	c.Fill(0, y+1, w, 1, style(muted, chrome, false))
-	drawKeyHints(c, 2, y+1, w-4, keys)
+	a.drawKeyHints(c, 2, y+1, w-4, keys)
 }
 
 func (a *app) checkKeyHints(width int, graph bool) string {
@@ -152,12 +168,13 @@ func (a *app) checkKeyHints(width int, graph bool) string {
 	return action + "  " + navigation
 }
 
-func drawKeyHints(c *screen.Canvas, x, y, width int, hints string) {
+func (a *app) drawKeyHints(c *screen.Canvas, x, y, width int, hints string) {
 	for _, segment := range strings.Split(hints, "  ") {
 		if width <= 0 {
 			return
 		}
 		segmentWidth := screen.TextWidth(segment)
+		a.mouse.footerTargets(x, y, min(width, segmentWidth), segment)
 		if segmentWidth > width {
 			c.Text(x, y, width, segment, style(muted, chrome, false))
 			return

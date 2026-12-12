@@ -68,6 +68,21 @@ func (a *app) invalidateChangedPages(next []review.PR, pending pageKey) bool {
 		if !oldOK || !newOK || old.HeadOID != fresh.HeadOID {
 			return true
 		}
+		if key.tab == replayTab {
+			page, loaded := a.pages[key]
+			if !sameRunChecks(key.run, old.Checks, fresh.Checks) {
+				return true
+			}
+			if !loaded {
+				return false
+			}
+			for _, job := range page.replay.Jobs {
+				if !job.Finished {
+					return true
+				}
+			}
+			return page.err != nil || len(page.replay.Jobs) == 0
+		}
 		if key.tab == checksTab {
 			return !sameRunChecks(key.run, old.Checks, fresh.Checks)
 		}

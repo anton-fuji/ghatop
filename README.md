@@ -47,6 +47,21 @@ The Checks tab puts failed jobs first and shows their dependencies when the work
 
 In Checks or the workflow graph, use `{` and `}` to select a failed job and press Enter to open its log. The viewer starts at the failed step when it can identify one. Use `/` to search, `n` and `N` to move between matches, and Esc to return. If a matrix job has multiple failed instances, switch between them with `[` and `]`.
 
+## Replay a workflow
+
+Press `gr` or run `:replay` to see when jobs started, overlapped, and finished. The timeline uses the latest attempt of the selected GitHub Actions run. The offline demo uses sample timings. Playback takes at most 30 seconds and never starts a new workflow.
+
+| Control | Action |
+| --- | --- |
+| `Space` | Play or pause |
+| `h` / `l` | Seek backward or forward |
+| `gg` / `G` | Jump to the start or end |
+| `j` / `k` | Scroll jobs |
+| `[` / `]` | Switch runs |
+| `Esc` | Return to Checks |
+
+You can also click or drag the progress bar. Use `:ci-send` for manual sharing while Space controls playback.
+
 ## Send CI failures to Codex
 
 Run `hc ls` in Herdr to find the name or terminal address of a Codex session.
@@ -56,6 +71,18 @@ go run ./cmd/ghatop github --repo OWNER/REPO --lang en --agent SESSION
 ```
 
 Press `Space` then `c`, or run `:ci-send`, to send job details and available links for the selected PR. In Checks, this sends failures from the selected run. In the log viewer, `Space` then `c` sends just the open job and the failed step name when available. Add `--watch-ci 30s` to send new failures after the first successful fetch while ghatop is open. This sets the refresh interval and accepts a minimum of 15 seconds. ghatop avoids duplicate reports during that watch and retries when the destination is busy.
+
+### Route failures by worktree
+
+Run this in the checkout whose GitHub `origin` you want to monitor.
+
+```sh
+ghatop github --scope all --agent auto --watch-ci 30s
+```
+
+ghatop matches the PR branch to a local Git worktree and looks for exactly one live Herdr Codex session in that directory or a subdirectory. It skips forks, detached checkouts and ambiguous matches. It checks the destination again before sending. A busy session can receive a retry. A different session cannot take over a pending report automatically.
+
+Omit `--watch-ci` to inspect the matches and send manually. The list and Overview show the session address and delivery status. After a report, ghatop watches for a new commit and passing checks while the PR remains in the loaded set. Press `f` to see recovered PRs. Reports request a diagnosis and a proposed next step. ghatop does not edit or push code.
 
 ## Keys
 
@@ -70,6 +97,12 @@ Press `Space` then `c`, or run `:ci-send`, to send job details and available lin
 | `:` / `Ctrl+P` | Command palette |
 | `Space l` | Switch Japanese and English |
 | `?` / `q` | Keyboard help / quit |
+
+## Mouse controls
+
+In terminals with SGR mouse support, click a PR to select it or double-click to open its details. Click a tab to switch views. Double-click a failed job in Overview, Checks, or the workflow graph to open its log.
+
+Scroll the pane under the pointer with the wheel. Drag the divider to resize the panes for this session. Click outside help or the command palette to dismiss it. Clicking a command selects it. Press `Enter` to run it.
 
 ## Appearance and saved views
 

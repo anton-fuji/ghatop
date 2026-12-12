@@ -35,12 +35,26 @@ func (a *app) drawList(c *screen.Canvas, x, y, w, height int, prs []review.PR) {
 		}
 	}
 	a.pane(c, x, y, w, filter, !a.detailFocus)
+	filterKey := 'f'
+	if a.query != "" {
+		filterKey = clearSearch
+	}
+	a.mouse.add(x, y, w, 1, mouseTarget{key: filterKey})
 	hintWidth := screen.TextWidth(hint)
 	if w >= screen.TextWidth(filter)+hintWidth+7 {
 		c.Text(x+w-hintWidth-2, y, hintWidth, hint, style(muted, chrome, false))
 	}
 	if len(prs) == 0 {
 		label, hint := a.emptyPRList(hidden)
+		if a.dashboard() {
+			center := y + height/2
+			c.Text(x+(w-screen.TextWidth(label))/2, center, w-4, label, style(ink, base, true))
+			if hint == "" {
+				hint = a.tr("r 再取得", "r Refresh")
+			}
+			c.Text(x+(w-screen.TextWidth(hint))/2, center+1, w-4, hint, style(link, base, false))
+			return
+		}
 		c.Text(x+2, y+1, w-4, label, style(ink, base, false))
 		if height >= 3 && hint != "" {
 			c.Text(x+2, y+2, w-4, hint, style(link, base, false))
@@ -48,7 +62,7 @@ func (a *app) drawList(c *screen.Canvas, x, y, w, height int, prs []review.PR) {
 		return
 	}
 	index := slices.IndexFunc(prs, func(pr review.PR) bool { return pr.Number == a.selected })
-	page, stride := a.listPage(), a.listRowHeight()
+	page, stride := a.listLayout(len(prs))
 	a.listTop = min(a.listTop, max(0, len(prs)-page))
 	if index < a.listTop {
 		a.listTop = max(index, 0)
@@ -90,6 +104,8 @@ func (a *app) emptyPRList(hidden int) (label, hint string) {
 func (a *app) drawPRListRow(c *screen.Canvas, x, y, w, stride int, pr review.PR) {
 	bg := base
 	selected := pr.Number == a.selected
+	stride = min(stride, 3)
+	a.mouse.add(x, y, w, stride, mouseTarget{pr: pr.Number})
 	if selected {
 		bg = selectionBG
 		c.Fill(x, y, w, stride, style(ink, bg, false))
@@ -102,7 +118,7 @@ func (a *app) drawPRListRow(c *screen.Canvas, x, y, w, stride int, pr review.PR)
 
 	number := fmt.Sprintf("#%d", pr.Number)
 	title, titleWidth := pr.Title, w-5
-	cardNumber := stride == 2 && w >= 38
+	cardNumber := stride >= 2 && w >= 38
 	if cardNumber {
 		numberWidth := len(number)
 		titleWidth -= numberWidth + 2
@@ -134,7 +150,30 @@ func (a *app) drawPRListRow(c *screen.Canvas, x, y, w, stride int, pr review.PR)
 	if meta == "" {
 		meta = stateLabel(a, state)
 	}
+	if a.Agent == "auto" {
+		route := a.routeLabel(pr)
+		if !cardNumber {
+			route = number + "  " + route
+		}
+		if screen.TextWidth(meta+"  ·  "+route) <= w-5 {
+			route = meta + "  ·  " + route
+		}
+		c.Text(x+4, y+1, w-5, route, style(link, bg, false))
+		if stride == 3 {
+			drawCheckPreview(c, x+4, y+2, w-5, bg, pr)
+		}
+		return
+	}
 	c.Text(x+4, y+1, w-5, meta, style(muted, bg, false))
+	if stride == 3 {
+		drawCheckPreview(c, x+4, y+2, w-5, bg, pr)
+	}
+	if a.dashboard() && len(pr.Checks) > 0 && len(pr.Checks) <= min(10, w-7-screen.TextWidth(meta)) {
+		for i, check := range pr.Checks {
+			mark, fg := jobMark(review.Job{State: check.State, Outcome: check.Outcome})
+			c.Text(x+w-1-len(pr.Checks)+i, y+1, 1, mark, style(fg, bg, true))
+		}
+	}
 }
 
 func (a *app) drawCICounts(c *screen.Canvas, width, headingWidth int) {

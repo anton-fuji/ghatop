@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/url"
 	"os"
 	"os/exec"
 	"strings"
@@ -53,43 +52,5 @@ func originError(err error) error {
 }
 
 func gitHubRepoFromURL(remote string) string {
-	var path string
-	if strings.Contains(remote, "://") {
-		u, err := url.Parse(remote)
-		if err != nil || u.ForceQuery || u.RawQuery != "" || u.Fragment != "" {
-			return ""
-		}
-		host, port := strings.ToLower(u.Hostname()), u.Port()
-		switch u.Scheme {
-		case "https":
-			if host != "github.com" || (port != "" && port != "443") {
-				return ""
-			}
-		case "ssh":
-			if !((host == "github.com" && (port == "" || port == "22")) ||
-				(host == "ssh.github.com" && port == "443")) {
-				return ""
-			}
-		default:
-			return ""
-		}
-		path = u.EscapedPath()
-	} else {
-		address, repoPath, ok := strings.Cut(remote, ":")
-		// In GitHub's SCP form, the SSH user appears before the host.
-		host := strings.TrimPrefix(address, "git@")
-		if !ok || !strings.EqualFold(host, "github.com") {
-			return ""
-		}
-		path = repoPath
-	}
-	path = strings.TrimPrefix(path, "/")
-	path = strings.TrimSuffix(path, "/")
-	name := strings.TrimSuffix(path, ".git")
-	view := review.DefaultView()
-	view.Source, view.Repo, view.Scope = "github", name, "all"
-	if view.Validate() != nil {
-		return ""
-	}
-	return name
+	return review.GitHubRepoFromURL(remote)
 }

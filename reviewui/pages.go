@@ -14,6 +14,7 @@ const (
 	filesTab
 	checksTab
 	jobLogTab // cache key only
+	replayTab
 )
 
 type checkPane uint8
@@ -22,6 +23,7 @@ const (
 	summaryPane checkPane = iota
 	graphPane
 	boothPane
+	replayPane
 )
 
 type pageKey struct {
@@ -33,6 +35,7 @@ type pageKey struct {
 
 type pageData struct {
 	workflow     review.Workflow
+	replay       review.Replay
 	conversation review.Conversation
 	files        []review.ChangedFile
 	log          review.JobLog
@@ -55,6 +58,7 @@ func (a *app) selectedPR() (review.PR, bool) {
 }
 
 func (a *app) openTab(tab pageTab) {
+	a.replay = replayState{}
 	a.tab, a.detailFocus = tab, true
 	if tab == checksTab {
 		a.checkView = summaryPane
@@ -63,10 +67,12 @@ func (a *app) openTab(tab pageTab) {
 }
 
 func (a *app) showChecks(view checkPane) {
+	a.replay = replayState{}
 	a.tab, a.detailFocus, a.checkView = checksTab, true, view
 }
 
 func (a *app) resetPagePositions() {
+	a.replay = replayState{}
 	a.workflowIndex, a.graphTop, a.checksTop, a.boothTop = 0, 0, 0, 0
 	a.runReplaced = false
 	a.checkChoice, a.revealCheck = "", false
@@ -89,7 +95,16 @@ func (a *app) pageRequest() (pageKey, func(context.Context) pageData) {
 	key := pageKey{tab: a.tab, pr: pr.Number}
 	switch a.tab {
 	case checksTab:
-		workflow, _, _ := a.currentWorkflow()
+		workflow, _, count := a.currentWorkflow()
+		if a.checkView == replayPane {
+			if count == 0 || a.runReplaced {
+				return pageKey{}, nil
+			}
+			return a.replayKey(workflow), func(ctx context.Context) pageData {
+				data, err := review.LoadReplay(ctx, view, workflow)
+				return pageData{replay: data, err: err}
+			}
+		}
 		if view.Source != "github" || workflow.RunID == 0 || workflow.HasGraph {
 			break
 		}

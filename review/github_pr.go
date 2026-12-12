@@ -12,7 +12,7 @@ import (
 
 func fetchGitHub(ctx context.Context, view View) ([]PR, error) {
 	args := []string{"pr", "list", "--repo", view.Repo, "--limit", "20", "--state", "open",
-		"--json", "number,title,author,headRefName,headRefOid,baseRefName,url,reviewRequests,statusCheckRollup,isDraft,reviewDecision,mergeStateStatus,labels,assignees,changedFiles,additions,deletions,updatedAt"}
+		"--json", "number,title,author,headRefName,isCrossRepository,headRefOid,baseRefName,url,reviewRequests,statusCheckRollup,isDraft,reviewDecision,mergeStateStatus,labels,assignees,changedFiles,additions,deletions,updatedAt"}
 	if view.Scope == "requested" {
 		args = append(args, "--search", "review-requested:@me")
 	}
@@ -27,6 +27,7 @@ func fetchGitHub(ctx context.Context, view View) ([]PR, error) {
 		return nil, fmt.Errorf("gh: %w", err)
 	}
 	var records []struct {
+		IsCrossRepository                                *bool
 		Number                                           int
 		Title, HeadRefName, HeadRefOid, BaseRefName, URL string
 		Author                                           struct{ Login string }
@@ -44,7 +45,7 @@ func fetchGitHub(ctx context.Context, view View) ([]PR, error) {
 	}
 	prs := make([]PR, 0, len(records))
 	for _, item := range records {
-		pr := PR{Number: item.Number, Title: item.Title, Author: item.Author.Login,
+		pr := PR{CrossRepository: item.IsCrossRepository == nil || *item.IsCrossRepository, Number: item.Number, Title: item.Title, Author: item.Author.Login,
 			Head: item.HeadRefName, HeadOID: item.HeadRefOid, Base: item.BaseRefName, URL: item.URL,
 			Draft: item.IsDraft, ReviewDecision: item.ReviewDecision, MergeState: item.MergeStateStatus,
 			ChangedFiles: item.ChangedFiles, Added: item.Additions, Deleted: item.Deletions, HasDiffStats: true,

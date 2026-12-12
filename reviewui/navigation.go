@@ -44,34 +44,42 @@ func (a *app) reconcile() {
 }
 
 func (a *app) move(key rune) {
-	page := a.listPage()
+	var page int
 	if a.detailFocus {
 		page = a.detailPageSize()
+	} else {
+		page, _ = a.listLayout(len(a.visible()))
 	}
 	offset := scrollOffset(key, page)
 	if a.detailFocus {
-		var top *int
-		switch a.tab {
-		case checksTab:
-			switch a.checkView {
-			case graphPane:
-				top = &a.graphTop
-			case boothPane:
-				top = &a.boothTop
-			default:
-				top = &a.checksTop
-			}
-		case conversationTab:
-			top = &a.talkTop
-		case filesTab:
-			top = &a.fileTop
-		default:
-			top = &a.detailTop
-		}
-		*top = max(0, *top+offset)
-		return
+		a.scrollDetail(offset)
+	} else {
+		a.moveSelection(offset, false)
 	}
-	a.moveSelection(offset, false)
+}
+
+func (a *app) scrollDetail(offset int) {
+	var top *int
+	switch a.tab {
+	case checksTab:
+		switch a.checkView {
+		case replayPane:
+			top = &a.replay.top
+		case graphPane:
+			top = &a.graphTop
+		case boothPane:
+			top = &a.boothTop
+		default:
+			top = &a.checksTop
+		}
+	case conversationTab:
+		top = &a.talkTop
+	case filesTab:
+		top = &a.fileTop
+	default:
+		top = &a.detailTop
+	}
+	*top = max(0, *top+offset)
 }
 
 func scrollOffset(key rune, page int) int {

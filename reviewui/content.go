@@ -36,6 +36,7 @@ func (a *app) drawTabs(c *screen.Canvas, x, y, w int, underline bool) (activeX, 
 		if pos+span > x+w {
 			break
 		}
+		a.mouse.add(pos, y, span, 1, mouseTarget{key: rune('1' + i)})
 		fg, bg := muted, base
 		focused := a.tab == pageTab(i)
 		if focused {

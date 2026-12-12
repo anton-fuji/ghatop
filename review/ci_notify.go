@@ -14,6 +14,9 @@ import (
 	"unicode/utf8"
 )
 
+// ErrAgentChanged means a routed session no longer matches its worktree.
+var ErrAgentChanged = errors.New("cannot verify Herdr session and worktree")
+
 // ErrAgentBusy indicates that Herdr could not submit the message to an idle agent.
 var ErrAgentBusy = errors.New("Herdr agent is busy")
 
@@ -148,6 +151,7 @@ func reportLabel(value string) string {
 }
 
 type herdrAgent struct {
+	Cwd     string
 	Address string
 	State   string
 	Status  struct {
@@ -162,6 +166,10 @@ type herdrAgent struct {
 
 // SendCIFailures reports CI failures to an existing, idle Herdr coding agent.
 func SendCIFailures(ctx context.Context, agent, repo string, failures []CIFailure) error {
+	return sendCIFailures(ctx, agent, repo, failures, agentRoute{})
+}
+
+func sendCIFailures(ctx context.Context, agent, repo string, failures []CIFailure, route agentRoute) error {
 	if len(failures) == 0 {
 		return nil
 	}
@@ -186,6 +194,9 @@ func SendCIFailures(ctx context.Context, agent, repo string, failures []CIFailur
 		len(target.Foreground.Argv) > 0 && path.Base(target.Foreground.Argv[0]) == "codex")
 	if target.State != "live" || !validHerdrAddress(target.Address) || !known {
 		return errors.New("the Herdr destination is not a live Codex session")
+	}
+	if route.address != "" && (target.Address != route.address || checkoutRoot(target.Cwd) != route.root) {
+		return ErrAgentChanged
 	}
 	if target.Status.State != "idle" {
 		return ErrAgentBusy

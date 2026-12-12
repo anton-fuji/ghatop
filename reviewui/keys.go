@@ -25,6 +25,7 @@ const (
 	toggleBooth
 	toggleLanguage
 	toggleGraph
+	toggleReplay
 	nextPageTab
 	previousPageTab
 	writeAndQuit
@@ -47,6 +48,8 @@ func (a *app) normalKey(key rune) rune {
 			return nextPageTab
 		case 'T':
 			return previousPageTab
+		case 'r':
+			return toggleReplay
 		case 'w':
 			return toggleGraph
 		}
@@ -132,7 +135,14 @@ func (a *app) handleKey(ctx context.Context, key rune, refresh func(bool), edit 
 			return false
 		}
 	} else {
+		if a.inReplay() && a.prefix == 0 && key == ' ' {
+			a.replayInput(key)
+			return false
+		}
 		key = a.normalKey(key)
+		if a.inReplay() && a.replayInput(key) {
+			return false
+		}
 	}
 	if key == '?' {
 		a.helpOpen, a.helpTop = !a.helpOpen, 0
@@ -212,6 +222,12 @@ func (a *app) handleKey(ctx context.Context, key rune, refresh func(bool), edit 
 		a.openTab((a.tab + 1) % 4)
 	case previousPageTab:
 		a.openTab((a.tab + 3) % 4)
+	case toggleReplay:
+		if a.tab == checksTab && a.checkView == replayPane {
+			a.showChecks(summaryPane)
+		} else {
+			a.showChecks(replayPane)
+		}
 	case toggleGraph:
 		if a.tab == checksTab && a.checkView == graphPane {
 			a.showChecks(summaryPane)

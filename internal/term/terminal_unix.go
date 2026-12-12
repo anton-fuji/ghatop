@@ -3,12 +3,9 @@
 package term
 
 import (
-	"bufio"
-	"context"
 	"fmt"
 	"os"
 	"syscall"
-	"time"
 	"unsafe"
 )
 
@@ -33,7 +30,8 @@ func Open(in, out *os.File) (*Terminal, error) {
 	if err := ioctl(in.Fd(), writeTermios, unsafe.Pointer(&raw)); err != nil {
 		return nil, err
 	}
-	if _, err := fmt.Fprint(out, "\x1b[?1049h\x1b[?25l\x1b[?7l"); err != nil {
+	// Request SGR coordinates before enabling button and drag reports.
+	if _, err := fmt.Fprint(out, "\x1b[?1049h\x1b[?25l\x1b[?7l\x1b[?1006h\x1b[?1002h"); err != nil {
 		t.Close()
 		return nil, err
 	}
@@ -41,7 +39,7 @@ func Open(in, out *os.File) (*Terminal, error) {
 }
 
 func (t *Terminal) Close() {
-	fmt.Fprint(t.out, "\x1b[0m\x1b[?7h\x1b[?25h\x1b[?1049l")
+	fmt.Fprint(t.out, "\x1b[?1002l\x1b[?1006l\x1b[0m\x1b[?7h\x1b[?25h\x1b[?1049l")
 	ioctl(t.in.Fd(), writeTermios, unsafe.Pointer(&t.original))
 }
 
@@ -57,105 +55,4 @@ func ioctl(fd, request uintptr, value unsafe.Pointer) error {
 		return errno
 	}
 	return nil
-}
-
-const (
-	Up rune = -1 - iota
-	Down
-	Left
-	Right
-	Home
-	End
-	PageUp
-	PageDown
-	Delete
-)
-
-func (t *Terminal) Keys(ctx context.Context) <-chan rune {
-	in := make(chan rune)
-	go func() {
-		defer close(in)
-		reader := bufio.NewReader(t.in)
-		for {
-			key, _, err := reader.ReadRune()
-			if err != nil {
-				return
-			}
-			select {
-			case in <- key:
-			case <-ctx.Done():
-				return
-			}
-		}
-	}()
-	out := make(chan rune)
-	go decodeKeys(ctx, in, out)
-	return out
-}
-
-func decodeKeys(ctx context.Context, in <-chan rune, out chan<- rune) {
-	defer close(out)
-	sequences := map[string]rune{
-		"[A": Up, "[B": Down, "[C": Right, "[D": Left,
-		"OA": Up, "OB": Down, "OC": Right, "OD": Left,
-		"[H": Home, "[F": End, "OH": Home, "OF": End,
-		"[1~": Home, "[4~": End, "[3~": Delete, "[5~": PageUp, "[6~": PageDown,
-	}
-	var timeout <-chan time.Time
-	var timer *time.Timer
-	defer func() {
-		if timer != nil {
-			timer.Stop()
-		}
-	}()
-	sequence := ""
-	emit := func(key rune) bool {
-		select {
-		case out <- key:
-			return true
-		case <-ctx.Done():
-			return false
-		}
-	}
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-timeout:
-			timeout = nil
-			if sequence == "" && !emit(27) {
-				return
-			}
-		case key, ok := <-in:
-			if !ok {
-				return
-			}
-			if timeout != nil {
-				if sequence == "" && key != '[' && key != 'O' {
-					timer.Stop()
-					timeout = nil
-					if !emit(27) {
-						return
-					}
-				} else {
-					sequence += string(key)
-					if len(sequence) > 1 && (key >= '@' && key <= '~' || len(sequence) >= 16) {
-						timer.Stop()
-						timeout = nil
-						if mapped, exists := sequences[sequence]; exists && !emit(mapped) {
-							return
-						}
-					}
-					continue
-				}
-			}
-			if key == 27 {
-				sequence = ""
-				timer = time.NewTimer(45 * time.Millisecond)
-				timeout = timer.C
-			} else if !emit(key) {
-				return
-			}
-		}
-	}
 }
