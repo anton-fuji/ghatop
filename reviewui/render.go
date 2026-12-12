@@ -20,6 +20,7 @@ const (
 	base   = 233
 	chrome = 235
 	rule   = 239
+	wire   = 245
 	active = 237
 
 	bodyTop = 4
@@ -108,19 +109,21 @@ func (a *app) drawHeader(c *screen.Canvas, count int) {
 	source := a.sourceLabel()
 	repoWidth := w - 4
 	if a.prompt == noPrompt || a.prompt == commandPrompt {
-		help := a.tr("? ヘルプ", "? Help")
-		hint := a.tr(": コマンド", ": Commands") + "  " + help
+		hint := a.tr(": コマンド  ? ヘルプ", ": Commands  ? Help")
 		if screen.TextWidth(source)+screen.TextWidth(hint)+2 > repoWidth {
 			hint = ":  ?"
-		}
-		if repoWidth < 16 {
-			hint = "?"
 		}
 		hintWidth := screen.TextWidth(hint)
 		repoWidth -= hintWidth + 2
 		c.Text(w-hintWidth-2, 0, hintWidth, hint, style(link, chrome, true))
 	}
-	c.Text(2, 0, repoWidth, source, style(muted, chrome, true))
+	const brand = "ghatop"
+	if context, ok := strings.CutPrefix(source, brand); ok {
+		c.Text(1, 0, len(brand)+2, " "+brand+" ", style(link, active, true))
+		c.Text(2+len(brand)+1, 0, repoWidth-len(brand)-1, context, style(muted, chrome, false))
+	} else {
+		c.Text(2, 0, repoWidth, source, style(ink, chrome, true))
+	}
 	if a.detailFocus || a.titleOpen {
 		horizontal(c, 0, 1, w, rule, base)
 		return
@@ -136,8 +139,8 @@ func (a *app) drawHeader(c *screen.Canvas, count int) {
 	}
 	c.Text(2, 1, w-4, heading, style(ink, chrome, true))
 	a.drawCICounts(c, w, screen.TextWidth(heading))
-	horizontal(c, 0, 2, w, rule, chrome)
-	horizontal(c, 2, 2, min(w-4, screen.TextWidth(label)), link, chrome)
+	horizontal(c, 0, 2, w, rule, base)
+	horizontal(c, 2, 2, min(w-4, screen.TextWidth(label)), link, base)
 }
 
 func (a *app) drawFooter(c *screen.Canvas) {
@@ -247,7 +250,26 @@ func (a *app) drawFooter(c *screen.Canvas) {
 			keys += "  " + titleHelp
 		}
 	}
-	c.Text(2, y+1, w-4, keys, style(muted, base, false))
+	c.Fill(0, y+1, w, 1, style(muted, chrome, false))
+	drawKeyHints(c, 2, y+1, w-4, keys)
+}
+
+func drawKeyHints(c *screen.Canvas, x, y, width int, hints string) {
+	for _, segment := range strings.Split(hints, "  ") {
+		if width <= 0 {
+			return
+		}
+		segmentWidth := screen.TextWidth(segment)
+		if segmentWidth > width {
+			c.Text(x, y, width, segment, style(muted, chrome, false))
+			return
+		}
+		key, _, _ := strings.Cut(segment, " ")
+		c.Text(x, y, segmentWidth, segment, style(muted, chrome, false))
+		c.Text(x, y, screen.TextWidth(key), key, style(ink, chrome, true))
+		x += segmentWidth + 2
+		width -= segmentWidth + 2
+	}
 }
 
 func (a *app) drawCICounts(c *screen.Canvas, width, headingWidth int) {
@@ -260,7 +282,14 @@ func (a *app) drawCICounts(c *screen.Canvas, width, headingWidth int) {
 	}
 	states := []review.Filter{review.Failing, review.Pending, review.Passing}
 	var segments []string
+	barWidth := 0
+	if width >= 90 {
+		barWidth = min(12, len(a.prs))
+	}
 	totalWidth := 2
+	if barWidth > 0 {
+		totalWidth += barWidth + 2
+	}
 	for _, state := range states {
 		text := fmt.Sprintf("%s%d", stateMark(state), counts[state])
 		segments = append(segments, text)
@@ -272,6 +301,17 @@ func (a *app) drawCICounts(c *screen.Canvas, width, headingWidth int) {
 	}
 	c.Text(x, 1, 2, "CI", style(muted, chrome, true))
 	x += 2
+	if barWidth > 0 {
+		x += 2
+		countSoFar, cellsSoFar := 0, 0
+		for _, state := range states {
+			countSoFar += counts[state]
+			cells := countSoFar*barWidth/len(a.prs) - cellsSoFar
+			c.Text(x+cellsSoFar, 1, cells, strings.Repeat("━", cells), style(stateColor(state), chrome, true))
+			cellsSoFar += cells
+		}
+		x += barWidth
+	}
 	for i, segment := range segments {
 		x += 2
 		segmentWidth := screen.TextWidth(segment)
@@ -320,13 +360,22 @@ func (a *app) pane(c *screen.Canvas, x, y, w int, title string, focused bool) {
 
 func (a *app) drawList(c *screen.Canvas, x, y, w, height int, prs []review.PR) {
 	filter := "CI: " + stateLabel(a, a.View.Filter)
+	hint := a.tr("f 絞込", "f Filter")
 	if a.query != "" {
 		filter = a.tr("検索 ", "Find ") + a.query
+		hint = ":noh"
 	}
 	a.pane(c, x, y, w, filter, !a.detailFocus)
+	hintWidth := screen.TextWidth(hint)
+	if w >= screen.TextWidth(filter)+hintWidth+7 {
+		c.Text(x+w-hintWidth-2, y, hintWidth, hint, style(muted, chrome, false))
+	}
 	if len(prs) == 0 {
 		if !a.loading {
-			c.Text(x+2, y+1, w-4, a.tr("該当するPRがありません", "No matching pull requests"), style(muted, base, false))
+			c.Text(x+2, y+1, w-4, a.tr("該当するPRがありません", "No matching pull requests"), style(ink, base, false))
+			if height >= 3 && a.query != "" {
+				c.Text(x+2, y+2, w-4, a.tr(":noh で検索を解除", ":noh Clear the search"), style(link, base, false))
+			}
 		}
 		return
 	}
@@ -339,38 +388,64 @@ func (a *app) drawList(c *screen.Canvas, x, y, w, height int, prs []review.PR) {
 	if index >= a.listTop+page {
 		a.listTop = index - page + 1
 	}
-	for i, pr := range prs[a.listTop:min(len(prs), a.listTop+page)] {
-		row := y + 1 + i*stride
-		bg := base
-		if pr.Number == a.selected {
-			bg = active
-			c.Fill(x, row, w, stride, style(ink, bg, false))
-			c.Text(x, row, 1, "▎", style(link, bg, true))
-		}
-		state := pr.State()
-		c.Text(x+2, row, 1, stateMark(state), style(stateColor(state), bg, true))
-		title := pr.Title
-		if stride == 1 {
-			title = fmt.Sprintf("#%d  %s", pr.Number, title)
-		}
-		c.Text(x+4, row, w-5, title, style(ink, bg, pr.Number == a.selected))
-		if stride == 2 {
-			meta := fmt.Sprintf("#%d", pr.Number)
-			if pr.Author != "" {
-				meta += "  @" + pr.Author
-			}
-			meta += "  /  " + stateLabel(a, state)
-			if pr.Draft {
-				meta += "  /  " + a.tr("下書き", "Draft")
-			} else if w >= 40 && pr.ReviewDecision != "" {
-				meta += "  /  " + a.reviewState(pr.ReviewDecision)
-			}
-			c.Text(x+4, row+1, w-5, meta, style(muted, bg, false))
-		}
+	end := min(len(prs), a.listTop+page)
+	for i, pr := range prs[a.listTop:end] {
+		a.drawPRListRow(c, x, y+1+i*stride, w, stride, pr)
 	}
 	if len(prs) > page {
-		c.Text(x+2, y+height-1, w-4, fmt.Sprintf("%d–%d / %d", a.listTop+1, min(a.listTop+page, len(prs)), len(prs)), style(muted, base, false))
+		rangeLabel := fmt.Sprintf("%s  %d–%d / %d", scrollIndicator(a.listTop, len(prs), page), a.listTop+1, end, len(prs))
+		c.Text(x+2, y+height-1, w-4, rangeLabel, style(muted, base, false))
 	}
+}
+
+func (a *app) drawPRListRow(c *screen.Canvas, x, y, w, stride int, pr review.PR) {
+	bg := base
+	selected := pr.Number == a.selected
+	if selected {
+		bg = active
+		c.Fill(x, y, w, stride, style(ink, bg, false))
+		for i := 0; i < stride; i++ {
+			c.Text(x, y+i, 1, "▎", style(link, bg, true))
+		}
+	}
+	state := pr.State()
+	c.Text(x+2, y, 1, stateMark(state), style(stateColor(state), bg, true))
+
+	number := fmt.Sprintf("#%d", pr.Number)
+	title, titleWidth := pr.Title, w-5
+	cardNumber := stride == 2 && w >= 38
+	if cardNumber {
+		numberWidth := len(number)
+		titleWidth -= numberWidth + 2
+		c.Text(x+w-numberWidth-1, y, numberWidth, number, style(muted, bg, true))
+	} else if stride == 1 {
+		title = number + "  " + title
+	}
+	c.Text(x+4, y, titleWidth, title, style(ink, bg, selected))
+	if stride == 1 {
+		return
+	}
+
+	meta := number
+	if cardNumber {
+		meta = ""
+	}
+	if pr.Author != "" {
+		if meta != "" {
+			meta += "  "
+		}
+		meta += "@" + pr.Author
+	}
+	if reviewLabel := a.prReviewLabel(pr, true); reviewLabel != "" && (pr.Draft || pr.ReviewDecision != "") {
+		if meta != "" {
+			meta += "  ·  "
+		}
+		meta += reviewLabel
+	}
+	if meta == "" {
+		meta = stateLabel(a, state)
+	}
+	c.Text(x+4, y+1, w-5, meta, style(muted, bg, false))
 }
 
 func (a *app) drawDetail(c *screen.Canvas, x, y, w, height int, prs []review.PR) {

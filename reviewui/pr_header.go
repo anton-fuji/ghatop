@@ -37,26 +37,29 @@ func (a *app) prHeaderHeight(titleLines int) int {
 func (a *app) drawPRHeader(c *screen.Canvas, x, y, width, height int, pr review.PR) int {
 	textWidth := width - 4
 	titleRows := a.prTitleRows(pr, textWidth)
-	fg := link
-	if !a.detailFocus {
-		fg = ink
-	}
+	number := fmt.Sprintf("#%d", pr.Number)
 	for i, line := range titleRows {
 		if i == height {
 			return height
 		}
-		c.Text(x+2, y+i, textWidth, line, style(fg, base, true))
+		c.Text(x+2, y+i, textWidth, line, style(ink, base, true))
+		if i == 0 && screen.TextWidth(number) <= textWidth {
+			c.Text(x+2, y, len(number), number, style(link, base, true))
+		}
 	}
 	i := len(titleRows)
 	if i < height {
 		a.drawPRStatus(c, x+2, y+i, textWidth, pr)
 	}
-	if i+1 < height {
-		a.drawTabs(c, x+1, y+i+1, width-2)
-	}
 	headerHeight := a.prHeaderHeight(i)
-	if headerHeight > i+2 && i+2 < height {
+	underline := headerHeight > i+2 && i+2 < height
+	activeX, activeWidth := 0, 0
+	if i+1 < height {
+		activeX, activeWidth = a.drawTabs(c, x+1, y+i+1, width-2, underline)
+	}
+	if underline {
 		horizontal(c, x+2, y+i+2, textWidth, rule, base)
+		horizontal(c, activeX, y+i+2, activeWidth, link, base)
 	}
 	return min(height, headerHeight)
 }
@@ -80,8 +83,9 @@ func (a *app) drawPRStatus(c *screen.Canvas, x, y, width int, pr review.PR) {
 		return
 	}
 	ciX := x + width - ciWidth
-	c.Text(ciX, y, 1, stateMark(state), style(stateColor(state), base, true))
-	c.Text(ciX+2, y, ciWidth-2, label, style(stateColor(state), base, true))
+	c.Fill(ciX-1, y, ciWidth+1, 1, style(ink, chrome, false))
+	c.Text(ciX, y, 1, stateMark(state), style(stateColor(state), chrome, true))
+	c.Text(ciX+2, y, ciWidth-2, label, style(stateColor(state), chrome, true))
 
 	available := max(0, ciX-x-1)
 	if author == "" {
@@ -91,7 +95,12 @@ func (a *app) drawPRStatus(c *screen.Canvas, x, y, width int, pr review.PR) {
 	authorWidth := min(screen.TextWidth(author), max(1, available-screen.TextWidth(decision)-1))
 	authorWidth = min(authorWidth, available)
 	c.Text(x, y, authorWidth, author, style(ink, base, false))
-	c.Text(x+authorWidth+1, y, available-authorWidth-1, decision, style(muted, base, false))
+	decisionX := x + authorWidth + 1
+	c.Text(decisionX, y, available-authorWidth-1, decision, style(muted, base, false))
+	if pr.Head != "" && pr.Base != "" && width >= 72 {
+		branchX := decisionX + screen.TextWidth(decision) + 3
+		c.Text(branchX, y, ciX-branchX-3, pr.Head+" → "+pr.Base, style(muted, base, false))
+	}
 }
 
 func (a *app) compactCILabel(state review.Filter) string {

@@ -41,6 +41,35 @@ func TestRendererWritesOnlyChangedRows(t *testing.T) {
 	}
 }
 
+func TestRendererTrueColorAndANSIFallback(t *testing.T) {
+	c := New(2, 1, nil)
+	c.Text(0, 0, 1, "A", Style{FG: 75, BG: 233, Bold: true})
+	c.Text(1, 0, 1, "B", Style{FG: 254})
+	palette := map[int]RGB{75: {0x83, 0xc7, 0xef}, 233: {0x0e, 0x15, 0x1b}}
+	var colorOut bytes.Buffer
+	colored := NewRendererWithTrueColor(&colorOut, palette)
+	palette[75] = RGB{}
+	if err := colored.Draw(c); err != nil {
+		t.Fatal(err)
+	}
+	if draw := colorOut.String(); !strings.Contains(draw, "\x1b[0;1;38;2;131;199;239;48;2;14;21;27mA") ||
+		!strings.Contains(draw, "\x1b[0;38;5;253mB") {
+		t.Fatalf("unexpected truecolor output: %q", draw)
+	}
+	colorOut.Reset()
+	if err := colored.Draw(c); err != nil || colorOut.Len() != 0 {
+		t.Fatalf("identical truecolor frame produced output: %q, %v", colorOut.String(), err)
+	}
+
+	var ansiOut bytes.Buffer
+	if err := NewRendererWithTrueColor(&ansiOut, nil).Draw(c); err != nil {
+		t.Fatal(err)
+	}
+	if draw := ansiOut.String(); !strings.Contains(draw, "\x1b[0;1;38;5;74;48;5;232mA") {
+		t.Fatalf("unexpected ANSI fallback output: %q", draw)
+	}
+}
+
 func TestWordWrapAndTailUseDisplayWidth(t *testing.T) {
 	wrapped := WrapWords("I changed\n長い日本語", 6)
 	if !slices.Equal(wrapped, []string{"I", "change", "d", "長い日", "本語"}) {

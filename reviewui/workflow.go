@@ -64,13 +64,23 @@ func (a *app) drawChecks(c *screen.Canvas, x, y, width, height int) {
 	if total > 1 {
 		label = fmt.Sprintf("%d/%d  %s", index+1, total, label)
 	}
+	mode := ""
 	switch a.checkView {
 	case boothPane:
-		label = a.tr("実況", "Booth") + "  " + label
+		mode = a.tr("実況", "Booth")
 	case graphPane:
-		label = a.tr("依存図", "Graph") + "  " + label
+		mode = a.tr("依存図", "Graph")
 	}
-	c.Text(x+2, y, width-6, label, style(link, base, true))
+	shift := 0
+	if mode != "" {
+		if width >= 44 {
+			mode = " " + mode + " "
+		}
+		chipWidth := screen.TextWidth(mode)
+		shift = chipWidth + 2
+		c.Text(x+2, y, chipWidth, mode, style(link, active, true))
+	}
+	c.Text(x+2+shift, y, width-6-shift, label, style(ink, base, true))
 	if height < 2 {
 		return
 	}
@@ -204,9 +214,9 @@ func (a *app) drawWorkflow(c *screen.Canvas, x, y, width, height int, workflow r
 		return ""
 	}
 	if workflow.HasGraph {
-		if layout, ok := layoutWorkflow(workflow.Jobs, width-4); ok {
+		if layout, ok := layoutWorkflow(workflow.Jobs, width-4, area); ok {
 			a.graphTop = min(a.graphTop, max(0, layout.height-area))
-			drawGraph(c, x+2, graphY, area, a.graphTop, workflow.Jobs, layout)
+			drawGraph(c, x+2+(width-4-layout.width)/2, graphY, area, a.graphTop, workflow.Jobs, layout, a.tr("ステージ", "Stage"))
 			return scrollIndicator(a.graphTop, layout.height, area)
 		}
 	}
@@ -309,6 +319,7 @@ func (a *app) drawCompactWorkflow(c *screen.Canvas, x, y, width, height int, wor
 		name  string
 		mark  string
 		color int
+		owner review.Job
 	}
 	var rows []row
 	for _, job := range jobs {
@@ -319,13 +330,32 @@ func (a *app) drawCompactWorkflow(c *screen.Canvas, x, y, width, height int, wor
 			if name == "" {
 				name = need
 			}
-			rows = append(rows, row{name: "↑  " + name, color: muted})
+			rows = append(rows, row{name: "↑  " + name, color: muted, owner: job})
 		}
 	}
-	a.graphTop = min(a.graphTop, max(0, len(rows)-height))
+	if len(rows) == 0 || height < 1 {
+		return ""
+	}
+	limit := max(0, len(rows)-height)
+	if height > 1 && rows[limit].owner.ID != "" {
+		limit++
+	}
+	a.graphTop = min(a.graphTop, limit)
+	if owner := rows[a.graphTop].owner; height > 1 && owner.ID != "" {
+		mark, color := jobMark(owner)
+		c.Fill(x, y, width, 1, style(ink, chrome, false))
+		c.Text(x, y, 1, mark, style(color, chrome, true))
+		c.Text(x+2, y, width-2, screen.TailText(owner.Name, width-2), style(ink, chrome, true))
+		y++
+		height--
+	}
 	for i, row := range rows[a.graphTop:min(len(rows), a.graphTop+height)] {
 		c.Text(x, y+i, 1, row.mark, style(row.color, base, true))
-		c.Text(x+2, y+i, width-2, row.name, style(ink, base, false))
+		fg := ink
+		if row.owner.ID != "" {
+			fg = muted
+		}
+		c.Text(x+2, y+i, width-2, row.name, style(fg, base, false))
 	}
 	return scrollIndicator(a.graphTop, len(rows), height)
 }
@@ -379,13 +409,22 @@ func jobDepths(jobs []review.Job) (map[string]int, bool) {
 type point struct{ x, y int }
 
 type graphLayout struct {
-	pos         map[string]point
-	lines       map[point]uint8
-	arrows      map[point]bool
-	height, box int
+	pos                map[string]point
+	lines              wireCells
+	arrows, crossings  map[point]bool
+	stages             []int
+	width, height, box int
+	framed             bool
 }
 
-func layoutWorkflow(jobs []review.Job, width int) (graphLayout, bool) {
+type wireCells map[point]uint8
+
+type wirePart struct {
+	source, target string
+	direction      uint8
+}
+
+func layoutWorkflow(jobs []review.Job, width, viewport int) (graphLayout, bool) {
 	depth, ok := jobDepths(jobs)
 	if !ok || len(jobs) == 0 {
 		return graphLayout{}, false
@@ -420,22 +459,38 @@ func layoutWorkflow(jobs []review.Job, width int) (graphLayout, bool) {
 		}
 		padding += gaps[i]
 	}
-	box := min(27, (width-padding)/len(columns))
+	box := min(29, (width-padding)/len(columns))
 	if box < 11 {
 		return graphLayout{}, false
 	}
+	framed := box >= 17 && viewport >= 11
+	if !framed && slices.ContainsFunc(jobs, func(job review.Job) bool {
+		return screen.TextWidth(job.Name) > box-4
+	}) {
+		return graphLayout{}, false
+	}
+	pitch, nodeRows, stageRows := 2, 1, 0
+	if framed {
+		pitch, nodeRows, stageRows = 4, 3, 1
+	}
 	layout := graphLayout{
-		pos: make(map[string]point, len(jobs)), lines: map[point]uint8{}, arrows: map[point]bool{},
-		height: maxJobs*2 - 1, box: box,
+		pos: make(map[string]point, len(jobs)), lines: wireCells{}, arrows: map[point]bool{},
+		crossings: map[point]bool{}, framed: framed,
+		width: len(columns)*box + padding, height: stageRows + (maxJobs-1)*pitch + nodeRows, box: box,
 	}
 	offset := 0
 	for i, column := range columns {
 		offset += gaps[i]
+		if framed {
+			layout.stages = append(layout.stages, offset)
+		}
 		for j, job := range column {
-			layout.pos[job.ID] = point{offset, maxJobs - len(column) + j*2}
+			row := stageRows + (nodeRows-1)/2 + (maxJobs-len(column))*pitch/2 + j*pitch
+			layout.pos[job.ID] = point{offset, row}
 		}
 		offset += box
 	}
+	occupied := make(map[point][]wirePart)
 	for i, column := range columns {
 		lane := 0
 		for _, job := range column {
@@ -451,14 +506,39 @@ func layoutWorkflow(jobs []review.Job, width int) (graphLayout, bool) {
 				a := point{track, source.y}
 				b := point{track, target.y}
 				end := point{target.x, target.y}
-				layout.segment(start, a)
-				layout.segment(a, b)
-				layout.segment(b, end)
+				wire := wireCells{}
+				wire.segment(start, a)
+				wire.segment(a, b)
+				wire.segment(b, end)
+				if !layout.addWire(wire, need, job.ID, occupied) {
+					return graphLayout{}, false
+				}
 				layout.arrows[point{target.x - 1, target.y}] = true
 			}
 		}
 	}
 	return layout, true
+}
+
+func (layout graphLayout) addWire(wire wireCells, source, target string, occupied map[point][]wirePart) bool {
+	for location, direction := range wire {
+		for _, part := range occupied[location] {
+			if part.source == source || part.target == target {
+				continue
+			}
+			// An unrelated wire may cross a straight section, but it must not
+			// run on top of another wire or pass through a junction.
+			if direction == up|down && part.direction == left|right ||
+				direction == left|right && part.direction == up|down {
+				layout.crossings[location] = true
+			} else {
+				return false
+			}
+		}
+		layout.lines[location] |= direction
+		occupied[location] = append(occupied[location], wirePart{source, target, direction})
+	}
+	return true
 }
 
 const (
@@ -468,44 +548,83 @@ const (
 	right
 )
 
-func (layout graphLayout) segment(from, to point) {
+func (wire wireCells) segment(from, to point) {
 	for from.x < to.x {
-		layout.lines[from] |= right
+		wire[from] |= right
 		from.x++
-		layout.lines[from] |= left
+		wire[from] |= left
 	}
 	for from.y < to.y {
-		layout.lines[from] |= down
+		wire[from] |= down
 		from.y++
-		layout.lines[from] |= up
+		wire[from] |= up
 	}
 	for from.y > to.y {
-		layout.lines[from] |= up
+		wire[from] |= up
 		from.y--
-		layout.lines[from] |= down
+		wire[from] |= down
 	}
 }
 
-func drawGraph(c *screen.Canvas, x, y, height, top int, jobs []review.Job, layout graphLayout) {
+func drawGraph(c *screen.Canvas, x, y, height, top int, jobs []review.Job, layout graphLayout, stageLabel string) {
 	glyphs := [...]string{" ", "│", "│", "│", "─", "┘", "┐", "┤", "─", "└", "┌", "├", "─", "┴", "┬", "┼"}
-	for location, mask := range layout.lines {
-		if row := location.y - top; row >= 0 && row < height {
-			glyph := glyphs[mask]
-			if layout.arrows[location] {
-				glyph = "›"
-			}
-			c.Text(x+location.x, y+row, 1, glyph, style(rule, base, false))
+	if top == 0 {
+		for stage, col := range layout.stages {
+			label := fmt.Sprintf("%s %d", stageLabel, stage+1)
+			c.Text(x+col, y, layout.box, label, style(muted, base, true))
 		}
 	}
+	for location, mask := range layout.lines {
+		if row := location.y - top; row >= 0 && row < height {
+			glyph, tone := glyphs[mask], wire
+			if layout.crossings[location] {
+				glyph = "╪"
+			}
+			if layout.arrows[location] {
+				glyph, tone = "›", muted
+			}
+			c.Text(x+location.x, y+row, 1, glyph, style(tone, base, false))
+		}
+	}
+	ruleLine := strings.Repeat("─", layout.box-2)
+	upper, lower := "╭"+ruleLine+"╮", "╰"+ruleLine+"╯"
 	for _, job := range jobs {
 		location := layout.pos[job.ID]
-		row := location.y - top
-		if row < 0 || row >= height {
+		row, col := location.y-top, x+location.x
+		mark, color := jobMark(job)
+		if !layout.framed {
+			if row >= 0 && row < height {
+				c.Fill(col, y+row, layout.box, 1, style(ink, chrome, false))
+				c.Text(col+1, y+row, 1, mark, style(color, chrome, true))
+				c.Text(col+3, y+row, layout.box-4, job.Name, style(ink, chrome, true))
+			}
 			continue
 		}
-		mark, color := jobMark(job)
-		c.Fill(x+location.x, y+row, layout.box, 1, style(ink, chrome, false))
-		c.Text(x+location.x+1, y+row, 1, mark, style(color, chrome, true))
-		c.Text(x+location.x+3, y+row, layout.box-4, job.Name, style(ink, chrome, true))
+
+		bg, border := chrome, rule
+		if job.State == review.Failing {
+			bg, border = active, red
+		}
+		edgeStyle := style(border, bg, false)
+		if row-1 >= 0 && row-1 < height {
+			c.Text(col, y+row-1, layout.box, upper, edgeStyle)
+		}
+		if row+1 >= 0 && row+1 < height {
+			c.Text(col, y+row+1, layout.box, lower, edgeStyle)
+		}
+		if row >= 0 && row < height {
+			start, end := "│", "│"
+			if layout.lines[location]&left != 0 {
+				start = "┤"
+			}
+			if layout.lines[point{location.x + layout.box - 1, location.y}]&right != 0 {
+				end = "├"
+			}
+			c.Fill(col+1, y+row, layout.box-2, 1, style(ink, bg, false))
+			c.Text(col, y+row, 1, start, edgeStyle)
+			c.Text(col+layout.box-1, y+row, 1, end, edgeStyle)
+			c.Text(col+1, y+row, 1, mark, style(color, bg, true))
+			c.Text(col+3, y+row, layout.box-4, screen.TailText(job.Name, layout.box-4), style(ink, bg, true))
+		}
 	}
 }

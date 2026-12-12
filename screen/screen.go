@@ -4,6 +4,7 @@ package screen
 import (
 	"fmt"
 	"io"
+	"maps"
 	"slices"
 	"strings"
 	"unicode"
@@ -14,6 +15,11 @@ import (
 type Style struct {
 	FG, BG int
 	Bold   bool
+}
+
+// RGB is a 24-bit terminal color.
+type RGB struct {
+	R, G, B uint8
 }
 
 type cell struct {
@@ -175,15 +181,29 @@ type Renderer struct {
 	out           io.Writer
 	width, height int
 	previous      []cell
+	palette       map[int]RGB
+	mapStyle      func(Style) Style
 }
 
 func NewRenderer(out io.Writer) *Renderer { return &Renderer{out: out} }
+
+// NewRendererWithTrueColor overrides the Style color values in palette with RGB
+// colors. Unmapped colors keep their ANSI values. Pass nil for ANSI output only.
+func NewRendererWithTrueColor(out io.Writer, palette map[int]RGB) *Renderer {
+	return &Renderer{out: out, palette: maps.Clone(palette)}
+}
+
+// NewRendererWithStyleMap applies a fixed style mapping before ANSI encoding.
+// The zero Style always uses terminal defaults.
+func NewRendererWithStyleMap(out io.Writer, mapStyle func(Style) Style) *Renderer {
+	return &Renderer{out: out, mapStyle: mapStyle}
+}
 
 func (r *Renderer) Draw(c *Canvas) error {
 	reset := r.width != c.w || r.height != c.h
 	var output strings.Builder
 	if reset {
-		output.WriteString("\x1b[2J")
+		output.WriteString("\x1b[0m\x1b[2J")
 	}
 	for y := 0; y < c.h; y++ {
 		start, end := y*c.w, (y+1)*c.w
@@ -192,14 +212,21 @@ func (r *Renderer) Draw(c *Canvas) error {
 			continue
 		}
 		fmt.Fprintf(&output, "\x1b[%d;1H\x1b[0m", y+1)
-		style := Style{}
+		style, encoded := Style{}, Style{}
 		for _, entry := range row {
 			if entry.tail {
 				continue
 			}
 			if style != entry.style {
 				style = entry.style
-				writeStyle(&output, style)
+				mapped := style
+				if r.mapStyle != nil && style != (Style{}) {
+					mapped = r.mapStyle(style)
+				}
+				if mapped != encoded {
+					r.writeStyle(&output, mapped)
+					encoded = mapped
+				}
 			}
 			if entry.text == "" {
 				output.WriteByte(' ')
@@ -225,18 +252,29 @@ func (r *Renderer) Draw(c *Canvas) error {
 	return nil
 }
 
-func writeStyle(out *strings.Builder, style Style) {
+func (r *Renderer) writeStyle(out *strings.Builder, style Style) {
 	out.WriteString("\x1b[0")
 	if style.Bold {
 		out.WriteString(";1")
 	}
-	if style.FG >= 1 && style.FG <= 256 {
-		fmt.Fprintf(out, ";38;5;%d", style.FG-1)
-	}
-	if style.BG >= 1 && style.BG <= 256 {
-		fmt.Fprintf(out, ";48;5;%d", style.BG-1)
-	}
+	r.writeColor(out, 38, style.FG)
+	r.writeColor(out, 48, style.BG)
 	out.WriteByte('m')
+}
+
+func (r *Renderer) writeColor(out *strings.Builder, channel, color int) {
+	if color < 1 || color > 256 {
+		return
+	}
+	if rgb, ok := r.palette[color]; ok {
+		fmt.Fprintf(out, ";%d;2;%d;%d;%d", channel, rgb.R, rgb.G, rgb.B)
+	} else if color <= 8 {
+		fmt.Fprintf(out, ";%d", channel+color-9)
+	} else if color <= 16 {
+		fmt.Fprintf(out, ";%d", channel+color+43)
+	} else {
+		fmt.Fprintf(out, ";%d;5;%d", channel, color-1)
+	}
 }
 
 // TextWidth returns the width of a line using the default terminal width policy.

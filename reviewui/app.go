@@ -13,7 +13,6 @@ import (
 
 	"github.com/anton-fuji/ghatop/internal/term"
 	"github.com/anton-fuji/ghatop/review"
-	"github.com/anton-fuji/ghatop/screen"
 )
 
 // Options configures the saved view and optional data sources for an embedded review UI.
@@ -21,6 +20,7 @@ type Options struct {
 	View    review.View
 	Path    string
 	AI      string
+	Theme   string
 	Agent   string
 	WatchCI time.Duration
 	Sources map[string]review.Source
@@ -86,6 +86,10 @@ func Run(ctx context.Context, opts Options) error {
 	if opts.AI == "" {
 		opts.AI = "local"
 	}
+	renderer, err := themeRenderer(os.Stdout, opts.Theme, os.Getenv("TERM"), os.Getenv("COLORTERM"))
+	if err != nil {
+		return err
+	}
 	if err := opts.View.Validate(); err != nil {
 		return err
 	}
@@ -108,7 +112,6 @@ func Run(ctx context.Context, opts Options) error {
 	resizes := make(chan os.Signal, 1)
 	signal.Notify(resizes, syscall.SIGWINCH)
 	defer signal.Stop(resizes)
-	renderer := screen.NewRenderer(os.Stdout)
 	a := app{Options: opts, pages: make(map[pageKey]pageData)}
 	fetched := make(chan fetchResult, 1)
 	edited := make(chan editResult, 1)

@@ -7,35 +7,56 @@ import (
 	"github.com/anton-fuji/ghatop/screen"
 )
 
-func (a *app) drawTabs(c *screen.Canvas, x, y, w int) {
+func (a *app) drawTabs(c *screen.Canvas, x, y, w int, underline bool) (activeX, activeWidth int) {
 	labels := []string{
-		a.tr("1 概要", "1 Overview"), a.tr("2 会話", "2 Conversation"),
-		a.tr("3 変更ファイル", "3 Files changed"), a.tr("4 チェック", "4 Checks"),
+		a.tr("概要", "Overview"), a.tr("会話", "Conversation"),
+		a.tr("変更ファイル", "Files changed"), a.tr("チェック", "Checks"),
 	}
-	if w < 57 {
-		labels = []string{a.tr("1 概要", "1 PR"), a.tr("2 会話", "2 Talk"),
-			a.tr("3 差分", "3 Diff"), "4 CI"}
+	if w < 59 {
+		labels = []string{a.tr("概要", "PR"), a.tr("会話", "Talk"), a.tr("差分", "Diff"), "CI"}
 	}
-	if w < 33 {
-		labels = []string{"1 PR", a.tr("2 話", "2 Talk"), a.tr("3 差", "3 Diff"), "4 CI"}
+	if w < 34 {
+		labels = []string{"PR", a.tr("話", "Talk"), a.tr("差", "Diff"), "CI"}
 	}
 	if w < 23 {
-		labels = []string{"1", "2", "3", "4"}
+		labels = []string{"", "", "", ""}
+	}
+	pad := 0
+	if w >= 60 {
+		pad = 1
 	}
 	pos := x + 1
 	for i, label := range labels {
-		fg, bg := muted, base
-		activeTab := a.tab == pageTab(i)
-		length := min(screen.TextWidth(label), x+w-pos)
-		if length < 1 {
+		key := fmt.Sprint(i + 1)
+		length := 1
+		if label != "" {
+			length += 1 + screen.TextWidth(label)
+		}
+		span := length + 2*pad
+		if pos+span > x+w {
 			break
 		}
-		if activeTab {
-			fg, bg = link, active
+		fg, bg := muted, base
+		focused := a.tab == pageTab(i)
+		if focused {
+			fg, bg = ink, active
+			activeX, activeWidth = pos, span
+			c.Fill(pos, y, span, 1, style(fg, bg, false))
+			if !underline || w < 34 {
+				c.Text(pos-1, y, 1, "›", style(link, base, true))
+			}
 		}
-		c.Text(pos, y, length, label, style(fg, bg, activeTab))
-		pos += length + 1
+		keyColor := muted
+		if focused {
+			keyColor = link
+		}
+		c.Text(pos+pad, y, 1, key, style(keyColor, bg, true))
+		if label != "" {
+			c.Text(pos+pad+2, y, length-2, label, style(fg, bg, focused))
+		}
+		pos += span + 1
 	}
+	return activeX, activeWidth
 }
 
 func (a *app) content(tab pageTab, number int) (pageData, string) {
@@ -100,7 +121,12 @@ func (a *app) drawConversation(c *screen.Canvas, x, y, w, h int, pr review.PR) {
 	}
 	a.talkTop = min(a.talkTop, max(0, len(rows)-h))
 	for index, row := range rows[a.talkTop:min(len(rows), a.talkTop+h)] {
-		c.Text(x+2, y+index, w-4, row.text, style(row.fg, base, row.bold))
+		bg := base
+		if row.bold {
+			bg = chrome
+			c.Fill(x+1, y+index, w-2, 1, style(row.fg, bg, true))
+		}
+		c.Text(x+2, y+index, w-4, row.text, style(row.fg, bg, row.bold))
 	}
 }
 
@@ -119,6 +145,9 @@ func (a *app) drawFiles(c *screen.Canvas, x, y, w, h int, pr review.PR) {
 	if w >= 74 {
 		rail := min(33, w/3)
 		a.drawFileList(c, x, y, rail, h, data.files)
+		for row := y; row < y+h; row++ {
+			c.Text(x+rail, row, 1, "│", style(rule, base, false))
+		}
 		x, w = x+rail+1, w-rail-1
 	}
 	count := fmt.Sprintf("[ ] %d/%d", a.fileIndex+1, len(data.files))
@@ -152,6 +181,7 @@ func (a *app) drawFileList(c *screen.Canvas, x, y, w, h int, files []review.Chan
 		if i+start == a.fileIndex {
 			bg = active
 			c.Fill(x, y+i, w, 1, style(ink, bg, false))
+			c.Text(x, y+i, 1, "▎", style(link, bg, true))
 		}
 		mark, color := "M", yellow
 		switch file.Status {

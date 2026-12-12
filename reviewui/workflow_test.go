@@ -1,6 +1,7 @@
 package reviewui
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 
@@ -70,7 +71,7 @@ func TestWorkflowLayoutBranchesAndMerges(t *testing.T) {
 		{ID: "test", Needs: []string{"prepare"}},
 		{ID: "publish", Needs: []string{"build", "test"}},
 	}
-	layout, ok := layoutWorkflow(jobs, 90)
+	layout, ok := layoutWorkflow(jobs, 90, 20)
 	if !ok {
 		t.Fatal("wide terminal should use the graph")
 	}
@@ -78,15 +79,54 @@ func TestWorkflowLayoutBranchesAndMerges(t *testing.T) {
 		layout.pos["build"].x != layout.pos["test"].x ||
 		layout.pos["build"].y == layout.pos["test"].y ||
 		layout.pos["test"].x >= layout.pos["publish"].x ||
-		len(layout.arrows) != 3 {
+		len(layout.arrows) != 3 || !layout.framed || len(layout.stages) != 3 {
 		t.Fatalf("unexpected positions or arrows: %+v", layout)
 	}
-	if _, ok := layoutWorkflow(jobs, 24); ok {
+	if flat, ok := layoutWorkflow(jobs, 90, 6); !ok || flat.framed || flat.height >= layout.height {
+		t.Fatalf("short viewport must retain a denser lane view: %+v", flat)
+	}
+	if _, ok := layoutWorkflow(jobs, 24, 20); ok {
 		t.Fatal("narrow terminal should use the compact dependency list")
 	}
 	jobs[0].Needs = []string{"publish"}
-	if _, ok := layoutWorkflow(jobs, 90); ok {
+	if _, ok := layoutWorkflow(jobs, 90, 20); ok {
 		t.Fatal("cyclic graph should use the compact dependency list")
+	}
+}
+
+func TestWorkflowGraphDrawsStagesAndStatusCards(t *testing.T) {
+	jobs := []review.Job{
+		{ID: "build", Name: "build", State: review.Passing},
+		{ID: "test", Name: "integration tests", State: review.Failing, Needs: []string{"build"}},
+	}
+	layout, ok := layoutWorkflow(jobs, 74, 20)
+	if !ok || !layout.framed {
+		t.Fatal("expected framed graph")
+	}
+	c := screen.New(74, 12, nil)
+	drawGraph(c, 0, 0, 12, 0, jobs, layout, "Stage")
+	var out bytes.Buffer
+	if err := screen.NewRenderer(&out).Draw(c); err != nil {
+		t.Fatal(err)
+	}
+	for _, marker := range []string{"Stage 1", "Stage 2", "╭", "╯", "›", "×", "integration tests"} {
+		if !strings.Contains(out.String(), marker) {
+			t.Errorf("missing graph element %q", marker)
+		}
+	}
+}
+
+func TestUnrelatedWorkflowWiresCanCrossButDoNotMerge(t *testing.T) {
+	layout := graphLayout{lines: wireCells{}, crossings: map[point]bool{}}
+	visited := map[point][]wirePart{}
+	intersection := point{2, 2}
+	if !layout.addWire(wireCells{intersection: left | right}, "one", "three", visited) ||
+		!layout.addWire(wireCells{intersection: up | down}, "two", "four", visited) ||
+		!layout.crossings[intersection] {
+		t.Fatal("a straight crossing should be displayed distinctly")
+	}
+	if layout.addWire(wireCells{intersection: left | down}, "five", "six", visited) {
+		t.Fatal("an unrelated branch must not be drawn over a crossing")
 	}
 }
 

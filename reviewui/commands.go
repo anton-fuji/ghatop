@@ -109,11 +109,7 @@ func (a *app) drawCommandPalette(c *screen.Canvas) {
 	}
 	shown := min(max(1, len(matches)), min(9, h-8-descriptionRows))
 	height := shown + 4 + descriptionRows
-	x, y := (w-width)/2, (h-height)/2
-	if h < 16 {
-		y = 3
-		a.drawPopupContext(c, y-1, w)
-	}
+	x, y := a.popupPosition(c, width, height)
 	start := min(max(0, a.commandIndex-shown+1), max(0, len(matches)-shown))
 	borderTitle := a.tr(" コマンド ", " Command palette ")
 	if screen.TextWidth(borderTitle) > width-6 {

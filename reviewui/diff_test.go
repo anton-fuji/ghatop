@@ -1,6 +1,11 @@
 package reviewui
 
-import "testing"
+import (
+	"strings"
+	"testing"
+
+	"github.com/anton-fuji/ghatop/screen"
+)
 
 func TestPatchTracksBothLineNumbersAndWraps(t *testing.T) {
 	const patch = "@@ -98,3 +203,3 @@\n context\n-old\n+replacement longer than one terminal row\n context"
@@ -22,4 +27,31 @@ func TestPatchTracksBothLineNumbersAndWraps(t *testing.T) {
 		}
 	}
 	t.Fatalf("addition missing: %+v", rows)
+}
+
+func TestHunkHeaderWrapsWithVisibleContinuation(t *testing.T) {
+	rows, _ := patchRows("@@ -18,3 +18,4 @@ func veryLongWidgetName() {\n+new", 24)
+	if len(rows) < 3 || !strings.HasPrefix(rows[0].text, "@@ ") || !strings.HasPrefix(rows[1].text, "↳ ") {
+		t.Fatalf("unexpected hunk wrap: %+v", rows)
+	}
+}
+
+func TestTerminalDiffUsesDefaultForegroundForCode(t *testing.T) {
+	var out strings.Builder
+	renderer, err := themeRenderer(&out, "terminal", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	canvas := screen.New(32, 4, nil)
+	a := app{}
+	a.drawPatch(canvas, 0, 0, 32, 4, "@@ -1 +1 @@\n-old\n+new")
+	if err := renderer.Draw(canvas); err != nil {
+		t.Fatal(err)
+	}
+	draw := out.String()
+	for _, want := range []string{"\x1b[0;1;32m+", "\x1b[0;1;31m−", "\x1b[0mnew", "\x1b[0mold"} {
+		if !strings.Contains(draw, want) {
+			t.Errorf("expected %q in %q", want, draw)
+		}
+	}
 }

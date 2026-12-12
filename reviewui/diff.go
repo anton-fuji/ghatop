@@ -90,7 +90,16 @@ func patchRows(patch string, width int) ([]patchRow, int) {
 				numbers = fmt.Sprintf("%*s", min(digits, gutter-1), label(number))
 			}
 		}
-		if line.kind == '@' || line.kind == 0 {
+		if line.kind == '@' {
+			for i, text := range screen.WrapWords(line.text, width-2) {
+				if i > 0 {
+					text = "↳ " + text
+				}
+				rows = append(rows, patchRow{text: text, fg: fg, bg: bg})
+			}
+			continue
+		}
+		if line.kind == 0 {
 			for _, text := range screen.WrapText(line.text, width) {
 				rows = append(rows, patchRow{text: text, fg: fg, bg: bg})
 			}
@@ -112,9 +121,14 @@ func (a *app) drawPatch(c *screen.Canvas, x, y, w, h int, patch string) {
 	for i, row := range rows[a.fileTop:min(len(rows), a.fileTop+h)] {
 		c.Fill(x, y+i, w, 1, style(row.fg, row.bg, false))
 		if row.numbers != "" || row.mark != "" {
+			textColor := row.fg
+			if a.Theme != "dark" {
+				textColor = ink
+			}
 			c.Text(x, y+i, gutter, row.numbers, style(muted, row.bg, false))
+			c.Text(x+gutter-1, y+i, 1, "│", style(rule, row.bg, false))
 			c.Text(x+gutter, y+i, 1, row.mark, style(row.fg, row.bg, true))
-			c.Text(x+gutter+2, y+i, w-gutter-2, row.text, style(row.fg, row.bg, false))
+			c.Text(x+gutter+2, y+i, w-gutter-2, row.text, style(textColor, row.bg, false))
 		} else {
 			c.Text(x, y+i, w, row.text, style(row.fg, row.bg, false))
 		}

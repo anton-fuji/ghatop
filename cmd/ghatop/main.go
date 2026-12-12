@@ -22,6 +22,8 @@ const usage = `Usage:
 GitHub CI: --agent SESSION [--watch-ci 30s]
            Space+c sends selected failures · :ci-send
 
+Appearance: --theme terminal|dark (default: terminal)
+
 Keys: ? help · : or Ctrl+P command palette · hjkl navigate · gg/G top/end
       Ctrl+U/D half-page · Ctrl+B/F page
       gt/gT next/previous tab · 1 Overview · 2 Talk · 3 Diff · 4 Checks
@@ -78,6 +80,7 @@ func parseArgs(args []string) (reviewui.Options, error) {
 	flags.SetOutput(io.Discard)
 	flags.StringVar(&opts.View.Locale, "lang", opts.View.Locale, "display language")
 	flags.StringVar(&opts.AI, "ai", "local", "local demo editor or Codex")
+	flags.StringVar(&opts.Theme, "theme", "terminal", "inherit the terminal theme or use the built-in dark theme")
 	flags.StringVar(&opts.Path, "save", opts.Path, "view save path")
 	flags.StringVar(&opts.Agent, "agent", "", "Herdr target session for CI failure reports")
 	flags.DurationVar(&opts.WatchCI, "watch-ci", 0, "poll CI and report new failures after the first scan")

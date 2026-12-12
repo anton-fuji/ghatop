@@ -107,6 +107,15 @@ func popupWidth(w int) int {
 	return min(76, w-12)
 }
 
+func (a *app) popupPosition(c *screen.Canvas, width, height int) (int, int) {
+	w, h := c.Size()
+	x, y := (w-width)/2, max(3, (h-height)/2)
+	if w < splitAt && y <= bodyTop+1 {
+		a.drawPopupContext(c, y-1, w)
+	}
+	return x, y
+}
+
 func (a *app) drawPopupContext(c *screen.Canvas, y, width int) {
 	if !a.detailFocus && !a.titleOpen {
 		if pr, ok := a.selectedPR(); ok {
@@ -118,7 +127,7 @@ func (a *app) drawPopupContext(c *screen.Canvas, y, width int) {
 
 func drawPopupFrame(c *screen.Canvas, x, y, width, height int, title, scroll string) {
 	c.Fill(x, y, width, height, style(ink, chrome, false))
-	border := style(link, chrome, false)
+	border := style(rule, chrome, false)
 	edge := strings.Repeat("─", width-2)
 	c.Text(x, y, width, "╭"+edge+"╮", border)
 	c.Text(x, y+height-1, width, "╰"+edge+"╯", border)
@@ -126,7 +135,7 @@ func drawPopupFrame(c *screen.Canvas, x, y, width, height int, title, scroll str
 		c.Text(x, row, 1, "│", border)
 		c.Text(x+width-1, row, 1, "│", border)
 	}
-	c.Text(x+2, y, width-6, title, style(ink, chrome, true))
+	c.Text(x+2, y, width-6, title, style(link, chrome, true))
 	c.Text(x+width-3, y, 1, scroll, style(link, chrome, true))
 }
 
@@ -137,11 +146,7 @@ func (a *app) drawHelp(c *screen.Canvas) {
 	rows := a.helpRows(contentWidth)
 	visible := min(len(rows), helpPageSize(h))
 	height := visible + 3
-	x, y := (w-width)/2, (h-height)/2
-	if h < 16 {
-		y = 3
-		a.drawPopupContext(c, y-1, w)
-	}
+	x, y := a.popupPosition(c, width, height)
 	a.helpTop = min(a.helpTop, len(rows)-visible)
 	title := a.tr(" キー操作 ", " Keyboard shortcuts ")
 	if screen.TextWidth(title) > width-6 {
