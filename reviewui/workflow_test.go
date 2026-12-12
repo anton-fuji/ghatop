@@ -104,7 +104,7 @@ func TestWorkflowGraphDrawsStagesAndStatusCards(t *testing.T) {
 		t.Fatal("expected framed graph")
 	}
 	c := screen.New(74, 12, nil)
-	drawGraph(c, 0, 0, 12, 0, jobs, layout, "Stage")
+	drawGraph(c, 0, 0, 12, 0, jobs, layout, "Stage", "")
 	var out bytes.Buffer
 	if err := screen.NewRenderer(&out).Draw(c); err != nil {
 		t.Fatal(err)

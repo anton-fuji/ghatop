@@ -13,6 +13,7 @@ const (
 	conversationTab
 	filesTab
 	checksTab
+	jobLogTab // cache key only
 )
 
 type checkPane uint8
@@ -27,12 +28,14 @@ type pageKey struct {
 	tab pageTab
 	pr  int
 	run int64
+	job string
 }
 
 type pageData struct {
 	workflow     review.Workflow
 	conversation review.Conversation
 	files        []review.ChangedFile
+	log          review.JobLog
 	err          error
 }
 
@@ -66,10 +69,18 @@ func (a *app) showChecks(view checkPane) {
 func (a *app) resetPagePositions() {
 	a.workflowIndex, a.graphTop, a.checksTop, a.boothTop = 0, 0, 0, 0
 	a.runReplaced = false
+	a.checkChoice, a.revealCheck = "", false
 	a.fileIndex, a.fileTop, a.talkTop = 0, 0, 0
 }
 
 func (a *app) pageRequest() (pageKey, func(context.Context) pageData) {
+	if a.jobLog != nil {
+		target, view := a.jobLog.target(), a.View
+		return a.jobLog.key(), func(ctx context.Context) pageData {
+			log, err := review.ReadJobLog(ctx, view, target.Check)
+			return pageData{log: log, err: err}
+		}
+	}
 	pr, ok := a.selectedPR()
 	if !ok || (!a.detailFocus && a.width < splitAt) {
 		return pageKey{}, nil

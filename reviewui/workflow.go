@@ -28,6 +28,7 @@ func (a *app) retainWorkflow(previous review.Workflow) {
 		}
 	}
 	a.workflowIndex, a.graphTop, a.checksTop, a.boothTop = 0, 0, 0, 0
+	a.checkChoice, a.revealCheck = "", false
 	a.runReplaced = true
 }
 
@@ -45,17 +46,23 @@ func (a *app) cycleWorkflow(key rune) {
 	}
 	a.workflowIndex = (index + change) % count
 	a.graphTop, a.checksTop, a.boothTop = 0, 0, 0
+	a.checkChoice, a.revealCheck = "", false
+}
+
+func (a *app) displayWorkflow() (review.Workflow, int, int, pageData, bool) {
+	workflow, index, total := a.currentWorkflow()
+	result, loaded := a.pages[pageKey{tab: checksTab, pr: a.selected, run: workflow.RunID}]
+	if workflow.RunID > 0 && loaded && result.err == nil {
+		workflow = result.workflow
+	}
+	return workflow, index, total, result, loaded
 }
 
 func (a *app) drawChecks(c *screen.Canvas, x, y, width, height int) {
-	workflow, index, total := a.currentWorkflow()
+	workflow, index, total, result, loaded := a.displayWorkflow()
 	if total == 0 {
 		c.Text(x+2, y, width-4, a.tr("チェックなし", "No checks"), style(muted, base, false))
 		return
-	}
-	result, loaded := a.pages[pageKey{tab: checksTab, pr: a.selected, run: workflow.RunID}]
-	if loaded && result.err == nil {
-		workflow = result.workflow
 	}
 	label := workflow.Name
 	if label == "" {
@@ -96,6 +103,11 @@ func (a *app) drawChecks(c *screen.Canvas, x, y, width, height int) {
 			top, lines = &a.boothTop, a.boothLines(workflow, width-4)
 		} else {
 			lines = a.checkLines(workflow, width-4)
+			if a.revealCheck {
+				if row := slices.IndexFunc(lines, func(line detailLine) bool { return line.selected }); row >= 0 {
+					revealRow(top, row, height-1)
+				}
+			}
 		}
 		if notice.text != "" {
 			lines = append(lines, notice)
@@ -103,7 +115,14 @@ func (a *app) drawChecks(c *screen.Canvas, x, y, width, height int) {
 		drawDetailRows(c, x, y+1, width, height-1, lines, top)
 		indicator = scrollIndicator(*top, len(lines), height-1)
 	}
+	a.revealCheck = false
 	c.Text(x+width-3, y, 1, indicator, style(link, base, true))
+}
+
+func revealRow(top *int, row, height int) {
+	if row < *top || row >= *top+height {
+		*top = row
+	}
 }
 
 func checkPriority(job review.Job) int {
@@ -130,10 +149,12 @@ func (a *app) checkLines(workflow review.Workflow, width int) []detailLine {
 	}
 
 	lines := []detailLine{{text: a.workflowSummary(jobs, width), fg: muted}}
+	selected := a.chosenCheckID(workflow)
 	for _, job := range jobs {
 		line := detailLine{
 			text: job.Name, fg: ink, bold: job.State == review.Failing,
 			mark: job.State, outcome: job.Outcome, job: true,
+			selected: selected != "" && job.ID == selected,
 		}
 		deps := dependencyNames(job.Needs, names)
 		if len(deps) == 0 {
@@ -215,8 +236,12 @@ func (a *app) drawWorkflow(c *screen.Canvas, x, y, width, height int, workflow r
 	}
 	if workflow.HasGraph {
 		if layout, ok := layoutWorkflow(workflow.Jobs, width-4, area); ok {
+			selected := a.chosenCheckID(workflow)
+			if pos, ok := layout.pos[selected]; a.revealCheck && ok {
+				revealRow(&a.graphTop, pos.y, area)
+			}
 			a.graphTop = min(a.graphTop, max(0, layout.height-area))
-			drawGraph(c, x+2+(width-4-layout.width)/2, graphY, area, a.graphTop, workflow.Jobs, layout, a.tr("ステージ", "Stage"))
+			drawGraph(c, x+2+(width-4-layout.width)/2, graphY, area, a.graphTop, workflow.Jobs, layout, a.tr("ステージ", "Stage"), selected)
 			return scrollIndicator(a.graphTop, layout.height, area)
 		}
 	}
@@ -316,15 +341,17 @@ func (a *app) drawCompactWorkflow(c *screen.Canvas, x, y, width, height int, wor
 		slices.SortStableFunc(jobs, func(a, b review.Job) int { return depth[a.ID] - depth[b.ID] })
 	}
 	type row struct {
-		name  string
-		mark  string
-		color int
-		owner review.Job
+		name     string
+		mark     string
+		color    int
+		owner    review.Job
+		selected bool
 	}
 	var rows []row
+	selected := a.chosenCheckID(workflow)
 	for _, job := range jobs {
 		mark, color := jobMark(job)
-		rows = append(rows, row{name: job.Name, mark: mark, color: color})
+		rows = append(rows, row{name: job.Name, mark: mark, color: color, selected: selected != "" && job.ID == selected})
 		for _, need := range job.Needs {
 			name := names[need]
 			if name == "" {
@@ -335,6 +362,11 @@ func (a *app) drawCompactWorkflow(c *screen.Canvas, x, y, width, height int, wor
 	}
 	if len(rows) == 0 || height < 1 {
 		return ""
+	}
+	if a.revealCheck {
+		if index := slices.IndexFunc(rows, func(row row) bool { return row.selected }); index >= 0 {
+			revealRow(&a.graphTop, index, max(1, height-1))
+		}
 	}
 	limit := max(0, len(rows)-height)
 	if height > 1 && rows[limit].owner.ID != "" {
@@ -350,12 +382,17 @@ func (a *app) drawCompactWorkflow(c *screen.Canvas, x, y, width, height int, wor
 		height--
 	}
 	for i, row := range rows[a.graphTop:min(len(rows), a.graphTop+height)] {
-		c.Text(x, y+i, 1, row.mark, style(row.color, base, true))
-		fg := ink
+		fg, bg := ink, base
+		if row.selected {
+			bg = selectionBG
+			c.Fill(x, y+i, width, 1, style(ink, bg, false))
+			c.Text(x+1, y+i, 1, "›", style(link, bg, true))
+		}
+		c.Text(x, y+i, 1, row.mark, style(row.color, bg, true))
 		if row.owner.ID != "" {
 			fg = muted
 		}
-		c.Text(x+2, y+i, width-2, row.name, style(fg, base, false))
+		c.Text(x+2, y+i, width-2, row.name, style(fg, bg, row.selected))
 	}
 	return scrollIndicator(a.graphTop, len(rows), height)
 }
@@ -566,7 +603,7 @@ func (wire wireCells) segment(from, to point) {
 	}
 }
 
-func drawGraph(c *screen.Canvas, x, y, height, top int, jobs []review.Job, layout graphLayout, stageLabel string) {
+func drawGraph(c *screen.Canvas, x, y, height, top int, jobs []review.Job, layout graphLayout, stageLabel, selected string) {
 	glyphs := [...]string{" ", "│", "│", "│", "─", "┘", "┐", "┤", "─", "└", "┌", "├", "─", "┴", "┬", "┼"}
 	if top == 0 {
 		for stage, col := range layout.stages {
@@ -592,11 +629,19 @@ func drawGraph(c *screen.Canvas, x, y, height, top int, jobs []review.Job, layou
 		location := layout.pos[job.ID]
 		row, col := location.y-top, x+location.x
 		mark, color := jobMark(job)
+		focused := selected != "" && job.ID == selected
 		if !layout.framed {
 			if row >= 0 && row < height {
-				c.Fill(col, y+row, layout.box, 1, style(ink, chrome, false))
-				c.Text(col+1, y+row, 1, mark, style(color, chrome, true))
-				c.Text(col+3, y+row, layout.box-4, job.Name, style(ink, chrome, true))
+				bg := chrome
+				if focused {
+					bg = selectionBG
+				}
+				c.Fill(col, y+row, layout.box, 1, style(ink, bg, false))
+				if focused {
+					c.Text(col, y+row, 1, "›", style(link, bg, true))
+				}
+				c.Text(col+1, y+row, 1, mark, style(color, bg, true))
+				c.Text(col+3, y+row, layout.box-4, job.Name, style(ink, bg, true))
 			}
 			continue
 		}
@@ -604,6 +649,9 @@ func drawGraph(c *screen.Canvas, x, y, height, top int, jobs []review.Job, layou
 		bg, border := chrome, rule
 		if job.State == review.Failing {
 			bg, border = active, red
+		}
+		if focused {
+			bg = selectionBG
 		}
 		edgeStyle := style(border, bg, false)
 		if row-1 >= 0 && row-1 < height {
@@ -624,6 +672,9 @@ func drawGraph(c *screen.Canvas, x, y, height, top int, jobs []review.Job, layou
 			c.Text(col, y+row, 1, start, edgeStyle)
 			c.Text(col+layout.box-1, y+row, 1, end, edgeStyle)
 			c.Text(col+1, y+row, 1, mark, style(color, bg, true))
+			if focused {
+				c.Text(col+2, y+row, 1, "›", style(link, bg, true))
+			}
 			c.Text(col+3, y+row, layout.box-4, screen.TailText(job.Name, layout.box-4), style(ink, bg, true))
 		}
 	}

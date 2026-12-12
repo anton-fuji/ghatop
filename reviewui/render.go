@@ -40,12 +40,13 @@ const (
 func style(fg, bg int, bold bool) screen.Style { return screen.Style{FG: fg, BG: bg, Bold: bold} }
 
 type detailLine struct {
-	text    string
-	fg      int
-	bold    bool
-	mark    review.Filter
-	outcome string
-	job     bool
+	text     string
+	fg       int
+	bold     bool
+	mark     review.Filter
+	outcome  string
+	job      bool
+	selected bool
 }
 
 func (a *app) bodyHeight() int { return max(0, a.height-bodyTop-2) }
@@ -88,7 +89,9 @@ func (a *app) frame() *screen.Canvas {
 	a.drawHeader(canvas, len(prs))
 
 	body := a.bodyHeight()
-	if a.titleOpen {
+	if a.jobLog != nil {
+		a.drawJobLog(canvas)
+	} else if a.titleOpen {
 		a.drawTitleSheet(canvas, 2, 2, w-4, h-4)
 	} else if a.detailFocus {
 		const detailTop = 2
@@ -165,6 +168,9 @@ func (a *app) drawFooter(c *screen.Canvas) {
 		case searchPrompt:
 			editor, mark = a.tr("PRを検索", "Find PRs"), "/"
 			action = a.tr("#番号・タイトル・作成者", "#number, title, author")
+		case logSearchPrompt:
+			editor, mark = a.tr("ログ内検索", "Find in log"), "/"
+			action = a.tr("Enter 検索", "Enter Find")
 		case editPrompt:
 			if a.AI == "codex" {
 				editor = "Codex"
@@ -194,9 +200,9 @@ func (a *app) drawFooter(c *screen.Canvas) {
 		status = a.tr("画面を編集中 · 一覧は操作できます", "Editing view · navigation is available")
 	case a.loading:
 		status = a.tr("PRを読み込み中", "Loading pull requests")
-	case a.tab == checksTab && a.runReplaced:
+	case a.jobLog == nil && a.tab == checksTab && a.runReplaced:
 		status = a.tr("元の実行が一覧にありません · 4 または [ ] で選択", "Previous run unavailable · select with 4 or [ ]")
-	case a.query != "" && status == "":
+	case a.jobLog == nil && a.query != "" && status == "":
 		status = a.tr("全CI状態を検索中  :noh 解除", "Searching all CI states  :noh clear")
 	}
 	if status != "" {
@@ -214,7 +220,9 @@ func (a *app) drawFooter(c *screen.Canvas) {
 			keys = a.tr("hjkl / gt/gT K 題", "hjkl / gt/gT K Title")
 		}
 	}
-	if a.detailFocus || a.titleOpen {
+	if a.jobLog != nil {
+		keys = a.jobLogHints(w)
+	} else if a.detailFocus || a.titleOpen {
 		switch {
 		case a.titleOpen:
 			keys = a.tr("jk 移動  Esc または K で閉じる", "jk Scroll  Esc or K Close")
@@ -226,10 +234,22 @@ func (a *app) drawFooter(c *screen.Canvas) {
 			if w < 50 {
 				keys = "jk [ ] gw Space+b h K"
 			}
+			if a.hasCheckJobs() {
+				keys = a.tr("↵ ログ  {} 失敗ジョブ  [ ] 実行  gw 図  Space+b 実況  h 一覧", "↵ Log  {} Failed jobs  [ ] Runs  gw Graph  Space+b Booth  h List")
+				if w < 57 {
+					keys = a.tr("↵ ログ  {}  [ ]  gw  jk", "↵ Log  {}  [ ]  gw  jk")
+				}
+			}
 		case a.tab == checksTab && a.checkView == graphPane:
 			keys = a.tr("jk 移動  [ ] 実行  Space+b 実況  Esc 結果  h 一覧", "jk Scroll  [ ] Runs  Space+b Booth  Esc Checks  h List")
 			if w < 50 {
 				keys = "jk [ ] Space+b Esc h K"
+			}
+			if a.hasCheckJobs() {
+				keys = a.tr("↵ ログ  {} 失敗ジョブ  [ ] 実行  jk 移動  Esc 結果", "↵ Log  {} Failed jobs  [ ] Runs  jk Scroll  Esc Checks")
+				if w < 57 {
+					keys = a.tr("↵ ログ  {}  [ ]  jk  Esc", "↵ Log  {}  [ ]  jk  Esc")
+				}
 			}
 		case a.tab == checksTab && a.checkView == boothPane:
 			keys = a.tr("jk 実況全文  [ ] 実行  Esc 結果  h 一覧", "jk Read all  [ ] Runs  Esc Checks  h List")
@@ -248,13 +268,13 @@ func (a *app) drawFooter(c *screen.Canvas) {
 			}
 		}
 	}
-	if a.Agent != "" && a.detailFocus && !a.titleOpen && a.tab == checksTab {
+	if a.jobLog == nil && a.Agent != "" && a.detailFocus && !a.titleOpen && a.tab == checksTab {
 		share := a.tr("Space+c 共有", "Space+c Send")
 		if screen.TextWidth(keys+"  "+share) <= w-4 {
 			keys += "  " + share
 		}
 	}
-	if a.detailFocus && !a.titleOpen && w >= 50 {
+	if a.jobLog == nil && a.detailFocus && !a.titleOpen && w >= 50 {
 		titleHelp := a.tr("K タイトル", "K Title")
 		if screen.TextWidth(keys+"  "+titleHelp) <= w-4 {
 			keys += "  " + titleHelp
@@ -490,8 +510,14 @@ func drawDetailRows(c *screen.Canvas, x, y, w, height int, lines []detailLine, t
 		row := y + i
 		if line.job || line.mark != "" {
 			mark, color := jobMark(review.Job{State: line.mark, Outcome: line.outcome})
-			c.Text(x+2, row, 1, mark, style(color, base, true))
-			c.Text(x+4, row, w-6, line.text, style(line.fg, base, line.bold))
+			bg := base
+			if line.selected {
+				bg = selectionBG
+				c.Fill(x+1, row, w-2, 1, style(ink, bg, false))
+				c.Text(x+1, row, 1, "›", style(link, bg, true))
+			}
+			c.Text(x+2, row, 1, mark, style(color, bg, true))
+			c.Text(x+4, row, w-6, line.text, style(line.fg, bg, line.bold || line.selected))
 		} else {
 			c.Text(x+2, row, w-4, line.text, style(line.fg, base, line.bold))
 		}

@@ -12,6 +12,7 @@ const (
 	editPrompt
 	searchPrompt
 	commandPrompt
+	logSearchPrompt
 )
 
 const (

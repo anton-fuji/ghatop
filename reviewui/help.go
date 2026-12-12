@@ -37,9 +37,11 @@ var helpGroups = []helpGroup{
 	{message{"差分とCI", "Diffs and CI"}, []helpBinding{
 		{"[ / ]", message{"前 / 次のファイルまたは実行", "Previous / next file or workflow run"}},
 		{"gw", message{"チェックの依存関係を図で見る", "Toggle the workflow dependency graph"}},
+		{"{ / } · Enter", message{"失敗ジョブを選ぶ / ログを開く", "Select failed job / open log"}},
+		{"/ · n / N", message{"ログを検索 / 次・前の一致", "Find in log / next or previous match"}},
 		{"Space b", message{"CI実況席を切り替え", "Toggle the CI Booth"}},
 		{"Space c", message{"失敗を指定したエージェントに共有", "Send failures to the configured agent"}},
-		{"Esc", message{"図や実況席からチェック一覧へ戻る", "Return from the graph or booth to Checks"}},
+		{"Esc", message{"ログ・図・実況席から戻る", "Return from the log, graph or booth"}},
 	}},
 	{message{"画面設定", "View settings"}, []helpBinding{
 		{": · Ctrl+P", message{"コマンドパレット", "Open the command palette"}},

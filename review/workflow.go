@@ -18,6 +18,7 @@ type Job struct {
 	Needs    []string
 	State    Filter
 	Outcome  string
+	Checks   []Check // Concrete job attempts represented by this node.
 }
 
 type Workflow struct {
@@ -65,6 +66,7 @@ func (pr PR) WorkflowRuns() []Workflow {
 		}
 		workflows[index].Jobs = append(workflows[index].Jobs, Job{
 			ID: fmt.Sprintf("@check:%d", len(workflows[index].Jobs)), Name: check.Name, State: check.State, Outcome: check.Outcome,
+			Checks: []Check{check},
 		})
 	}
 	return workflows
@@ -176,6 +178,7 @@ func applyOutcomes(jobs, checks []Job) []Job {
 			continue
 		}
 		job := &jobs[index]
+		job.Checks = append(job.Checks, check.Checks...)
 		if job.State == "" || stateRank(check.State, check.Outcome) > stateRank(job.State, job.Outcome) {
 			job.State, job.Outcome = check.State, check.Outcome
 		}
@@ -218,7 +221,7 @@ func demoWorkflows(checks []Check) []Workflow {
 	for i, check := range checks {
 		id := fmt.Sprintf("check-%d", i+1)
 		requirements = append(requirements, id)
-		jobs = append(jobs, Job{ID: id, Name: check.Name, Needs: []string{"prepare"}, State: check.State})
+		jobs = append(jobs, Job{ID: id, Name: check.Name, Needs: []string{"prepare"}, State: check.State, Checks: []Check{check}})
 	}
 	release := Job{ID: "report", Name: "publish report", Needs: requirements, State: Passing}
 	for _, check := range checks {

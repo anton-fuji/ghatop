@@ -21,9 +21,10 @@ var ErrAgentBusy = errors.New("Herdr agent is busy")
 var ErrDeliveryUnknown = errors.New("Herdr could not confirm delivery")
 
 type CIFailure struct {
-	PRNumber int
-	HeadOID  string
-	Check    Check
+	PRNumber   int
+	HeadOID    string
+	Check      Check
+	FailedStep string
 }
 
 // Key identifies one reportable job occurrence within a repository.
@@ -85,6 +86,7 @@ type ciReportJob struct {
 	HeadOID    string `json:"head_oid,omitempty"`
 	Workflow   string `json:"workflow,omitempty"`
 	Job        string `json:"job"`
+	FailedStep string `json:"failed_step,omitempty"`
 	Conclusion string `json:"conclusion"`
 	RunID      int64  `json:"run_id,omitempty"`
 	JobID      int64  `json:"job_id,omitempty"`
@@ -104,6 +106,7 @@ func ciReport(repo string, failures []CIFailure) (string, error) {
 		check := failure.Check
 		job := ciReportJob{
 			PR: failure.PRNumber, Workflow: reportLabel(check.Workflow), Job: reportLabel(check.Name),
+			FailedStep: reportLabel(failure.FailedStep),
 			Conclusion: reportLabel(first(check.Outcome, string(check.State))),
 			RunID:      max(0, check.RunID), JobID: max(0, check.JobID),
 		}

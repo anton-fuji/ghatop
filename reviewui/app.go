@@ -59,6 +59,9 @@ type app struct {
 	workflowIndex          int
 	runReplaced            bool
 	graphTop               int
+	checkChoice            string
+	revealCheck            bool
+	jobLog                 *jobLogView
 	fileIndex, fileTop     int
 	talkTop                int
 	titleOpen              bool
@@ -282,6 +285,9 @@ func Run(ctx context.Context, opts Options) error {
 					a.tab, a.detailFocus = overviewTab, false
 					a.reconcile()
 					continue
+				case logSearchPrompt:
+					a.searchJobLog(request)
+					continue
 				case editPrompt:
 					if request != "" {
 						edit(request)
@@ -313,6 +319,19 @@ func Run(ctx context.Context, opts Options) error {
 				case term.Up, term.Down, term.PageUp, term.PageDown, term.Home, term.End, 'j', 'k', 4, 21, 6, 2:
 					page := max(1, a.height-6)
 					a.titleTop = max(0, a.titleTop+scrollOffset(key, page))
+				}
+				continue
+			}
+			if a.jobLog != nil {
+				switch key {
+				case 'q':
+					return nil
+				case sendCI:
+					a.manualCI(ctx, delivered)
+				case toggleLanguage:
+					a.toggleLocale()
+				default:
+					a.handleJobLogKey(key)
 				}
 				continue
 			}
@@ -375,12 +394,12 @@ func Run(ctx context.Context, opts Options) error {
 				} else if a.tab == filesTab {
 					a.cycleFile(key)
 				}
-			case toggleLanguage:
-				if a.View.Locale == "ja" {
-					a.View.Locale = "en"
-				} else {
-					a.View.Locale = "ja"
+			case '{', '}':
+				if a.canOpenJobLog() {
+					a.moveCheckJob(key)
 				}
+			case toggleLanguage:
+				a.toggleLocale()
 			case 'f':
 				order := []review.Filter{review.Failing, review.All, review.Pending, review.Passing}
 				a.query = ""
@@ -392,7 +411,13 @@ func Run(ctx context.Context, opts Options) error {
 				}
 			case '\t':
 				a.detailFocus = !a.detailFocus
-			case '\r', '\n', 'l', term.Right:
+			case '\r', '\n':
+				if a.canOpenJobLog() {
+					a.openJobLog()
+				} else {
+					a.detailFocus = true
+				}
+			case 'l', term.Right:
 				a.detailFocus = true
 			case 27:
 				if a.tab == checksTab && a.detailFocus && a.checkView != summaryPane {
@@ -410,6 +435,14 @@ func Run(ctx context.Context, opts Options) error {
 				a.move(key)
 			}
 		}
+	}
+}
+
+func (a *app) toggleLocale() {
+	if a.View.Locale == "ja" {
+		a.View.Locale = "en"
+	} else {
+		a.View.Locale = "ja"
 	}
 }
 

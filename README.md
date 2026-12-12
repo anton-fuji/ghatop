@@ -35,6 +35,8 @@ ghatop loads up to 20 open PRs with a review requested from you. Use `--scope al
 
 The Checks tab puts failed jobs first and shows their dependencies when the workflow definition is available. Open the CI Booth with `Space` then `b` for a rundown of failed and skipped jobs. Use the Conversation and Files tabs to read the PR discussion and diff.
 
+In Checks or the workflow graph, use `{` and `}` to select a failed job and press Enter to open its log. The viewer starts at the failed step when it can identify one. Use `/` to search, `n` and `N` to move between matches, and Esc to return. If a matrix job has multiple failed instances, switch between them with `[` and `]`.
+
 ## Send CI failures to Codex
 
 Run `hc ls` in Herdr to find the name or terminal address of a Codex session.
@@ -43,7 +45,7 @@ Run `hc ls` in Herdr to find the name or terminal address of a Codex session.
 go run ./cmd/ghatop github --repo OWNER/REPO --lang en --agent SESSION
 ```
 
-Press `Space` then `c`, or run `:ci-send`, to send job details and available links for the selected PR. In Checks, this sends failures from the selected run. Add `--watch-ci 30s` to send new failures after the first successful fetch while ghatop is open. The minimum interval is 15 seconds. ghatop avoids duplicate reports during that watch and retries when the destination is busy.
+Press `Space` then `c`, or run `:ci-send`, to send job details and available links for the selected PR. In Checks, this sends failures from the selected run. In the log viewer, `Space` then `c` sends just the open job and the failed step name when available. Add `--watch-ci 30s` to send new failures after the first successful fetch while ghatop is open. The minimum interval is 15 seconds. ghatop avoids duplicate reports during that watch and retries when the destination is busy.
 
 ## Keys
 

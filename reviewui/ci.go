@@ -67,6 +67,15 @@ func (d *ciDelivery) newlyFailed(prs []review.PR) []review.CIFailure {
 }
 
 func (a *app) selectedFailures() []review.CIFailure {
+	if a.jobLog != nil {
+		data, loaded := a.pages[a.jobLog.key()]
+		if !loaded || data.err != nil {
+			return nil
+		}
+		target := a.jobLog.target()
+		target.FailedStep = data.log.FailedStep
+		return []review.CIFailure{target}
+	}
 	pr, ok := a.selectedPR()
 	if !ok {
 		return nil
@@ -114,12 +123,16 @@ func (a *app) manualCI(ctx context.Context, results chan<- deliveryResult) {
 		a.ciStatus = message{"起動時に --agent で宛先を指定", "Set --agent when starting the TUI"}
 		return
 	}
-	if a.tab == checksTab && a.runReplaced {
+	if a.jobLog == nil && a.tab == checksTab && a.runReplaced {
 		a.ciStatus = message{"実行が変わりました · 4 または [ ] で選び直す", "Workflow changed · select it again with 4 or [ ]"}
 		return
 	}
 	failures := a.selectedFailures()
 	if len(failures) == 0 {
+		if a.jobLog != nil {
+			a.ciStatus = message{"ジョブを確認してから共有できます", "Wait for the job log or retry before sharing"}
+			return
+		}
 		a.ciStatus = message{"選択中に失敗ジョブがありません", "No failed jobs in the selection"}
 		return
 	}
@@ -132,10 +145,13 @@ func (a *app) manualCI(ctx context.Context, results chan<- deliveryResult) {
 
 func (d *ciDelivery) queueManual(failures []review.CIFailure) {
 	for _, failure := range failures {
-		if !slices.ContainsFunc(d.manual, func(queued review.CIFailure) bool {
+		index := slices.IndexFunc(d.manual, func(queued review.CIFailure) bool {
 			return queued.Key() == failure.Key()
-		}) {
+		})
+		if index < 0 {
 			d.manual = append(d.manual, failure)
+		} else if failure.FailedStep != "" {
+			d.manual[index].FailedStep = failure.FailedStep
 		}
 	}
 }
@@ -162,11 +178,11 @@ func (a *app) invalidateChangedPages(next []review.PR, pending pageKey) bool {
 			pr.HeadOID == old.HeadOID && slices.Equal(pr.Checks, old.Checks)
 	}
 	for key := range a.pages {
-		if !stable[key.pr] {
+		if key.tab != jobLogTab && !stable[key.pr] {
 			delete(a.pages, key)
 		}
 	}
-	return pending.pr != 0 && !stable[pending.pr]
+	return pending.tab != jobLogTab && pending.pr != 0 && !stable[pending.pr]
 }
 
 func (a *app) finishCI(result deliveryResult) {
