@@ -60,7 +60,7 @@ func (t *Terminal) Events(ctx context.Context) <-chan Event {
 		}
 	}()
 	out := make(chan Event)
-	go decodeEvents(ctx, in, out)
+	go decodeEvents(ctx, in, out, t.mouse)
 	return out
 }
 
@@ -149,9 +149,13 @@ func (s *escapeSequence) feed(key rune) (Event, bool) {
 	return Event{}, false
 }
 
-func decodeEvents(ctx context.Context, in <-chan rune, out chan<- Event) {
+func decodeEvents(ctx context.Context, in <-chan rune, out chan<- Event, mouse bool) {
 	defer close(out)
 	emit := func(event Event) bool {
+		// Consume stray reports in full even when mouse handling is off.
+		if !mouse && event.Mouse.Kind != 0 {
+			return true
+		}
 		select {
 		case out <- event:
 			return true

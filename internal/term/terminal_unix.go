@@ -12,10 +12,11 @@ import (
 type Terminal struct {
 	in, out  *os.File
 	original syscall.Termios
+	mouse    bool
 }
 
-func Open(in, out *os.File) (*Terminal, error) {
-	t := &Terminal{in: in, out: out}
+func Open(in, out *os.File, mouse bool) (*Terminal, error) {
+	t := &Terminal{in: in, out: out, mouse: mouse}
 	if err := ioctl(in.Fd(), readTermios, unsafe.Pointer(&t.original)); err != nil {
 		return nil, fmt.Errorf("interactive terminal required: %w", err)
 	}
@@ -30,8 +31,12 @@ func Open(in, out *os.File) (*Terminal, error) {
 	if err := ioctl(in.Fd(), writeTermios, unsafe.Pointer(&raw)); err != nil {
 		return nil, err
 	}
-	// Request SGR coordinates before enabling button and drag reports.
-	if _, err := fmt.Fprint(out, "\x1b[?1049h\x1b[?25l\x1b[?7l\x1b[?1006h\x1b[?1002h"); err != nil {
+	enter := "\x1b[?1049h\x1b[?25l\x1b[?7l"
+	if mouse {
+		// Request SGR coordinates before enabling button and drag reports.
+		enter += "\x1b[?1006h\x1b[?1002h"
+	}
+	if _, err := fmt.Fprint(out, enter); err != nil {
 		t.Close()
 		return nil, err
 	}
@@ -39,7 +44,10 @@ func Open(in, out *os.File) (*Terminal, error) {
 }
 
 func (t *Terminal) Close() {
-	fmt.Fprint(t.out, "\x1b[?1002l\x1b[?1006l\x1b[0m\x1b[?7h\x1b[?25h\x1b[?1049l")
+	if t.mouse {
+		fmt.Fprint(t.out, "\x1b[?1002l\x1b[?1006l")
+	}
+	fmt.Fprint(t.out, "\x1b[0m\x1b[?7h\x1b[?25h\x1b[?1049l")
 	ioctl(t.in.Fd(), writeTermios, unsafe.Pointer(&t.original))
 }
 

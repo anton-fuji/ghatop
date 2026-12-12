@@ -34,12 +34,9 @@ func TestRoutesGroupPerPRAndPinRetry(t *testing.T) {
 			}
 		}
 	}
-	r.active = &r.queue[0]
-	r.queue = r.queue[1:]
-	a.finishRoute(deliveryResult{err: review.ErrAgentBusy})
-	r.active = &r.queue[0]
-	r.queue = nil
-	a.finishRoute(deliveryResult{})
+	a.takeRoutes()
+	a.finishRoute(deliveryResult{agent: "t1", err: review.ErrAgentBusy})
+	a.finishRoute(deliveryResult{agent: "t2"})
 	if !strings.Contains(a.routeLabel(a.prs[1]), "Delivered") {
 		t.Fatal("missing delivery state")
 	}
@@ -73,16 +70,15 @@ func TestRoutedManualRetryCannotChangeTarget(t *testing.T) {
 	a := routedApp()
 	a.queueRoutes(a.selectedFailures(), true)
 	r := &a.routing
-	r.active = &r.queue[0]
-	r.queue = nil
-	a.finishRoute(deliveryResult{err: review.ErrAgentBusy})
+	a.takeRoutes()
+	a.finishRoute(deliveryResult{agent: "t1", err: review.ErrAgentBusy})
 	if len(r.retry) != 1 {
 		t.Fatal("lost manual request")
 	}
 	r.agents[1] = "t9"
 	r.queue, r.retry = r.retry, nil
 	a.dispatchRoute(t.Context(), nil)
-	if r.active != nil || len(r.queue) > 0 {
+	if len(r.active) > 0 || len(r.queue) > 0 {
 		t.Fatal("retried with a different destination")
 	}
 }
@@ -91,9 +87,8 @@ func TestUnconfirmedRoutingNotRepeated(t *testing.T) {
 	a := routedApp()
 	a.delivery.newlyFailed(nil)
 	a.queueRoutes(a.selectedFailures(), false)
-	a.routing.active = &a.routing.queue[0]
-	a.routing.queue = nil
-	a.finishRoute(deliveryResult{err: review.ErrDeliveryUnknown})
+	a.takeRoutes()
+	a.finishRoute(deliveryResult{agent: "t1", err: review.ErrDeliveryUnknown})
 	if got := a.delivery.newlyFailed(a.prs[:1]); len(got) != 0 {
 		t.Fatal("repeated unconfirmed report")
 	}

@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -17,7 +18,7 @@ import (
 )
 
 const usage = `Usage:
-  ghatop                 Open the current GitHub repo (demo outside Git)
+  ghatop [--mouse=false] Open the current GitHub repo (demo outside Git)
   ghatop demo [--lang ja|en] [--ai local|codex] [--save FILE]
   ghatop github [--repo OWNER/REPO] [--scope requested|all] [--lang ja|en] [--ai local|codex] [--save FILE]
   ghatop open FILE [--lang ja|en] [--ai local|codex] [--save FILE]
@@ -31,6 +32,7 @@ GitHub CI: --agent SESSION|auto [--watch-ci 30s]
            --watch-ci sets the refresh interval and enables notifications.
            Space+c sends selected failures · :ci-send
 
+Mouse:     --mouse=false or --mouse=true (overrides config.yaml)
 Appearance: --theme terminal|dark [--theme-file FILE]
 Config: $XDG_CONFIG_HOME/ghatop/config.yaml or ~/.config/ghatop/config.yaml
 
@@ -77,15 +79,15 @@ func userConfigPath() string {
 
 func parseArgs(args []string) (reviewui.Options, error) {
 	opts := reviewui.Options{View: review.DefaultView(), Path: ".tui/review.json"}
-	if len(args) == 0 {
+	if len(args) == 0 || args[0] == "--mouse" || strings.HasPrefix(args[0], "--mouse=") {
 		repo, err := detectGitHubOrigin()
 		switch {
 		case errors.Is(err, errNoGitRepository):
-			args = []string{"demo"}
+			args = append([]string{"demo"}, args...)
 		case err != nil:
 			return opts, originError(err)
 		default:
-			args = []string{"github", "--repo", repo, "--scope", "all"}
+			args = append([]string{"github", "--repo", repo, "--scope", "all"}, args...)
 		}
 	}
 	command, args := args[0], args[1:]
@@ -110,6 +112,7 @@ func parseArgs(args []string) (reviewui.Options, error) {
 	}
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
+	mouse := flags.Bool("mouse", true, "enable mouse controls")
 	flags.StringVar(&opts.View.Locale, "lang", opts.View.Locale, "display language")
 	flags.StringVar(&opts.AI, "ai", "local", "local demo editor or Codex")
 	flags.StringVar(&opts.Theme, "theme", "", "inherit the terminal theme or use the built-in dark theme")
@@ -138,20 +141,21 @@ func parseArgs(args []string) (reviewui.Options, error) {
 	if opts.Path == "" {
 		return opts, errors.New("save path is empty")
 	}
-	if command == "github" && opts.View.Repo == "" {
-		repoProvided := false
-		flags.Visit(func(f *flag.Flag) {
-			if f.Name == "repo" {
-				repoProvided = true
-			}
-		})
-		if !repoProvided {
-			repo, err := detectGitHubOrigin()
-			if err != nil {
-				return opts, originError(err)
-			}
-			opts.View.Repo = repo
+	repoProvided := false
+	flags.Visit(func(f *flag.Flag) {
+		switch f.Name {
+		case "mouse":
+			opts.Mouse = mouse
+		case "repo":
+			repoProvided = true
 		}
+	})
+	if command == "github" && !repoProvided {
+		repo, err := detectGitHubOrigin()
+		if err != nil {
+			return opts, originError(err)
+		}
+		opts.View.Repo = repo
 	}
 	return opts, opts.View.Validate()
 }

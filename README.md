@@ -33,13 +33,13 @@ From the ghatop source directory, run `go install ./cmd/ghatop` and make sure th
 ghatop
 ```
 
-Run `ghatop` in a Git checkout to open its GitHub `origin` and load up to 20 open PRs. Outside a checkout, it opens the demo. To choose a repository explicitly or see only PRs with a review requested from you, use the `github` subcommand.
+Run `ghatop` in a Git checkout to open its GitHub `origin` and load all open PRs, following GitHub’s pages automatically. Outside a checkout, it opens the demo. To choose a repository explicitly or see only PRs with a review requested from you, use the `github` subcommand.
 
 ```sh
 go run ./cmd/ghatop github --repo OWNER/REPO --lang en
 ```
 
-In the `github` subcommand, add `--scope all` to include other open PRs within the same limit. The list initially shows PRs with failed checks. If the filter hides any loaded PRs, the list shows the count. Press `f` to change the filter.
+In the `github` subcommand, add `--scope all` to include all open PRs. The list initially shows PRs with failed checks. If the filter hides any loaded PRs, the list shows the count. Press `f` to change the filter.
 
 GitHub views refresh every 30 seconds. With `ghatop github`, pass `--refresh 10s` to change the interval (5 seconds minimum) or `--refresh 0` to turn off polling. Press `r` to refresh once. Add `--watch-ci` when you want automatic reports to an agent.
 
@@ -70,7 +70,15 @@ Run `hc ls` in Herdr to find the name or terminal address of a Codex session.
 go run ./cmd/ghatop github --repo OWNER/REPO --lang en --agent SESSION
 ```
 
-Press `Space` then `c`, or run `:ci-send`, to send job details and available links for the selected PR. In Checks, this sends failures from the selected run. In the log viewer, `Space` then `c` sends just the open job and the failed step name when available. Add `--watch-ci 30s` to send new failures after the first successful fetch while ghatop is open. This sets the refresh interval and accepts a minimum of 15 seconds. ghatop avoids duplicate reports during that watch and retries when the destination is busy.
+Press `Space` then `c`, or run `:ci-send`, to send job details and available links for the selected PR. In Checks, this sends failures from the selected run. In the log viewer, `Space` then `c` sends just the open job and the failed step name when available.
+
+With `--watch-ci 30s`, the first successful fetch sets a baseline. Subsequent fetches report new failures, including those still failing when you restart. The minimum interval is 15 seconds. A busy agent gets a retry. Up to four destinations can receive reports in parallel, one report at a time per destination.
+
+### Restarting ghatop
+
+With `--agent`, ghatop saves delivery history and queued manual reports under `$XDG_STATE_HOME/ghatop/ci` (default `~/.local/state/ghatop/ci`). State is private to the current user and scoped by repository, PR scope and agent setting. Only one instance can use the same state at a time. Run without `--agent` to open another view.
+
+On restart, ghatop checks pending reports against current failures, commit and destination. Reports interrupted mid-send require manual confirmation to avoid duplicates. To resend, select the failure and use `:ci-send`. The state file contains identifiers, delivery status and pending step names, without raw logs or PR descriptions.
 
 ### Route failures by worktree
 
@@ -99,6 +107,8 @@ Omit `--watch-ci` to inspect the matches and send manually. The list and Overvie
 | `?` / `q` | Keyboard help / quit |
 
 ## Mouse controls
+
+Run `ghatop --mouse=false` to use native terminal text selection. To disable mouse handling by default, set `mouse: false` at the top level of `config.yaml`. Command-line flags take precedence, so `ghatop demo --mouse=true` enables it for one session.
 
 In terminals with SGR mouse support, click a PR to select it or double-click to open its details. Click a tab to switch views. Double-click a failed job in Overview, Checks, or the workflow graph to open its log.
 
@@ -140,6 +150,8 @@ theme:
 | CI and diffs | `success`, `failure`, `pending`, `dependency_line`, `diff_added`, `diff_removed` |
 
 ## Development
+
+On pull requests and pushes to `main`, [CI](.github/workflows/ci.yml) checks formatting, runs `go vet` and tests with the race detector, and builds the CLI on Linux and macOS.
 
 ```sh
 go test ./...

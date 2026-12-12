@@ -21,6 +21,7 @@ type Options struct {
 	Theme           string
 	ThemeFile       string
 	ConfigPath      string
+	Mouse           *bool // nil follows config.yaml (default enabled)
 	Agent           string
 	WatchCI         time.Duration
 	RefreshInterval time.Duration // Poll for display updates. WatchCI takes precedence.
@@ -46,6 +47,7 @@ type app struct {
 	status                 message
 	ciStatus               message
 	delivery               ciDelivery
+	state                  *ciStateFile
 	routing                routingState
 	tab                    pageTab
 	checkView, boothReturn checkPane
@@ -111,7 +113,15 @@ func Run(ctx context.Context, opts Options) error {
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	terminal, err := term.Open(os.Stdin, os.Stdout)
+	a := app{Options: opts, pages: make(map[pageKey]pageData)}
+	if opts.Agent != "" {
+		store, err := a.openCIState()
+		if err != nil {
+			return err
+		}
+		defer store.lock.Close()
+	}
+	terminal, err := term.Open(os.Stdin, os.Stdout, colors.mouseEnabled(opts.Mouse))
 	if err != nil {
 		return err
 	}
@@ -120,10 +130,10 @@ func Run(ctx context.Context, opts Options) error {
 	resizes := make(chan os.Signal, 1)
 	signal.Notify(resizes, syscall.SIGWINCH)
 	defer signal.Stop(resizes)
-	a := app{Options: opts, pages: make(map[pageKey]pageData)}
+
 	fetched := make(chan fetchResult, 1)
 	edited := make(chan editResult, 1)
-	delivered := make(chan deliveryResult, 1)
+	delivered := make(chan deliveryResult, maxParallelRoutes)
 	var manualTick <-chan time.Time
 	if opts.Agent != "" {
 		ticker := time.NewTicker(5 * time.Second)
@@ -183,7 +193,7 @@ func Run(ctx context.Context, opts Options) error {
 		view := a.View
 		autoRoute := a.Agent == "auto"
 		go func() {
-			requestCtx, stop := context.WithTimeout(ctx, 25*time.Second)
+			requestCtx, stop := context.WithTimeout(ctx, 2*time.Minute)
 			defer stop()
 			prs, err := source(requestCtx, view)
 			result := fetchResult{prs: prs, err: err, automatic: automatic}
@@ -217,6 +227,9 @@ func Run(ctx context.Context, opts Options) error {
 		}
 	}()
 	for {
+		if a.state != nil && a.state.err != nil {
+			return a.state.err
+		}
 		a.width, a.height, err = terminal.Size()
 		if err != nil {
 			return err
@@ -237,7 +250,7 @@ func Run(ctx context.Context, opts Options) error {
 			timer = nil
 		}
 		var retryManual <-chan time.Time
-		if !a.delivery.inFlight && (len(a.delivery.manual) > 0 || len(a.routing.retry) > 0) {
+		if len(a.routing.retry) > 0 {
 			retryManual = manualTick
 		}
 		select {
@@ -251,20 +264,12 @@ func Run(ctx context.Context, opts Options) error {
 		case <-refreshTick:
 			refresh(true)
 		case <-retryManual:
-			if a.Agent == "auto" {
-				a.routing.queue = append(a.routing.queue, a.routing.retry...)
-				a.routing.retry = nil
-				a.dispatchRoute(ctx, delivered)
-			} else {
-				a.sendManual(ctx, delivered)
-			}
+			a.routing.queue = append(a.routing.queue, a.routing.retry...)
+			a.routing.retry = nil
+			a.dispatchRoute(ctx, delivered)
 		case result := <-delivered:
-			if a.Agent == "auto" {
-				a.finishRoute(result)
-				a.dispatchRoute(ctx, delivered)
-			} else {
-				a.finishCI(result)
-			}
+			a.finishRoute(result)
+			a.dispatchRoute(ctx, delivered)
 		case result := <-fetched:
 			a.loading = false
 			if result.err != nil {
@@ -277,14 +282,12 @@ func Run(ctx context.Context, opts Options) error {
 			if a.Agent == "auto" {
 				a.updateRoutes(result)
 			}
-			if opts.WatchCI > 0 {
-				failures := a.delivery.newlyFailed(a.prs)
-				if a.Agent == "auto" {
-					a.queueRoutes(failures, false)
-					a.dispatchRoute(ctx, delivered)
-				} else if len(a.delivery.manual) == 0 {
-					a.sendFailures(ctx, failures[:min(len(failures), maxCIReportChecks)], false, delivered)
+			if opts.Agent != "" {
+				a.resumeManual()
+				if opts.WatchCI > 0 {
+					a.queueRoutes(a.delivery.newlyFailed(a.prs), false)
 				}
+				a.dispatchRoute(ctx, delivered)
 			}
 		case result := <-edited:
 			a.applyEdit(result)

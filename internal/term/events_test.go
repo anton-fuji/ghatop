@@ -10,6 +10,10 @@ import (
 )
 
 func decode(t *testing.T, text string) []Event {
+	return decodeWithMouse(t, text, true)
+}
+
+func decodeWithMouse(t *testing.T, text string, mouse bool) []Event {
 	t.Helper()
 	in := make(chan rune, len(text))
 	for _, r := range text {
@@ -17,7 +21,7 @@ func decode(t *testing.T, text string) []Event {
 	}
 	close(in)
 	out := make(chan Event, len(text))
-	decodeEvents(t.Context(), in, out)
+	decodeEvents(t.Context(), in, out, mouse)
 	var got []Event
 	for event := range out {
 		got = append(got, event)
@@ -66,7 +70,7 @@ func TestEscapeTimeout(t *testing.T) {
 	in := make(chan rune, 1)
 	in <- 27
 	out := make(chan Event)
-	go decodeEvents(t.Context(), in, out)
+	go decodeEvents(t.Context(), in, out, true)
 	select {
 	case event := <-out:
 		if event.Key != 27 {
@@ -74,5 +78,12 @@ func TestEscapeTimeout(t *testing.T) {
 		}
 	case <-time.After(time.Second):
 		t.Fatal("Esc did not arrive")
+	}
+}
+
+func TestDisabledMouseConsumesReportsAndPreservesKeys(t *testing.T) {
+	events := decodeWithMouse(t, "j\x1b[<0;4;3M\x1b[<32;5;3M\x1b[<0;5;3m\x1b[<64;1;1M\x1b[<65;2;1M\x1b[Aq", false)
+	if !slices.Equal(events, []Event{{Key: 'j'}, {Key: Up}, {Key: 'q'}}) {
+		t.Fatalf("unexpected events: %+v", events)
 	}
 }

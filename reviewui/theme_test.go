@@ -166,3 +166,43 @@ func TestActiveTabColorOnNumericTab(t *testing.T) {
 		t.Fatalf("numeric active tab missing configured foreground: %q", draw)
 	}
 }
+
+func TestMouseConfiguration(t *testing.T) {
+	dir := t.TempDir()
+	config := filepath.Join(dir, "config.yaml")
+	other := filepath.Join(dir, "custom.yaml")
+	if err := os.WriteFile(other, []byte("base: dark\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		text     string
+		override string
+		cli      *bool
+		want     bool
+	}{
+		{"", "", nil, true},
+		{"theme: {}\n", "", nil, true},
+		{"mouse: false\n", "", nil, false},
+		{"mouse: false\ntheme:\n  file: custom.yaml\n", "", nil, false},
+		{"mouse: false\ntheme:\n  file: missing.yaml\n", other, nil, false},
+		{"mouse: false\ntheme:\n  colors:\n    invalid: [red]\n", other, new(true), true},
+		{"mouse: true\n", other, new(false), false},
+	} {
+		if err := os.WriteFile(config, []byte(tc.text), 0600); err != nil {
+			t.Fatal(err)
+		}
+		got, err := loadConfiguredTheme(config, tc.override)
+		if err != nil || got.mouseEnabled(tc.cli) != tc.want {
+			t.Errorf("config %q, override %q: got %v, want %v (err %v)", tc.text, tc.override, got.mouseEnabled(tc.cli), tc.want, err)
+		}
+		if tc.override != "" && got.Base != "dark" {
+			t.Errorf("theme override lost: %+v", got)
+		}
+	}
+	if err := os.WriteFile(config, []byte("mouse: typo\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadConfiguredTheme(config, ""); err == nil {
+		t.Error("accepted invalid mouse setting")
+	}
+}

@@ -26,13 +26,14 @@ type routeHistory struct {
 }
 
 type routingState struct {
-	recovered []string
-	agents    map[int]string
-	pinned    map[string]string
-	history   map[int]routeHistory
-	queue     []routedBatch
-	retry     []routedBatch
-	active    *routedBatch
+	discoveryFailed bool
+	recovered       []string
+	agents          map[int]string
+	pinned          map[string]string
+	history         map[int]routeHistory
+	queue           []routedBatch
+	retry           []routedBatch
+	active          map[string]routedBatch
 }
 
 func (a *app) routeLabel(pr review.PR) string {
@@ -50,6 +51,7 @@ func (a *app) routeLabel(pr review.PR) string {
 func (a *app) updateRoutes(result fetchResult) {
 	r := &a.routing
 	r.agents = result.agents
+	r.discoveryFailed = result.routeErr != nil
 	r.recovered = nil
 	if r.pinned == nil {
 		r.pinned = make(map[string]string)
@@ -83,34 +85,54 @@ func (a *app) updateRoutes(result fetchResult) {
 }
 
 func (a *app) queueRoutes(failures []review.CIFailure, manual bool) {
+	if len(failures) == 0 || a.routing.discoveryFailed {
+		return
+	}
 	r := &a.routing
+	// Index by occurrence across all recipients. In particular, a changed
+	// recipient cannot start a second send while the first is outstanding.
+	queued := make(map[string]bool)
+	remember := func(b routedBatch) {
+		for _, f := range b.failures {
+			queued[deliveryID(f)] = true
+		}
+	}
+	for _, b := range r.active {
+		remember(b)
+	}
+	for _, b := range r.queue {
+		remember(b)
+	}
+	for _, b := range r.retry {
+		remember(b)
+	}
+	byPR := make(map[int]int)
 	var unmatched, changed int
 	for _, f := range failures {
-		agent := r.agents[f.PRNumber]
-		if !manual {
-			if recipient, ok := r.pinned[f.Key()]; ok && recipient != agent {
+		id := deliveryID(f)
+		if queued[id] {
+			continue
+		}
+		agent := a.Agent
+		if agent == "auto" {
+			agent = r.agents[f.PRNumber]
+			if recipient, ok := r.pinned[id]; !manual && ok && recipient != agent {
 				changed = f.PRNumber
 				continue
 			}
 			if agent != "" {
-				r.pinned[f.Key()] = agent
+				r.pinned[id] = agent
 			}
 		}
 		if agent == "" {
 			unmatched = f.PRNumber
 			continue
 		}
-		contains := func(b routedBatch) bool {
-			return b.number == f.PRNumber && slices.ContainsFunc(b.failures, func(other review.CIFailure) bool { return f.Key() == other.Key() })
-		}
-		if r.active != nil && contains(*r.active) || slices.ContainsFunc(r.queue, contains) || slices.ContainsFunc(r.retry, contains) {
-			continue
-		}
-		i := slices.IndexFunc(r.queue, func(b routedBatch) bool {
-			return b.agent == agent && b.number == f.PRNumber && b.manual == manual && b.failures[0].HeadOID == f.HeadOID && len(b.failures) < maxCIReportChecks
-		})
-		if i < 0 {
+		queued[id] = true
+		i, found := byPR[f.PRNumber]
+		if !found || len(r.queue[i].failures) >= maxCIReportChecks {
 			i = len(r.queue)
+			byPR[f.PRNumber] = i
 			r.queue = append(r.queue, routedBatch{number: f.PRNumber, agent: agent, manual: manual})
 		}
 		r.queue[i].failures = append(r.queue[i].failures, f)
@@ -122,40 +144,87 @@ func (a *app) queueRoutes(failures []review.CIFailure, manual bool) {
 	}
 }
 
-func (a *app) dispatchRoute(ctx context.Context, results chan<- deliveryResult) {
+const maxParallelRoutes = 4
+
+type routeTask struct {
+	routedBatch
+	pr review.PR
+}
+
+// Each destination has at most one outstanding hc send. Skip blocked
+// destinations when filling the free slots, preserving per-agent FIFO.
+func (a *app) takeRoutes() []routeTask {
 	r := &a.routing
-	if r.active != nil {
-		return
+	if r.discoveryFailed {
+		return nil
 	}
-	for len(r.queue) > 0 {
-		b := r.queue[0]
-		r.queue = r.queue[1:]
+	if r.active == nil {
+		r.active = make(map[string]routedBatch)
+	}
+	pending := r.queue[:0]
+	var ready []routeTask
+	for _, b := range r.queue {
+		if _, busy := r.active[b.agent]; busy || len(r.active) >= maxParallelRoutes {
+			pending = append(pending, b)
+			continue
+		}
+		if a.Agent == "auto" && r.agents[b.number] != b.agent {
+			a.ciStatus = message{"宛先変更 · 未送信", "Destination changed · not sent"}
+			continue
+		}
 		i := slices.IndexFunc(a.prs, func(pr review.PR) bool { return pr.Number == b.number })
-		if i < 0 || r.agents[b.number] != b.agent || a.prs[i].HeadOID != b.failures[0].HeadOID {
-			a.ciStatus = message{"PRまたは宛先変更 · 未送信", "PR or destination changed · not sent"}
+		if i < 0 || a.prs[i].HeadOID != b.failures[0].HeadOID {
+			a.ciStatus = message{"PR変更 · 未送信", "PR changed · not sent"}
 			continue
 		}
 		pr := a.prs[i]
-		r.active = &b
+		live := review.CIFailures([]review.PR{pr})
+		b.failures = slices.DeleteFunc(b.failures, func(f review.CIFailure) bool {
+			return !slices.ContainsFunc(live, func(current review.CIFailure) bool { return current.Check == f.Check })
+		})
+		if len(b.failures) == 0 {
+			continue
+		}
+		r.active[b.agent] = b
+		ready = append(ready, routeTask{b, pr})
+	}
+	r.queue = pending
+	return ready
+}
+
+func (a *app) dispatchRoute(ctx context.Context, results chan<- deliveryResult) {
+	ready := a.takeRoutes()
+	// Commit the in-flight markers before any external send can start.
+	if !a.checkpointCI() {
+		return
+	}
+	repo, auto := a.View.Repo, a.Agent == "auto"
+	for _, b := range ready {
 		a.ciStatus = message{"送信中 · " + b.agent, "Sending · " + b.agent}
-		repo := a.View.Repo
 		go func() {
 			req, cancel := context.WithTimeout(ctx, ciDeliveryTimeout)
 			defer cancel()
-			err := review.SendRoutedFailures(req, b.agent, repo, pr, b.failures)
+			var err error
+			if auto {
+				err = review.SendRoutedFailures(req, b.agent, repo, b.pr, b.failures)
+			} else {
+				err = review.SendCIFailures(req, b.agent, repo, b.failures)
+			}
 			select {
-			case results <- deliveryResult{b.failures, b.manual, err}:
+			case results <- deliveryResult{agent: b.agent, err: err}:
 			case <-ctx.Done():
 			}
 		}()
-		return
 	}
 }
 
 func (a *app) finishRoute(result deliveryResult) {
 	r := &a.routing
-	b := r.active
-	r.active = nil
+	b, ok := r.active[result.agent]
+	if !ok {
+		return
+	}
+	delete(r.active, result.agent)
 	status := message{"共有済み", "Delivered"}
 	switch {
 	case errors.Is(result.err, review.ErrAgentChanged):
@@ -165,7 +234,7 @@ func (a *app) finishRoute(result deliveryResult) {
 		// Automatic retries use fresh observations. Manual retries keep the
 		// original destination until the next manual timer tick.
 		if b.manual {
-			r.retry = append(r.retry, *b)
+			r.retry = append(r.retry, b)
 		}
 	case errors.Is(result.err, review.ErrDeliveryUnknown):
 		a.delivery.remember(b.failures)
@@ -174,6 +243,21 @@ func (a *app) finishRoute(result deliveryResult) {
 		status = message{"送信エラー", "Delivery error"}
 	default:
 		a.delivery.remember(b.failures)
+	}
+	if a.Agent != "auto" {
+		count := len(b.failures)
+		if result.err == nil {
+			status = message{fmt.Sprintf("失敗 %d 件を共有", count), fmt.Sprintf("Sent %d failed checks", count)}
+			if count == 1 {
+				status.en = "Sent 1 failed check"
+			}
+		} else if errors.Is(result.err, review.ErrAgentBusy) && b.manual {
+			status = message{"宛先が作業中 · 共有を順番待ち", "Agent busy · delivery queued"}
+		} else if errors.Is(result.err, review.ErrDeliveryUnknown) {
+			status = message{"CI共有を確認できません · 必要なら手動再送", "CI delivery unconfirmed · resend manually if needed"}
+		}
+		a.ciStatus = message{status.ja + " · " + b.agent, status.en + " · " + b.agent}
+		return
 	}
 	r.history[b.number] = routeHistory{agent: b.agent, sha: b.failures[0].HeadOID, status: status}
 	label := fmt.Sprintf("#%d · %s · ", b.number, b.agent)

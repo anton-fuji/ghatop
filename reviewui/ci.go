@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
-	"strings"
 	"time"
 
 	"github.com/anton-fuji/ghatop/review"
@@ -35,16 +33,13 @@ func (opts Options) validateCI() error {
 }
 
 type deliveryResult struct {
-	failures []review.CIFailure
-	manual   bool
-	err      error
+	agent string
+	err   error
 }
 
 type ciDelivery struct {
 	seen     map[string]struct{}
 	baseline bool
-	inFlight bool
-	manual   []review.CIFailure
 }
 
 func (d *ciDelivery) remember(failures []review.CIFailure) {
@@ -52,7 +47,7 @@ func (d *ciDelivery) remember(failures []review.CIFailure) {
 		d.seen = make(map[string]struct{})
 	}
 	for _, failure := range failures {
-		d.seen[failure.Key()] = struct{}{}
+		d.seen[deliveryID(failure)] = struct{}{}
 	}
 }
 
@@ -65,7 +60,7 @@ func (d *ciDelivery) newlyFailed(prs []review.PR) []review.CIFailure {
 	}
 	pending := failures[:0]
 	for _, failure := range failures {
-		if _, already := d.seen[failure.Key()]; !already {
+		if _, already := d.seen[deliveryID(failure)]; !already {
 			pending = append(pending, failure)
 		}
 	}
@@ -104,25 +99,6 @@ func (a *app) selectedFailures() []review.CIFailure {
 	return selected
 }
 
-func (a *app) sendFailures(ctx context.Context, failures []review.CIFailure, manual bool, results chan<- deliveryResult) {
-	if len(failures) == 0 || a.delivery.inFlight {
-		return
-	}
-	a.delivery.inFlight = true
-	agent, repo := a.Agent, a.View.Repo
-	a.status = message{}
-	a.ciStatus = message{"CI失敗を送信中 · " + agent, "Sending CI failures · " + agent}
-	go func() {
-		requestCtx, stop := context.WithTimeout(ctx, ciDeliveryTimeout)
-		defer stop()
-		err := review.SendCIFailures(requestCtx, agent, repo, failures)
-		select {
-		case results <- deliveryResult{failures, manual, err}:
-		case <-ctx.Done():
-		}
-	}()
-}
-
 func (a *app) manualCI(ctx context.Context, results chan<- deliveryResult) {
 	a.status = message{}
 	if a.Agent == "" {
@@ -142,80 +118,6 @@ func (a *app) manualCI(ctx context.Context, results chan<- deliveryResult) {
 		a.ciStatus = message{"選択中に失敗ジョブがありません", "No failed jobs in the selection"}
 		return
 	}
-	if a.Agent == "auto" {
-		a.queueRoutes(failures, true)
-		a.dispatchRoute(ctx, results)
-		return
-	}
-	a.delivery.queueManual(failures)
-	if a.delivery.inFlight {
-		a.ciStatus = message{"CI共有を順番待ちに追加", "CI delivery queued"}
-	}
-	a.sendManual(ctx, results)
-}
-
-func (d *ciDelivery) queueManual(failures []review.CIFailure) {
-	for _, failure := range failures {
-		index := slices.IndexFunc(d.manual, func(queued review.CIFailure) bool {
-			return queued.Key() == failure.Key()
-		})
-		if index < 0 {
-			d.manual = append(d.manual, failure)
-		} else if failure.FailedStep != "" {
-			d.manual[index].FailedStep = failure.FailedStep
-		}
-	}
-}
-
-func (a *app) sendManual(ctx context.Context, results chan<- deliveryResult) {
-	if a.delivery.inFlight || len(a.delivery.manual) == 0 {
-		return
-	}
-	count := min(len(a.delivery.manual), maxCIReportChecks)
-	failures := slices.Clone(a.delivery.manual[:count])
-	a.delivery.manual = a.delivery.manual[count:]
-	a.sendFailures(ctx, failures, true, results)
-}
-
-func (a *app) finishCI(result deliveryResult) {
-	a.delivery.inFlight = false
-	if errors.Is(result.err, review.ErrDeliveryUnknown) {
-		a.delivery.remember(result.failures)
-		a.delivery.removeManual(result.failures)
-		a.ciStatus = message{"CI共有を確認できません · 必要なら手動再送", "CI delivery unconfirmed · resend manually if needed"}
-		return
-	}
-	if errors.Is(result.err, review.ErrAgentBusy) {
-		if result.manual {
-			a.delivery.queueManual(result.failures)
-			a.ciStatus = message{"宛先が作業中 · 共有を順番待ち", "Agent busy · delivery queued"}
-		} else {
-			a.ciStatus = message{"宛先が作業中 · 次の更新で再試行", "Agent busy · retry at next refresh"}
-		}
-		return
-	}
-	if result.err != nil {
-		detail := strings.ReplaceAll(result.err.Error(), "\n", " ")
-		a.ciStatus = message{"CI共有エラー · " + detail, "CI delivery failed · " + detail}
-		return
-	}
-	a.delivery.remember(result.failures)
-	a.delivery.removeManual(result.failures)
-	count := len(result.failures)
-	en := fmt.Sprintf("Sent %d failed checks · %s", count, a.Agent)
-	if count == 1 {
-		en = "Sent 1 failed check · " + a.Agent
-	}
-	a.ciStatus = message{
-		fmt.Sprintf("失敗 %d 件を共有 · %s", count, a.Agent),
-		en,
-	}
-}
-
-func (d *ciDelivery) removeManual(failures []review.CIFailure) {
-	d.manual = slices.DeleteFunc(d.manual, func(queued review.CIFailure) bool {
-		return slices.ContainsFunc(failures, func(sent review.CIFailure) bool {
-			return queued.Key() == sent.Key()
-		})
-	})
+	a.queueRoutes(failures, true)
+	a.dispatchRoute(ctx, results)
 }

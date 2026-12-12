@@ -40,53 +40,87 @@ var ansiColors = map[string]int{
 	"bright-blue": 13, "bright-magenta": 14, "bright-cyan": 15, "bright-white": 16,
 }
 
-func loadConfiguredTheme(configPath, overridePath string) (themeFile, error) {
-	if overridePath != "" || configPath == "" {
-		return loadThemeFile(overridePath)
+type uiConfig struct {
+	themeFile
+	mouse *bool
+}
+
+func (c uiConfig) mouseEnabled(override *bool) bool {
+	if override != nil {
+		return *override
 	}
-	file, err := os.Open(configPath)
+	return c.mouse == nil || *c.mouse
+}
+
+type fileConfig struct {
+	Mouse *bool
+	Theme struct {
+		File   string
+		Base   string
+		Colors map[string]string
+	}
+}
+
+func readConfig(path string, skipTheme bool) (fileConfig, error) {
+	var config fileConfig
+	if path == "" {
+		return config, nil
+	}
+	file, err := os.Open(path)
 	if errors.Is(err, os.ErrNotExist) {
-		return themeFile{}, nil
+		return config, nil
 	}
 	if err != nil {
-		return themeFile{}, fmt.Errorf("read config: %w", err)
+		return config, fmt.Errorf("read config: %w", err)
 	}
 	defer file.Close()
-
-	var config struct {
-		Theme struct {
-			File   string
-			Base   string
-			Colors map[string]string
+	if skipTheme {
+		// A standalone theme replaces the entire configured theme, including
+		// any broken file references or mixed-in color overrides.
+		var input struct {
+			Mouse *bool
+			Theme yaml.Node
 		}
+		err = decodeSingleYAML(file, &input)
+		config.Mouse = input.Mouse
+	} else {
+		err = decodeSingleYAML(file, &config)
 	}
-	if err := decodeSingleYAML(file, &config); err != nil {
-		if err == io.EOF {
-			return themeFile{}, nil
-		}
-		return themeFile{}, fmt.Errorf("config file %q: %w", configPath, err)
+	if err != nil && err != io.EOF {
+		return config, fmt.Errorf("config file %q: %w", path, err)
+	}
+	return config, nil
+}
+
+func loadConfiguredTheme(configPath, overridePath string) (uiConfig, error) {
+	config, err := readConfig(configPath, overridePath != "")
+	if err != nil {
+		return uiConfig{}, err
+	}
+	if overridePath != "" {
+		theme, err := loadThemeFile(overridePath)
+		return uiConfig{themeFile: theme, mouse: config.Mouse}, err
 	}
 	inline, err := parseTheme(config.Theme.Base, config.Theme.Colors)
 	if err != nil {
-		return themeFile{}, fmt.Errorf("config file %q, theme: %w", configPath, err)
+		return uiConfig{}, fmt.Errorf("config file %q, theme: %w", configPath, err)
 	}
-
 	path := config.Theme.File
 	if path == "" {
-		return inline, nil
+		return uiConfig{themeFile: inline, mouse: config.Mouse}, nil
 	}
 	if !filepath.IsAbs(path) {
 		path = filepath.Join(filepath.Dir(configPath), path)
 	}
 	theme, err := loadThemeFile(path)
 	if err != nil {
-		return themeFile{}, fmt.Errorf("config file %q, theme.file: %w", configPath, err)
+		return uiConfig{}, fmt.Errorf("config file %q, theme.file: %w", configPath, err)
 	}
 	if inline.Base != "" {
 		theme.Base = inline.Base
 	}
 	maps.Copy(theme.Colors, inline.Colors)
-	return theme, nil
+	return uiConfig{themeFile: theme, mouse: config.Mouse}, nil
 }
 
 func loadThemeFile(path string) (themeFile, error) {
