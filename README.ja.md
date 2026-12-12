@@ -4,6 +4,15 @@
 
 <h1 align="center">ghatop</h1>
 
+<p align="center">
+  <a href="go.mod"><img src="https://img.shields.io/github/go-mod/go-version/anton-fuji/ghatop?logo=go&amp;logoColor=white&amp;label=Go%20%E2%89%A5" alt="Go の最低バージョン"></a>
+  <a href="https://github.com/anton-fuji/ghatop/actions/workflows/ci.yml?query=branch%3Amain"><img src="https://github.com/anton-fuji/ghatop/actions/workflows/ci.yml/badge.svg?branch=main" alt="main ブランチの CI"></a>
+  <a href="#開発"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fanton-fuji%2Fghatop%2Fcoverage-badge%2Fcoverage.json" alt="テストカバレッジ"></a>
+  <a href="#デモの起動"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-555" alt="macOS / Linux"></a>
+  <a href="https://github.com/anton-fuji/ghatop/commits/main/"><img src="https://img.shields.io/github/last-commit/anton-fuji/ghatop" alt="最終コミット"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT ライセンス"></a>
+</p>
+
 <p align="center">GitHub Actions とプルリクエストをターミナルで。</p>
 
 <p align="center">
@@ -161,8 +170,11 @@ theme:
 
 PR の作成・更新時と `main` への push 時に、[CI](.github/workflows/ci.yml) が Linux と macOS でフォーマットの確認、`go vet`、競合検出を有効にしたテスト、CLI のビルドを実行します。
 
+カバレッジは、Linux でテスト中に実行された Go の文の割合です。両 OS での検証に成功すると、`main` のバッジを更新します。
+
 ```sh
-go test ./...
+go test -race -coverprofile=coverage.out ./...
+go tool cover -func=coverage.out
 go vet ./...
 ```
 

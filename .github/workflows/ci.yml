@@ -17,6 +17,8 @@ jobs:
     name: Go / ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
+    outputs:
+      coverage: ${{ steps.coverage.outputs.percent }}
     strategy:
       fail-fast: false
       matrix:
@@ -42,7 +44,47 @@ jobs:
         run: go vet ./...
 
       - name: Test with race detection
-        run: go test -race ./...
+        run: go test -race -coverprofile=coverage.out ./...
+
+      - name: Measure statement coverage
+        id: coverage
+        shell: bash
+        run: |
+          percent=$(go tool cover -func=coverage.out | awk '/^total:/ {print $NF}')
+          [[ "$percent" =~ ^[0-9]+([.][0-9]+)?%$ ]]
+          echo "Statement coverage: $percent" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            echo "percent=$percent" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Build ghatop
         run: go build ./cmd/ghatop
+
+  coverage-badge:
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: write
+    steps:
+      - name: Publish coverage to the coverage-badge branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COVERAGE: ${{ needs.verify.outputs.coverage }}
+        shell: bash
+        run: |
+          [[ "$COVERAGE" =~ ^[0-9]+([.][0-9]+)?%$ ]]
+          gh auth setup-git
+          git init -q -b coverage-badge
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          if git ls-remote --exit-code origin refs/heads/coverage-badge; then
+            git fetch --depth=1 origin coverage-badge
+            git reset --mixed FETCH_HEAD
+          fi
+          printf '{"schemaVersion":1,"label":"coverage","message":"%s","color":"blue"}\n' "$COVERAGE" > coverage.json
+          git add coverage.json
+          if ! git diff --cached --quiet; then
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Update coverage for $GITHUB_SHA"
+            git push origin HEAD:refs/heads/coverage-badge
+          fi

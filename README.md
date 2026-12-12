@@ -4,6 +4,15 @@
 
 <h1 align="center">ghatop</h1>
 
+<p align="center">
+  <a href="go.mod"><img src="https://img.shields.io/github/go-mod/go-version/anton-fuji/ghatop?logo=go&amp;logoColor=white&amp;label=Go%20%E2%89%A5" alt="Minimum Go version"></a>
+  <a href="https://github.com/anton-fuji/ghatop/actions/workflows/ci.yml?query=branch%3Amain"><img src="https://github.com/anton-fuji/ghatop/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status on main"></a>
+  <a href="#development"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fanton-fuji%2Fghatop%2Fcoverage-badge%2Fcoverage.json" alt="Test coverage"></a>
+  <a href="#quick-start"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-555" alt="macOS / Linux"></a>
+  <a href="https://github.com/anton-fuji/ghatop/commits/main/"><img src="https://img.shields.io/github/last-commit/anton-fuji/ghatop" alt="Last commit"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
+</p>
+
 <p align="center">GitHub Actions and pull requests in your terminal.</p>
 
 <p align="center">
@@ -153,8 +162,11 @@ theme:
 
 On pull requests and pushes to `main`, [CI](.github/workflows/ci.yml) checks formatting, runs `go vet` and tests with the race detector, and builds the CLI on Linux and macOS.
 
+The coverage badge shows the percentage of Go statements exercised by the Linux tests. It updates after both platforms pass on `main`.
+
 ```sh
-go test ./...
+go test -race -coverprofile=coverage.out ./...
+go tool cover -func=coverage.out
 go vet ./...
 ```
 

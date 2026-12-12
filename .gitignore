@@ -2,3 +2,5 @@
 /.claude/
 /ghatop
 .DS_Store
+
+/coverage.out
