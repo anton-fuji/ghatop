@@ -1,110 +1,141 @@
 # ghatop
 
-GitHub Actionsの実行状況をターミナルで確認できるGoのTUIです。PRの会話や差分を読み、失敗したCIジョブをエージェントに共有できます。
+<img src="assets/ghatop-log.png" width="176" height="176" alt="ghatop mascot with a two-tip antenna / 二股アンテナの ghatop マスコット">
 
-A terminal UI for GitHub Actions. Review pull requests, inspect CI, and hand failures to a coding agent.
+[English](#english) · [日本語](#日本語)
 
-## Quick start / 起動
+[Monochrome mascot / モノクロ版](assets/ghatop-log-mono.png)
 
-Go 1.27.5+ · macOS / Linux
+## English
 
-```sh
-go run ./cmd/ghatop demo
-```
+ghatop is a terminal UI for GitHub Actions and pull requests. Inspect failing jobs and their dependencies, read PR discussions and diffs, and send CI failures to a Codex session in Herdr.
 
-- `↓` で別のPRを選び、`Tab` で詳細に移動。 `Space` → `a` を押して「ここに担当者も出して」と入力し、Enter。選択中のPRを保ったまま詳細にレビュー担当者が追加されます。
-- Select another PR with `↓`, press `Tab` to focus the detail pane, then press `Space`, `a`. Enter “add reviewers here” to update the detail pane while keeping the selection.
-- `Space` → `l` switches Japanese / English. `Ctrl+S` saves the view to `.tui/review.json`.
+### Quick start
+
+Build from source with Go 1.27.5 or newer on macOS or Linux. The demo uses sample data and needs no GitHub sign-in.
 
 ```sh
-go run ./cmd/ghatop open .tui/review.json
-go run ./cmd/ghatop demo --lang en --save /tmp/review.json
+git clone https://github.com/anton-fuji/ghatop.git
+cd ghatop
+go run ./cmd/ghatop demo --lang en
 ```
 
-| Key | Action / 操作 |
+In the demo, press `4` for checks, then `gw` for the workflow graph. Press `?` for the keyboard help popup. The default theme uses your terminal's colors and background, including transparency. Use `--theme dark` for the built-in dark theme.
+
+### Connect to GitHub
+
+Install the GitHub CLI (`gh`) and sign in with `gh auth login`.
+
+```sh
+go run ./cmd/ghatop github --repo OWNER/REPO --lang en
+```
+
+GitHub mode fetches up to 20 open PRs with a review requested from you. Add `--scope all` to include other open PRs within the same limit. The list initially shows PRs with failed checks. Press `f` to change that filter or `r` to refresh.
+
+In Checks, failed jobs appear first. The workflow graph shows job dependencies when ghatop can load the workflow definition. The CI Booth summarizes failed and skipped jobs from the loaded results.
+
+### Send CI failures to Codex
+
+Run `hc ls` in Herdr to find the Codex session name or terminal address, then pass it to `--agent`.
+
+```sh
+go run ./cmd/ghatop github --repo OWNER/REPO --lang en --agent SESSION
+```
+
+Press `Space` then `c`, or run `:ci-send`, to send failures from the selected PR. In Checks, the report is limited to the selected workflow run. The report includes the PR number, job details, and GitHub Actions links when available.
+
+Add `--watch-ci 30s` to report new failures while ghatop is open. The first successful fetch establishes the baseline. The minimum interval is 15 seconds. ghatop avoids sending duplicates during the watch and retries delivery when the destination is busy.
+
+### Keys
+
+| Key | Action |
 | --- | --- |
-| `?` or `:help` | Open the keyboard popup / キー操作ポップアップ。Esc または ? で閉じる |
-| `:` or `Ctrl+P` | Command palette / コマンドパレット。矢印または Ctrl+N/P で選択、Tab で補完、Enter で実行 |
-| `h` `j` `k` `l` | List / down / up / details · 一覧・下・上・詳細 |
-| `gg` / `G` | First or last row / 先頭・末尾 |
-| `Ctrl+U` / `Ctrl+D` | Half-page up or down / 半画面スクロール |
-| `Ctrl+B` / `Ctrl+F` | Full-page up or down / 1画面スクロール |
-| `gt` / `gT`, `1`–`4` | Next/previous tab, or jump to Overview, Conversation, Files, Checks |
-| `/`, `n` / `N`, `:noh` | Find PRs, cycle matches, clear search / PR検索・結果移動・解除 |
-| `Space` `a` or `:ai` | Edit view / 画面を変更 |
-| `Space` `b` or `:booth` | CI Booth / CI実況席 |
-| `Space` `l` or `:lang` | Switch language / 言語切り替え |
-| `gw`, `[` / `]` | Toggle graph, switch file or workflow / グラフ・ファイル・実行の切り替え |
-| `:w`, `:q`, `:wq` | Save, quit, save and quit / 保存・終了・保存して終了 |
-| `K` | View the full PR title / PRタイトル全文 |
-| `f` / `r` | CI filter / Refresh · 絞り込み・再取得 |
+| `h` / `l`, `j` / `k` | Switch between list and detail, move or scroll |
+| `gg` / `G` | Jump to the top or bottom |
+| `1` / `2` / `3` / `4` | Overview / conversation / diff / checks |
+| `[` / `]` | Switch files or workflow runs |
+| `gw` / `Space` then `b` | Open the workflow graph / CI Booth |
+| `/`, `n` / `N` | Find a PR and move between matches |
+| `:` / `Ctrl+P` | Open the command palette |
+| `Space` then `l` | Switch between Japanese and English |
+| `?` / `q` | Open help / quit |
 
-Arrow keys, Tab, Enter, Esc, Ctrl+S and q are also available. `Ctrl+W` followed by `h`, `l` or `w` moves between panes.
-検索は読み込んだPRをCIの状態を問わず対象にします。検索を解除すると元のCIフィルターに戻ります。Search covers loaded PRs across all CI states. Clear the query to restore the CI filter.
+### Customize the view
 
-## Codex and GitHub / 実データとAI
+Press `Space` then `a` and try “add reviewers” or “hide URL” in the offline editor. The optional `--ai codex` mode uses a signed-in Codex CLI to propose layout changes. It passes your request, the focused pane, and the current layout settings to Codex. Press `Ctrl+S` or run `:w` to save the view to `.tui/review.json`. Reopen it with `go run ./cmd/ghatop open .tui/review.json`.
 
-```sh
-go run ./cmd/ghatop demo --ai codex
-go run ./cmd/ghatop github --repo OWNER/REPO --ai codex
-go run ./cmd/ghatop github --repo OWNER/REPO --scope all --lang en
-```
+### Development
 
-日本語の説明
+Run `go test ./...` and `go vet ./...` from the repository root. The `screen` package provides the canvas and renderer, `review` handles data sources, and `reviewui` runs the interactive UI.
 
-- デフォルトの画面編集はオフラインのデモです。「担当者も出して」「URLを非表示」「すべて表示」などのキーワードに対応します。
-- `--ai codex` はログイン済みのCodex CLIを使います。入力した依頼、対象ペイン、現在のレイアウトを渡し、構造化された提案を適用します。PRデータと認証情報は画面編集の入力に含めません。
-- GitHubモードにはログイン済みの `gh` が必要です。デフォルトは自分にレビュー依頼があるオープンPRで、最大20件を取得します。`--scope all` でレビュー依頼の絞り込みを解除できます。起動時と `r` キーで取得します。
-- 保存ファイルに含まれるのは表示設定とデータの参照先です。AIを使わずに開き直せます。実データの再取得にはGitHub接続が必要です。
+## 日本語
 
-English notes
+ghatop は GitHub Actions とプルリクエスト（PR）をターミナルで確認するツールです。失敗したジョブとその依存関係を調べたり、PR のコメントや差分を読んだりできます。CI の失敗は Herdr で開いている Codex セッションに送れます。
 
-- The default editor is an offline demo with a small vocabulary. Try “add reviewers”, “hide URL”, or “show all PRs”.
-- `--ai codex` uses an authenticated Codex CLI. The app submits your request, the focused pane, and the current layout. The layout prompt contains no PR records or credentials.
-- GitHub mode uses an authenticated `gh` CLI. It fetches up to 20 open PRs on launch and on `r`. The default scope is PRs with a review requested from you. Use `--scope all` to include other open PRs.
-- Saved views contain configuration and the data source. Reopening requires no model call. GitHub views still fetch fresh data via GitHub.
+### デモを起動する
 
-## Share CI failures / CI失敗を共有
+macOS または Linux と Go 1.27.5 以降が必要です。デモはサンプルデータで動くので、GitHub に接続せずに試せます。
 
 ```sh
-go run ./cmd/ghatop github --repo OWNER/REPO --agent SESSION
-go run ./cmd/ghatop github --repo OWNER/REPO --agent SESSION --watch-ci 30s
+git clone https://github.com/anton-fuji/ghatop.git
+cd ghatop
+go run ./cmd/ghatop demo --lang ja
 ```
 
-`SESSION` は `hc ls` で確認できる Herdr のCodexセッション名または端末アドレスです。PRを選んで `Space` → `c`（または `:ci-send`）を押すと失敗したジョブを送ります。チェック画面では選択中の実行が対象です。
+`4` でチェック結果、`gw` でワークフロー図、`?` でヘルプを開けます。
 
-`--watch-ci` はTUIを開いている間に指定間隔（最短15秒）で取得します。最初の取得を基準に、新しい失敗だけを送ります。同じジョブを繰り返し送らず、宛先が作業中なら次の更新で再試行します。手動共有も、宛先が作業中ならTUIを開いている間は順番待ちに入ります。送信内容はPR番号、ジョブ・実行の情報、参照リンクです。
+既定のテーマはターミナルの配色と背景を引き継ぐため、透過の設定もそのまま反映されます。固定のダークテーマを使うには `--theme dark` を指定します。
 
-Use `--agent SESSION` with a Codex session name or terminal address from Herdr's `hc ls`. Press `Space` then `c` (or `:ci-send`) to share failures for the selected PR or workflow run. Add `--watch-ci 30s` to report new failures while ghatop is open, starting after the first successful refresh. The report includes job metadata and links. Busy sessions are retried on the next refresh. If Herdr cannot confirm a delivery, retry it manually if needed.
+### GitHub に接続する
 
-## Review a PR / PRを読む
+GitHub CLI（`gh`）をインストールし、`gh auth login` でログインします。
 
-一覧で `l` を押すと選択中のPRを開き、`h` で一覧に戻ります。番号・タイトル・作成者・レビュー・CIの状態は各タブの上部に表示されます。
+```sh
+go run ./cmd/ghatop github --repo OWNER/REPO --lang ja
+```
 
-Press `l` to open the selected PR and `h` to return to the list. The PR identity, author, review status, and CI status stay above the tabs.
+既定では、自分にレビュー依頼が届いているオープンな PR を最大20件取得します。`--scope all` を付けると、レビュー依頼の有無にかかわらず最大20件を取得します。
 
-`1` 概要、`2` 会話、`3` 変更ファイル、`4` チェック。会話ではPRの説明、コメント、提出済みレビューを表示します。差分は `[` / `]` でファイルを切り替え、矢印キーでスクロールできます。行番号の横にある `↳` は前の行の折り返しです。GitHubモードでは先頭100ファイルを読み込みます。GitHubから差分が提供されるファイルでパッチを表示します。
+起動直後の一覧には、取得した PR のうちチェックが失敗したものが並びます。`f` で絞り込みを変更でき、`r` で最新の結果を取得できます。
 
-Use `1` Overview, `2` Conversation, `3` Files changed, and `4` Checks. Conversation shows the PR description, top-level comments, and submitted reviews. In Files changed, use `[` and `]` to select a file. GitHub mode loads the first 100 files and shows patches where GitHub provides them.
+チェック画面では失敗したジョブが先頭に並びます。ワークフロー定義を取得できれば、図でジョブの依存関係を確認できます。
 
-## Workflow graph / ワークフロー図
+CI 実況席では、取得したチェック結果から失敗したジョブとスキップされたジョブをまとめて確認できます。
 
-選択中のPRで `4` を押すと、実行ごとの集計とチェック一覧が開きます。失敗したジョブを先頭に、取得できた依存先を `←` で表示します。`gw` で依存関係の図を開き、`Esc` でチェック一覧に戻ります。`[` と `]` で実行を切り替え、実行名の右に `↓` が出ているときは `j` で続きを読めます。
+### CI の失敗を Codex に送る
 
-Press `4` for run totals and checks, then `gw` for the dependency graph. Press `Esc` to return to the checks. Use `[` and `]` to switch workflow runs. On narrow terminals, each job lists its prerequisites with `↑`.
+Herdr で `hc ls` を実行し、Codex セッション名または端末アドレスを確認して `--agent` に指定します。
 
-GitHubモードでは、画面を開いたときに対象のActions実行とワークフロー定義を読み込みます。定義にアクセスできない場合も、取得できたチェック結果は表示します。マトリクスのチェック名をジョブに対応付けられる場合は、ジョブに集約します。
+```sh
+go run ./cmd/ghatop github --repo OWNER/REPO --lang ja --agent SESSION
+```
 
-GitHub mode fetches the Actions run and its workflow definition on demand. If the definition is unavailable, the view still shows the reported checks. Matrix results are grouped when their names match the declared job.
+`Space` に続けて `c` を押すか `:ci-send` を実行すると、選択中の PR で失敗したジョブを送れます。チェック画面では選択中のワークフローの実行だけが対象です。送る内容は PR 番号とジョブ情報で、取得できた場合は GitHub Actions のリンクも含みます。
 
-### CI実況席 / CI Booth
+`--watch-ci 30s` を付けると、起動中は最初に取得できた結果を基準にして、新しく検出した失敗だけを送ります。監視間隔は最短15秒です。監視中の重複送信を防ぎ、宛先が作業中なら送信を再試行します。
 
-`Space` → `b` で実況席を開きます。失敗したジョブとスキップされたジョブを冒頭に表示し、`j` / `k` で実況全文を読み進められます。依存先が失敗して後続ジョブがスキップされた場合は、両方のジョブを表示します。判明している状態を使うため、モデル呼び出しは発生しません。
+### キー操作
 
-Press `Space`, then `b`, to open the booth. Key job outcomes come first, followed by commentary you can scroll with `j`/`k`. When a skipped job directly depends on a failed job, the booth calls out both. It uses the loaded job states and makes no model calls.
+| キー | 操作 |
+| --- | --- |
+| `h` / `l`、`j` / `k` | 一覧と詳細を切り替える、項目を選ぶ・スクロールする |
+| `gg` / `G` | 先頭・末尾へ移動 |
+| `1` / `2` / `3` / `4` | 概要・会話・差分・チェック |
+| `[` / `]` | ファイルやワークフローの実行を切り替える |
+| `gw` / `Space` → `b` | ワークフロー図・CI 実況席を開く |
+| `/`、`n` / `N` | PR を検索し、次または前の検索結果に移動 |
+| `:` / `Ctrl+P` | コマンドパレットを開く |
+| `Space` → `l` | 日本語と英語を切り替え |
+| `?` / `q` | ヘルプを開く・終了する |
 
-## Go API
+### 表示項目を変える
 
-`screen` provides a cell canvas and a renderer that emits changed rows. An application supplies its own event loop and can build custom components by drawing on the same canvas. `screen.New` accepts a custom character width function. The default policy handles common Japanese text and emoji sequences and uses a fixed width convention for ambiguous characters.
+`Space` に続けて `a` を押すと編集欄が開きます。「担当者も出して」や「URL を非表示」などの入力はオフラインで試せます。
 
-The PR review model and adapters live in `review`. A Go host can run `reviewui.Run` and register a named data source in `reviewui.Options.Sources`. The screen package uses the Go standard library. The GitHub Actions adapter uses `go.yaml.in/yaml/v3` to read workflow definitions. Codex proposals are validated before updates enter the renderer.
+`--ai codex` を指定した場合は、入力した依頼、選択中のペイン、現在の表示設定をログイン済みの Codex CLI に渡し、変更の提案を受け取ります。
+
+`Ctrl+S` または `:w` で `.tui/review.json` に設定を保存できます。開き直すには `go run ./cmd/ghatop open .tui/review.json` を実行します。
+
+### 開発
+
+リポジトリのルートで `go test ./...` と `go vet ./...` を実行します。`screen` は描画を、`review` はデータの取得を、`reviewui` は TUI の操作と表示を担当します。
