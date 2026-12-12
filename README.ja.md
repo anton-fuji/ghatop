@@ -5,7 +5,6 @@
 <h1 align="center">ghatop</h1>
 
 <p align="center">
-  <a href="go.mod"><img src="https://img.shields.io/github/go-mod/go-version/anton-fuji/ghatop?logo=go&amp;logoColor=white&amp;label=Go%20%E2%89%A5" alt="Go の最低バージョン"></a>
   <a href="https://github.com/anton-fuji/ghatop/actions/workflows/ci.yml?query=branch%3Amain"><img src="https://github.com/anton-fuji/ghatop/actions/workflows/ci.yml/badge.svg?branch=main" alt="main ブランチの CI"></a>
   <a href="#開発"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fanton-fuji%2Fghatop%2Fcoverage-badge%2Fcoverage.json" alt="テストカバレッジ"></a>
   <a href="#デモの起動"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-555" alt="macOS / Linux"></a>

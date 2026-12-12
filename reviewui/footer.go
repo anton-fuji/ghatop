@@ -26,7 +26,9 @@ func (a *app) drawFooter(c *screen.Canvas) {
 				editor = "Codex"
 			}
 		}
-		c.Text(2, y, w-4, editor+"  "+action, style(link, chrome, true))
+		caption := editor + "  " + action
+		x := a.drawMode(c, y, w-4-screen.TextWidth(caption))
+		c.Text(x, y, w-x-2, caption, style(link, chrome, true))
 		c.Text(2, y+1, 2, mark, style(link, chrome, true))
 		c.Text(4, y+1, w-5, a.promptDisplay(w-5), style(ink, chrome, false))
 		return
@@ -143,8 +145,7 @@ func (a *app) drawFooter(c *screen.Canvas) {
 			keys += "  " + titleHelp
 		}
 	}
-	c.Fill(0, y+1, w, 1, style(muted, chrome, false))
-	a.drawKeyHints(c, 2, y+1, w-4, keys)
+	a.drawStatusLine(c, keys)
 }
 
 func (a *app) checkKeyHints(width int, graph bool) string {

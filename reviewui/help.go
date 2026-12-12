@@ -125,6 +125,7 @@ func (a *app) popupPosition(c *screen.Canvas, width, height int) (int, int) {
 	if a.dashboard() && y <= bodyTop-1 {
 		if pr, ok := a.selectedPR(); ok {
 			caption := fmt.Sprintf(" #%d  %s ", pr.Number, pr.Title)
+			horizontal(c, 3, bodyTop-2, w-6, rule, base)
 			c.Text(3, bodyTop-2, w-6, caption, style(link, base, true))
 		}
 	} else if (w < splitAt || h < 15) && y <= bodyTop+1 {

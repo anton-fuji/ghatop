@@ -255,27 +255,53 @@ func jobMark(job review.Job) (string, int) {
 	}
 }
 
-func (a *app) checkSummary(checks []review.Check) string {
-	counts := map[review.Filter]int{}
-	skipped := 0
+type checkCounts struct {
+	failed, pending, passed, skipped, unknown int
+}
+
+func (c *checkCounts) add(checks []review.Check) {
 	for _, check := range checks {
-		if strings.EqualFold(check.Outcome, "skipped") {
-			skipped++
-		} else {
-			counts[check.State]++
+		switch {
+		case strings.EqualFold(check.Outcome, "skipped"):
+			c.skipped++
+		case check.State == review.Failing:
+			c.failed++
+		case check.State == review.Pending:
+			c.pending++
+		case check.State == review.Passing:
+			c.passed++
+		default:
+			c.unknown++
 		}
 	}
+}
+
+type checkCountRow struct {
+	mark, label string
+	fg, n       int
+}
+
+func (a *app) countRows(c checkCounts) []checkCountRow {
+	rows := []checkCountRow{
+		{"×", stateLabel(a, review.Failing), red, c.failed},
+		{"○", stateLabel(a, review.Pending), yellow, c.pending},
+		{"✓", stateLabel(a, review.Passing), green, c.passed},
+		{"−", a.tr("スキップ", "skipped"), muted, c.skipped},
+	}
+	if c.unknown > 0 {
+		rows = append(rows, checkCountRow{"?", a.tr("不明", "unknown"), muted, c.unknown})
+	}
+	return rows
+}
+
+func (a *app) checkSummary(checks []review.Check) string {
+	var counts checkCounts
+	counts.add(checks)
 	var summary []string
-	for _, state := range []review.Filter{review.Failing, review.Pending, review.Passing} {
-		if count := counts[state]; count > 0 {
-			summary = append(summary, fmt.Sprintf("%d %s", count, stateLabel(a, state)))
+	for _, row := range a.countRows(counts) {
+		if row.n > 0 {
+			summary = append(summary, fmt.Sprintf("%d %s", row.n, row.label))
 		}
-	}
-	if skipped > 0 {
-		summary = append(summary, fmt.Sprintf(a.tr("%d スキップ", "%d skipped"), skipped))
-	}
-	if unknown := counts[""]; unknown > 0 {
-		summary = append(summary, fmt.Sprintf(a.tr("%d 不明", "%d unknown"), unknown))
 	}
 	return strings.Join(summary, "  /  ")
 }

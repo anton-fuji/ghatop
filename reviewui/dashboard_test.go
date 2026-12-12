@@ -65,3 +65,51 @@ func TestDashboardChangeMeterAndFailureOverflow(t *testing.T) {
 		}
 	}
 }
+
+func TestDashboardDistinguishesPRsFromChecks(t *testing.T) {
+	a := mouseApp()
+	a.prs = append(a.prs, review.PR{Number: 5, Checks: []review.Check{
+		{State: review.Passing}, {State: review.Passing, Outcome: "SKIPPED"},
+	}})
+	a.height = 34
+	got := dashboardText(t, a)
+	for _, want := range []string{"PR CI", "×4  ○0  ✓1", "All PR checks  14", "− skipped", "NORMAL", "#1  × failed"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("missing %q: %s", want, got)
+		}
+	}
+	if s := a.checkSummary(a.prs[4].Checks); s != "1 passed  /  1 skipped" {
+		t.Fatal(s)
+	}
+	a.height = 20
+	if got := dashboardText(t, a); strings.Contains(got, "All PR checks") || !strings.Contains(got, "#4") {
+		t.Fatal(got)
+	}
+}
+
+func TestModePreservesShortcutsAndBranch(t *testing.T) {
+	a := mouseApp()
+	a.prs[0].Head = "test-branch"
+	a.prs[0].Base = "main"
+	a.openTab(checksTab)
+	for _, locale := range []string{"en", "ja"} {
+		a.View.Locale = locale
+		for _, w := range []int{120, 84, 32} {
+			a.width = w
+			got := dashboardText(t, a)
+			for _, want := range []string{"CHECKS", "Enter", "[ ]", "?"} {
+				if !strings.Contains(got, want) {
+					t.Fatalf("missing %q: %s", want, got)
+				}
+			}
+			if w >= 84 && strings.Count(got, "test-branch → main") != 1 {
+				t.Fatal(got)
+			}
+			a.openPrompt(commandPrompt, "")
+			if popup := dashboardText(t, a); !strings.Contains(popup, "COMMAND") {
+				t.Fatal(popup)
+			}
+			a.prompt = noPrompt
+		}
+	}
+}

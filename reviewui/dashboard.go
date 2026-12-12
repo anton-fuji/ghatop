@@ -25,7 +25,10 @@ func (a *app) drawDashboard(c *screen.Canvas, prs []review.PR) {
 	}
 	paneBorder(c, 1, top, left-2, bottom, link)
 	paneBorder(c, left, top, w-left-1, bottom, rule)
+	paneCaption(c, 1, top, left-2, a.tr("一覧", "Queue"), link)
+	paneCaption(c, left, top, w-left-1, a.tr("プレビュー", "Preview"), muted)
 	a.drawList(c, 2, top+1, left-4, a.bodyHeight(), prs)
+	a.drawCheckMeter(c, 2, top+1, left-4, a.bodyHeight(), len(prs))
 	a.drawDetail(c, left+1, top+1, w-left-3, a.bodyHeight())
 }
 
@@ -100,5 +103,50 @@ func drawDetailBorder(c *screen.Canvas, w, h int) {
 	for y := 2; y < h-2; y++ {
 		c.Text(1, y, 1, "│", border)
 		c.Text(w-2, y, 1, "│", border)
+	}
+}
+
+func paneCaption(c *screen.Canvas, x, y, width int, caption string, fg int) {
+	c.Text(x+2, y, width-4, " "+caption+" ", style(fg, base, true))
+}
+
+// Use spare rows only. The totals cover all fetched PRs, independent of the list filter.
+func (a *app) drawCheckMeter(c *screen.Canvas, x, y, w, h, count int) {
+	_, stride := a.listLayout(count)
+	free := h - 1 - count*stride
+	if free < 5 {
+		return
+	}
+	var counts checkCounts
+	total := 0
+	for _, pr := range a.prs {
+		counts.add(pr.Checks)
+		total += len(pr.Checks)
+	}
+	rows := a.countRows(counts)
+	if total == 0 || free < len(rows)+1 {
+		return
+	}
+	top := y + h - len(rows) - 1
+	if free >= len(rows)+2 {
+		top--
+	}
+	horizontal(c, x, top, w, rule, base)
+	c.Text(x+2, top, w-4, fmt.Sprintf(a.tr(" 全PRのチェック  %d ", " All PR checks  %d "), total), style(link, base, true))
+	digits := len(fmt.Sprint(total))
+	cells := w - 17 - digits
+	if cells < 2 {
+		return
+	}
+	for i, row := range rows {
+		line := top + 1 + i
+		c.Text(x+2, line, 11, row.mark+" "+row.label, style(row.fg, base, row.n > 0))
+		n := (row.n*cells + total/2) / total
+		if row.n > 0 {
+			n = max(n, 1)
+		}
+		c.Text(x+13, line, n, strings.Repeat("━", n), style(row.fg, base, true))
+		c.Text(x+13+n, line, cells-n, strings.Repeat("┄", cells-n), style(rule, base, false))
+		c.Text(x+w-2-digits, line, digits, fmt.Sprintf("%*d", digits, row.n), style(row.fg, base, true))
 	}
 }

@@ -79,6 +79,10 @@ func (a *app) listLayout(count int) (page, stride int) {
 	return max(1, (a.bodyHeight()-2)/stride), stride
 }
 
+func (a *app) branchInBorder() bool {
+	return a.width >= splitAt && a.height >= 15 && !a.dashboard() && (a.prompt == noPrompt || a.prompt == commandPrompt)
+}
+
 func (a *app) frame() *screen.Canvas {
 	w, h := a.width, a.height
 	a.mouse.beginFrame()
@@ -114,8 +118,15 @@ func (a *app) frame() *screen.Canvas {
 	}
 
 	a.drawFooter(canvas)
-	if w >= splitAt && h >= 15 && !a.dashboard() && (a.prompt == noPrompt || a.prompt == commandPrompt) {
+	if a.branchInBorder() {
 		drawDetailBorder(canvas, w, h)
+		if pr, ok := a.selectedPR(); ok && pr.Head != "" && a.jobLog == nil {
+			branch := pr.Head
+			if pr.Base != "" {
+				branch += " → " + pr.Base
+			}
+			paneCaption(canvas, 1, 1, w-2, branch, link)
+		}
 	}
 	if a.helpOpen {
 		a.drawHelp(canvas)
@@ -125,16 +136,23 @@ func (a *app) frame() *screen.Canvas {
 	return canvas
 }
 
+func (a *app) headerHint() string {
+	if a.prompt != noPrompt && a.prompt != commandPrompt {
+		return ""
+	}
+	hint := a.tr(": コマンド  ? ヘルプ", ": Commands  ? Help")
+	if screen.TextWidth(a.sourceLabel())+screen.TextWidth(hint)+6 > a.width-4 {
+		return ":  ?"
+	}
+	return hint
+}
+
 func (a *app) drawHeader(c *screen.Canvas, count int) {
 	w, _ := c.Size()
 	c.Fill(0, 0, w, 1, style(ink, chrome, false))
 	source := a.sourceLabel()
 	repoWidth := w - 4
-	if a.prompt == noPrompt || a.prompt == commandPrompt {
-		hint := a.tr(": コマンド  ? ヘルプ", ": Commands  ? Help")
-		if screen.TextWidth(source)+screen.TextWidth(hint)+2 > repoWidth {
-			hint = ":  ?"
-		}
+	if hint := a.headerHint(); hint != "" {
 		hintWidth := screen.TextWidth(hint)
 		repoWidth -= hintWidth + 2
 		helpX := w - 2 - screen.TextWidth(hint[strings.Index(hint, "?"):])
@@ -142,13 +160,14 @@ func (a *app) drawHeader(c *screen.Canvas, count int) {
 		a.mouse.add(helpX, 0, w-2-helpX, 1, mouseTarget{key: '?'})
 		c.Text(w-hintWidth-2, 0, hintWidth, hint, style(link, chrome, true))
 	}
-	const brand = "ghatop"
-	if context, ok := strings.CutPrefix(source, brand); ok {
-		c.Text(1, 0, len(brand)+2, " "+brand+" ", style(link, active, true))
-		c.Text(2+len(brand)+1, 0, repoWidth-len(brand)-1, context, style(muted, chrome, false))
-	} else {
-		c.Text(2, 0, repoWidth, source, style(ink, chrome, true))
+	start := 2
+	if w >= splitAt {
+		c.Text(start, 0, 2, "◈ ", style(link, chrome, true))
+		start += 2
 	}
+	const brand = "ghatop"
+	c.Text(start, 0, len(brand), brand, style(link, active, true))
+	c.Text(start+len(brand), 0, repoWidth-len(brand)-start+2, strings.TrimPrefix(source, brand), style(ink, chrome, false))
 	if a.detailFocus || a.titleOpen || a.jobLog != nil {
 		horizontal(c, 0, 1, w, rule, base)
 		return

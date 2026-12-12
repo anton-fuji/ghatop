@@ -190,7 +190,8 @@ func (a *app) drawCICounts(c *screen.Canvas, width, headingWidth int) {
 	if width >= 90 {
 		barWidth = min(12, len(a.prs))
 	}
-	totalWidth := 2
+	label := "PR CI"
+	totalWidth := len(label)
 	if barWidth > 0 {
 		totalWidth += barWidth + 2
 	}
@@ -199,12 +200,16 @@ func (a *app) drawCICounts(c *screen.Canvas, width, headingWidth int) {
 		segments = append(segments, text)
 		totalWidth += 2 + screen.TextWidth(text)
 	}
+	if width-2-totalWidth < headingWidth+4 {
+		totalWidth -= len(label) - 2
+		label = "CI"
+	}
 	x := width - 2 - totalWidth
 	if x < headingWidth+4 {
 		return
 	}
-	c.Text(x, 1, 2, "CI", style(muted, chrome, true))
-	x += 2
+	c.Text(x, 1, len(label), label, style(muted, chrome, true))
+	x += len(label)
 	if barWidth > 0 {
 		x += 2
 		countSoFar, cellsSoFar := 0, 0

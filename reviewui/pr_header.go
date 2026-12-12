@@ -97,7 +97,7 @@ func (a *app) drawPRStatus(c *screen.Canvas, x, y, width int, pr review.PR) {
 	c.Text(x, y, authorWidth, author, style(ink, base, false))
 	decisionX := x + authorWidth + 1
 	c.Text(decisionX, y, available-authorWidth-1, decision, style(muted, base, false))
-	if pr.Head != "" && pr.Base != "" && width >= 72 {
+	if pr.Head != "" && pr.Base != "" && width >= 72 && !a.branchInBorder() {
 		branchX := decisionX + screen.TextWidth(decision) + 3
 		c.Text(branchX, y, ciX-branchX-3, pr.Head+" → "+pr.Base, style(muted, base, false))
 	}
