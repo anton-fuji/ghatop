@@ -126,8 +126,8 @@ func (a *app) drawPopupContext(c *screen.Canvas, y, width int) {
 }
 
 func drawPopupFrame(c *screen.Canvas, x, y, width, height int, title, scroll string) {
-	c.Fill(x, y, width, height, style(ink, chrome, false))
-	border := style(rule, chrome, false)
+	c.Fill(x, y, width, height, style(ink, popupBG, false))
+	border := style(rule, popupBG, false)
 	edge := strings.Repeat("─", width-2)
 	c.Text(x, y, width, "╭"+edge+"╮", border)
 	c.Text(x, y+height-1, width, "╰"+edge+"╯", border)
@@ -135,8 +135,8 @@ func drawPopupFrame(c *screen.Canvas, x, y, width, height int, title, scroll str
 		c.Text(x, row, 1, "│", border)
 		c.Text(x+width-1, row, 1, "│", border)
 	}
-	c.Text(x+2, y, width-6, title, style(link, chrome, true))
-	c.Text(x+width-3, y, 1, scroll, style(link, chrome, true))
+	c.Text(x+2, y, width-6, title, style(link, popupBG, true))
+	c.Text(x+width-3, y, 1, scroll, style(link, popupBG, true))
 }
 
 func (a *app) drawHelp(c *screen.Canvas) {
@@ -157,12 +157,12 @@ func (a *app) drawHelp(c *screen.Canvas) {
 	for i, row := range rows[a.helpTop : a.helpTop+visible] {
 		rowY := y + 1 + i
 		if row.section {
-			c.Text(x+2, rowY, contentWidth, row.text, style(link, chrome, true))
+			c.Text(x+2, rowY, contentWidth, row.text, style(link, popupBG, true))
 			continue
 		}
 		keyWidth := screen.TextWidth(row.keys)
-		c.Text(x+2+keyWidth, rowY, contentWidth-keyWidth, row.text, style(ink, chrome, false))
-		c.Text(x+2, rowY, keyWidth, row.keys, style(muted, chrome, true))
+		c.Text(x+2+keyWidth, rowY, contentWidth-keyWidth, row.text, style(ink, popupBG, false))
+		c.Text(x+2, rowY, keyWidth, row.keys, style(muted, popupBG, true))
 	}
 	hint := a.tr("jk 移動  gg/G 先頭/末尾  Esc / ? 閉じる", "jk Scroll  gg/G Ends  Esc / ? Close")
 	if screen.TextWidth(hint) > width-2 {
@@ -171,5 +171,5 @@ func (a *app) drawHelp(c *screen.Canvas) {
 	if screen.TextWidth(hint) > width-2 {
 		hint = "jk gg/G Esc/?"
 	}
-	c.Text(x+1, y+height-2, width-2, hint, style(link, chrome, false))
+	c.Text(x+1, y+height-2, width-2, hint, style(link, popupBG, false))
 }

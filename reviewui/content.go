@@ -39,16 +39,16 @@ func (a *app) drawTabs(c *screen.Canvas, x, y, w int, underline bool) (activeX, 
 		fg, bg := muted, base
 		focused := a.tab == pageTab(i)
 		if focused {
-			fg, bg = ink, active
+			fg, bg = tabFG, tabBG
 			activeX, activeWidth = pos, span
 			c.Fill(pos, y, span, 1, style(fg, bg, false))
 			if !underline || w < 34 {
-				c.Text(pos-1, y, 1, "›", style(link, base, true))
+				c.Text(pos-1, y, 1, "›", style(tabKeyFG, base, true))
 			}
 		}
 		keyColor := muted
 		if focused {
-			keyColor = link
+			keyColor = tabKeyFG
 		}
 		c.Text(pos+pad, y, 1, key, style(keyColor, bg, true))
 		if label != "" {
@@ -179,7 +179,7 @@ func (a *app) drawFileList(c *screen.Canvas, x, y, w, h int, files []review.Chan
 	for i, file := range files[start:min(len(files), start+h)] {
 		bg := base
 		if i+start == a.fileIndex {
-			bg = active
+			bg = selectionBG
 			c.Fill(x, y+i, w, 1, style(ink, bg, false))
 			c.Text(x, y+i, 1, "▎", style(link, bg, true))
 		}

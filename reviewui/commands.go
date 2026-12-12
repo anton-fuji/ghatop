@@ -116,16 +116,16 @@ func (a *app) drawCommandPalette(c *screen.Canvas) {
 		borderTitle = " Cmd "
 	}
 	drawPopupFrame(c, x, y, width, height, borderTitle, scrollIndicator(start, len(matches), shown))
-	c.Text(x+2, y+1, 1, ":", style(link, chrome, true))
-	c.Text(x+4, y+1, width-6, a.promptDisplay(width-6), style(ink, chrome, true))
+	c.Text(x+2, y+1, 1, ":", style(link, popupBG, true))
+	c.Text(x+4, y+1, width-6, a.promptDisplay(width-6), style(ink, popupBG, true))
 	if len(matches) == 0 {
-		c.Text(x+2, y+2, width-4, a.tr("一致するコマンドなし", "No matching commands"), style(muted, chrome, false))
+		c.Text(x+2, y+2, width-4, a.tr("一致するコマンドなし", "No matching commands"), style(muted, popupBG, false))
 	}
 	for i, command := range matches[start:min(len(matches), start+shown)] {
 		row := y + 2 + i
-		bg, fg, marker := chrome, ink, " "
+		bg, fg, marker := popupBG, ink, " "
 		if start+i == a.commandIndex {
-			bg, fg, marker = active, link, "›"
+			bg, fg, marker = selectionBG, link, "›"
 			c.Fill(x+1, row, width-2, 1, style(fg, bg, false))
 		}
 		c.Text(x+2, row, 1, marker, style(fg, bg, true))
@@ -136,7 +136,7 @@ func (a *app) drawCommandPalette(c *screen.Canvas) {
 	}
 	if descriptionRows > 0 {
 		selected := matches[a.commandIndex]
-		c.Text(x+2, y+height-3, width-4, selected.description.text(a.View.Locale), style(muted, chrome, false))
+		c.Text(x+2, y+height-3, width-4, selected.description.text(a.View.Locale), style(muted, popupBG, false))
 	}
 	enter := a.tr("Enter 実行", "Enter Run")
 	if len(matches) > 0 && matches[a.commandIndex].explicit &&
@@ -150,5 +150,5 @@ func (a *app) drawCommandPalette(c *screen.Canvas) {
 	if screen.TextWidth(hint) > width-2 {
 		hint = "↑↓ Tab ↵ Esc"
 	}
-	c.Text(x+1, y+height-2, width-2, hint, style(link, chrome, false))
+	c.Text(x+1, y+height-2, width-2, hint, style(link, popupBG, false))
 }

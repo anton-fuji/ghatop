@@ -75,9 +75,9 @@ func patchRows(patch string, width int) ([]patchRow, int) {
 		case '@':
 			fg, bg = link, chrome
 		case '+':
-			fg, bg, mark = green, chrome, "+"
+			fg, bg, mark = additionFG, chrome, "+"
 		case '-':
-			fg, bg, mark = red, chrome, "−"
+			fg, bg, mark = deletionFG, chrome, "−"
 		}
 		if line.old != 0 || line.new != 0 {
 			if both {

@@ -20,7 +20,38 @@ cd ghatop
 go run ./cmd/ghatop demo --lang en
 ```
 
-In the demo, press `4` for checks, then `gw` for the workflow graph. Press `?` for the keyboard help popup. The default theme uses your terminal's colors and background, including transparency. Use `--theme dark` for the built-in dark theme.
+In the demo, press `4` for checks, then `gw` for the workflow graph. Press `?` for the keyboard help popup. Without a theme configuration, ghatop uses your terminal's colors and background, including transparency. Use `--theme dark` for the built-in dark theme.
+
+### Custom colors / 配色のカスタマイズ
+
+ghatop reads `$XDG_CONFIG_HOME/ghatop/config.yaml` at startup, or `~/.config/ghatop/config.yaml` when `XDG_CONFIG_HOME` is unset. Put your settings under `theme`.
+
+```yaml
+theme:
+  file: tokyonight.yaml
+  colors:
+    active_tab_foreground: cyan
+```
+
+`theme.file` is optional. Relative paths resolve from the directory containing `config.yaml`. A standalone theme file has `base` and `colors` at the top level:
+
+```yaml
+base: dark
+colors:
+  selection_background: 236
+  popup_background: default
+  failure: bright-red
+  dependency_line: "#708b9d"
+```
+
+Settings in `config.yaml` override the referenced file. `base` defaults to `terminal`, and `--theme` can override it at launch. `--theme-file ./theme.yaml` selects a standalone theme for that invocation and skips the configured theme.
+
+Colors accept `default`, the ANSI names from `black` to `white` (including `bright-` variants), palette indices `0`–`255`, or quoted hex colors. Hex colors use the nearest 256-color entry on terminals without truecolor.
+
+Available roles: `foreground`, `background`, `muted`, `accent`, `panel_background`, `popup_background`, `border`, `active_background`, `selection_background`, `active_tab_background`, `active_tab_foreground`, `success`, `failure`, `pending`, `dependency_line`, `diff_added`, and `diff_removed`.
+
+起動時に `~/.config/ghatop/config.yaml` を読み込みます。`XDG_CONFIG_HOME` が設定されている場合は、その配下の `ghatop/config.yaml` を使います。`theme.colors` に変更点を書けます。`theme.file` で配色ファイルを指定した場合、相対パスは `config.yaml` を基準に解決し、`theme.colors` を重ねます。`--theme-file` を使うと、その起動だけ指定した配色ファイルを読み込みます。
+
 
 ### Connect to GitHub
 

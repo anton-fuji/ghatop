@@ -38,7 +38,7 @@ func TestHunkHeaderWrapsWithVisibleContinuation(t *testing.T) {
 
 func TestTerminalDiffUsesDefaultForegroundForCode(t *testing.T) {
 	var out strings.Builder
-	renderer, err := themeRenderer(&out, "terminal", "", "")
+	renderer, err := themeRenderer(&out, "terminal", "", "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

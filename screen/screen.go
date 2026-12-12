@@ -196,7 +196,12 @@ func NewRendererWithTrueColor(out io.Writer, palette map[int]RGB) *Renderer {
 // NewRendererWithStyleMap applies a fixed style mapping before ANSI encoding.
 // The zero Style always uses terminal defaults.
 func NewRendererWithStyleMap(out io.Writer, mapStyle func(Style) Style) *Renderer {
-	return &Renderer{out: out, mapStyle: mapStyle}
+	return NewRendererWithMappedPalette(out, mapStyle, nil)
+}
+
+// NewRendererWithMappedPalette maps styles before applying RGB palette overrides.
+func NewRendererWithMappedPalette(out io.Writer, mapStyle func(Style) Style, palette map[int]RGB) *Renderer {
+	return &Renderer{out: out, mapStyle: mapStyle, palette: maps.Clone(palette)}
 }
 
 func (r *Renderer) Draw(c *Canvas) error {
@@ -263,11 +268,13 @@ func (r *Renderer) writeStyle(out *strings.Builder, style Style) {
 }
 
 func (r *Renderer) writeColor(out *strings.Builder, channel, color int) {
-	if color < 1 || color > 256 {
+	if color < 1 {
 		return
 	}
 	if rgb, ok := r.palette[color]; ok {
 		fmt.Fprintf(out, ";%d;2;%d;%d;%d", channel, rgb.R, rgb.G, rgb.B)
+	} else if color > 256 {
+		return
 	} else if color <= 8 {
 		fmt.Fprintf(out, ";%d", channel+color-9)
 	} else if color <= 16 {

@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 
 	"github.com/anton-fuji/ghatop/review"
@@ -22,7 +23,8 @@ const usage = `Usage:
 GitHub CI: --agent SESSION [--watch-ci 30s]
            Space+c sends selected failures · :ci-send
 
-Appearance: --theme terminal|dark (default: terminal)
+Appearance: --theme terminal|dark [--theme-file FILE]
+Config: $XDG_CONFIG_HOME/ghatop/config.yaml or ~/.config/ghatop/config.yaml
 
 Keys: ? help · : or Ctrl+P command palette · hjkl navigate · gg/G top/end
       Ctrl+U/D half-page · Ctrl+B/F page
@@ -48,9 +50,21 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
+	opts.ConfigPath = userConfigPath()
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer cancel()
 	return reviewui.Run(ctx, opts)
+}
+
+func userConfigPath() string {
+	if dir := os.Getenv("XDG_CONFIG_HOME"); filepath.IsAbs(dir) {
+		return filepath.Join(dir, "ghatop", "config.yaml")
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(home, ".config", "ghatop", "config.yaml")
 }
 
 func parseArgs(args []string) (reviewui.Options, error) {
@@ -80,7 +94,8 @@ func parseArgs(args []string) (reviewui.Options, error) {
 	flags.SetOutput(io.Discard)
 	flags.StringVar(&opts.View.Locale, "lang", opts.View.Locale, "display language")
 	flags.StringVar(&opts.AI, "ai", "local", "local demo editor or Codex")
-	flags.StringVar(&opts.Theme, "theme", "terminal", "inherit the terminal theme or use the built-in dark theme")
+	flags.StringVar(&opts.Theme, "theme", "", "inherit the terminal theme or use the built-in dark theme")
+	flags.StringVar(&opts.ThemeFile, "theme-file", "", "load color overrides from a YAML file")
 	flags.StringVar(&opts.Path, "save", opts.Path, "view save path")
 	flags.StringVar(&opts.Agent, "agent", "", "Herdr target session for CI failure reports")
 	flags.DurationVar(&opts.WatchCI, "watch-ci", 0, "poll CI and report new failures after the first scan")

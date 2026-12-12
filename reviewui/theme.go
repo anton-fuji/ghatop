@@ -8,33 +8,89 @@ import (
 	"github.com/anton-fuji/ghatop/screen"
 )
 
-func themeRenderer(out io.Writer, theme, term, colorTerm string) (*screen.Renderer, error) {
-	switch theme {
-	case "", "terminal":
-		return screen.NewRendererWithStyleMap(out, terminalStyle), nil
-	case "dark":
-		return screen.NewRendererWithTrueColor(out, terminalPalette(term, colorTerm)), nil
-	default:
+func themeRenderer(out io.Writer, theme, term, colorTerm string, colors map[int]themeColor) (*screen.Renderer, error) {
+	if theme != "" && theme != "terminal" && theme != "dark" {
 		return nil, fmt.Errorf("unknown theme %q (choose terminal or dark)", theme)
+	}
+	palette := make(map[int]screen.RGB)
+	builtInRGB := terminalPalette(term, colorTerm)
+	if theme == "dark" {
+		for id, rgb := range builtInRGB {
+			palette[id+256] = rgb
+		}
+	}
+	overrides := make(map[int]int, len(colors))
+	for role, color := range colors {
+		if color.rgb != nil && builtInRGB != nil {
+			id := 1024 + role
+			palette[id] = *color.rgb
+			overrides[role] = id
+		} else {
+			overrides[role] = color.ansi
+		}
+	}
+	if value, ok := overrides[tabFG]; ok {
+		overrides[tabKeyFG] = value
+	}
+	resolve := func(role, fallback int, background bool) int {
+		if value, ok := overrides[role]; ok {
+			return value
+		}
+		if value, ok := overrides[fallback]; ok {
+			return value
+		}
+		if theme != "dark" {
+			if background {
+				return 0
+			}
+			return terminalForeground(fallback)
+		}
+		if _, ok := builtInRGB[fallback]; ok {
+			return fallback + 256
+		}
+		return fallback
+	}
+	mapStyle := func(s screen.Style) screen.Style {
+		s.FG = resolve(s.FG, fallbackRole(s.FG), false)
+		s.BG = resolve(s.BG, fallbackRole(s.BG), true)
+		return s
+	}
+	return screen.NewRendererWithMappedPalette(out, mapStyle, palette), nil
+}
+
+func fallbackRole(role int) int {
+	switch role {
+	case selectionBG, tabBG:
+		return active
+	case tabFG:
+		return ink
+	case tabKeyFG:
+		return link
+	case popupBG:
+		return chrome
+	case additionFG:
+		return green
+	case deletionFG:
+		return red
+	default:
+		return role
 	}
 }
 
-func terminalStyle(s screen.Style) screen.Style {
-	s.BG = 0 // Let the terminal paint its own background, including under popups.
-	switch s.FG {
+func terminalForeground(role int) int {
+	switch role {
 	case muted, rule:
-		s.FG = 9 // bright black
+		return 9 // bright black
 	case red:
-		s.FG = 2
+		return 2
 	case green:
-		s.FG = 3
+		return 3
 	case yellow:
-		s.FG = 4
+		return 4
 	default:
 		// Keep headings and key hints legible using the terminal's own foreground.
-		s.FG = 0
+		return 0
 	}
-	return s
 }
 
 func terminalPalette(term, colorTerm string) map[int]screen.RGB {

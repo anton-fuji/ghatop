@@ -17,13 +17,15 @@ import (
 
 // Options configures the saved view and optional data sources for an embedded review UI.
 type Options struct {
-	View    review.View
-	Path    string
-	AI      string
-	Theme   string
-	Agent   string
-	WatchCI time.Duration
-	Sources map[string]review.Source
+	View       review.View
+	Path       string
+	AI         string
+	Theme      string
+	ThemeFile  string
+	ConfigPath string
+	Agent      string
+	WatchCI    time.Duration
+	Sources    map[string]review.Source
 }
 
 type message struct{ ja, en string }
@@ -86,7 +88,14 @@ func Run(ctx context.Context, opts Options) error {
 	if opts.AI == "" {
 		opts.AI = "local"
 	}
-	renderer, err := themeRenderer(os.Stdout, opts.Theme, os.Getenv("TERM"), os.Getenv("COLORTERM"))
+	colors, err := loadConfiguredTheme(opts.ConfigPath, opts.ThemeFile)
+	if err != nil {
+		return err
+	}
+	if opts.Theme == "" {
+		opts.Theme = colors.Base
+	}
+	renderer, err := themeRenderer(os.Stdout, opts.Theme, os.Getenv("TERM"), os.Getenv("COLORTERM"), colors.Colors)
 	if err != nil {
 		return err
 	}

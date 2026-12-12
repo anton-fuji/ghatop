@@ -27,6 +27,16 @@ const (
 	splitAt = 84
 )
 
+const (
+	selectionBG = 257 + iota
+	tabBG
+	tabFG
+	tabKeyFG
+	popupBG
+	additionFG
+	deletionFG
+)
+
 func style(fg, bg int, bold bool) screen.Style { return screen.Style{FG: fg, BG: bg, Bold: bold} }
 
 type detailLine struct {
@@ -402,7 +412,7 @@ func (a *app) drawPRListRow(c *screen.Canvas, x, y, w, stride int, pr review.PR)
 	bg := base
 	selected := pr.Number == a.selected
 	if selected {
-		bg = active
+		bg = selectionBG
 		c.Fill(x, y, w, stride, style(ink, bg, false))
 		for i := 0; i < stride; i++ {
 			c.Text(x, y+i, 1, "▎", style(link, bg, true))

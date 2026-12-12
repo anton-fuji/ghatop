@@ -1,0 +1,186 @@
+package reviewui
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"maps"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+
+	"github.com/anton-fuji/ghatop/screen"
+	"go.yaml.in/yaml/v3"
+)
+
+type themeFile struct {
+	Base   string
+	Colors map[int]themeColor
+}
+
+type themeColor struct {
+	ansi int
+	rgb  *screen.RGB
+}
+
+var themeRoles = map[string]int{
+	"foreground": ink, "background": base, "muted": muted, "accent": link,
+	"panel_background": chrome, "popup_background": popupBG, "border": rule,
+	"active_background": active, "selection_background": selectionBG,
+	"active_tab_background": tabBG, "active_tab_foreground": tabFG,
+	"success": green, "failure": red, "pending": yellow, "dependency_line": wire,
+	"diff_added": additionFG, "diff_removed": deletionFG,
+}
+
+var ansiColors = map[string]int{
+	"default": 0, "black": 1, "red": 2, "green": 3, "yellow": 4,
+	"blue": 5, "magenta": 6, "cyan": 7, "white": 8,
+	"bright-black": 9, "bright-red": 10, "bright-green": 11, "bright-yellow": 12,
+	"bright-blue": 13, "bright-magenta": 14, "bright-cyan": 15, "bright-white": 16,
+}
+
+func loadConfiguredTheme(configPath, overridePath string) (themeFile, error) {
+	if overridePath != "" || configPath == "" {
+		return loadThemeFile(overridePath)
+	}
+	file, err := os.Open(configPath)
+	if errors.Is(err, os.ErrNotExist) {
+		return themeFile{}, nil
+	}
+	if err != nil {
+		return themeFile{}, fmt.Errorf("read config: %w", err)
+	}
+	defer file.Close()
+
+	var config struct {
+		Theme struct {
+			File   string
+			Base   string
+			Colors map[string]string
+		}
+	}
+	if err := decodeSingleYAML(file, &config); err != nil {
+		if err == io.EOF {
+			return themeFile{}, nil
+		}
+		return themeFile{}, fmt.Errorf("config file %q: %w", configPath, err)
+	}
+	inline, err := parseTheme(config.Theme.Base, config.Theme.Colors)
+	if err != nil {
+		return themeFile{}, fmt.Errorf("config file %q, theme: %w", configPath, err)
+	}
+
+	path := config.Theme.File
+	if path == "" {
+		return inline, nil
+	}
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(filepath.Dir(configPath), path)
+	}
+	theme, err := loadThemeFile(path)
+	if err != nil {
+		return themeFile{}, fmt.Errorf("config file %q, theme.file: %w", configPath, err)
+	}
+	if inline.Base != "" {
+		theme.Base = inline.Base
+	}
+	maps.Copy(theme.Colors, inline.Colors)
+	return theme, nil
+}
+
+func loadThemeFile(path string) (themeFile, error) {
+	if path == "" {
+		return themeFile{}, nil
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return themeFile{}, fmt.Errorf("read theme: %w", err)
+	}
+	defer file.Close()
+	config, err := decodeTheme(file)
+	if err != nil {
+		return themeFile{}, fmt.Errorf("theme file %q: %w", path, err)
+	}
+	return config, nil
+}
+
+func decodeTheme(in io.Reader) (themeFile, error) {
+	var config struct {
+		Base   string
+		Colors map[string]string
+	}
+	if err := decodeSingleYAML(in, &config); err != nil {
+		return themeFile{}, err
+	}
+	return parseTheme(config.Base, config.Colors)
+}
+
+func decodeSingleYAML(in io.Reader, out any) error {
+	decoder := yaml.NewDecoder(in)
+	decoder.KnownFields(true)
+	if err := decoder.Decode(out); err != nil {
+		return err
+	}
+	var extra yaml.Node
+	if err := decoder.Decode(&extra); err != io.EOF {
+		return errors.New("expected a single YAML document")
+	}
+	return nil
+}
+
+func parseTheme(base string, overrides map[string]string) (themeFile, error) {
+	if base != "" && base != "terminal" && base != "dark" {
+		return themeFile{}, fmt.Errorf("unknown base %q (choose terminal or dark)", base)
+	}
+	colors := make(map[int]themeColor, len(overrides))
+	for name, value := range overrides {
+		role, ok := themeRoles[name]
+		if !ok {
+			return themeFile{}, fmt.Errorf("unknown color role %q", name)
+		}
+		color, err := parseThemeColor(value)
+		if err != nil {
+			return themeFile{}, fmt.Errorf("%s: %w", name, err)
+		}
+		colors[role] = color
+	}
+	return themeFile{Base: base, Colors: colors}, nil
+}
+
+func parseThemeColor(value string) (themeColor, error) {
+	normalized := strings.ToLower(strings.TrimSpace(value))
+	if index, ok := ansiColors[normalized]; ok {
+		return themeColor{ansi: index}, nil
+	}
+	if index, err := strconv.Atoi(normalized); err == nil && index >= 0 && index <= 255 {
+		return themeColor{ansi: index + 1}, nil
+	}
+	if len(normalized) == 7 && normalized[0] == '#' {
+		if hex, err := strconv.ParseUint(normalized[1:], 16, 24); err == nil {
+			rgb := screen.RGB{R: uint8(hex >> 16), G: uint8(hex >> 8), B: uint8(hex)}
+			return themeColor{ansi: nearestANSI(rgb) + 1, rgb: &rgb}, nil
+		}
+	}
+	return themeColor{}, fmt.Errorf("invalid color %q (use default, an ANSI name, an index from 0 to 255, or a quoted #RRGGBB)", value)
+}
+
+func nearestANSI(rgb screen.RGB) int {
+	level := [...]uint8{0, 95, 135, 175, 215, 255}
+	best, distance := 16, 3*256*256
+	for index := 16; index < 256; index++ {
+		var candidate screen.RGB
+		if index < 232 {
+			n := index - 16
+			candidate = screen.RGB{R: level[n/36], G: level[(n/6)%6], B: level[n%6]}
+		} else {
+			gray := uint8(8 + (index-232)*10)
+			candidate = screen.RGB{R: gray, G: gray, B: gray}
+		}
+		r, g, b := int(rgb.R)-int(candidate.R), int(rgb.G)-int(candidate.G), int(rgb.B)-int(candidate.B)
+		if d := r*r + g*g + b*b; d < distance {
+			best, distance = index, d
+		}
+	}
+	return best
+}
