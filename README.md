@@ -103,7 +103,14 @@ go test ./...
 go vet ./...
 ```
 
-`screen` handles rendering, `review` handles data, and `reviewui` runs the TUI.
+| Path | Responsibility |
+| --- | --- |
+| [`cmd/ghatop`](cmd/ghatop) | CLI entry point and configuration paths |
+| [`review`](review) | Review models, GitHub data, demo fixtures, and agent handoff |
+| [`reviewui`](reviewui) | TUI event loop, key bindings, and views |
+| [`screen`](screen) | Cell canvas, text measurement, and ANSI rendering |
+| [`internal/term`](internal/term) | Terminal input, dimensions, and OS-specific settings |
+| [`internal/workflowgraph`](internal/workflowgraph) | Job placement and dependency line routing |
 
 ## License
 

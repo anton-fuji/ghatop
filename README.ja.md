@@ -115,7 +115,14 @@ go test ./...
 go vet ./...
 ```
 
-`screen` は描画、`review` はデータ取得、`reviewui` は TUI の操作と表示を担当します。
+| ディレクトリ | 役割 |
+| --- | --- |
+| [`cmd/ghatop`](cmd/ghatop) | CLI の起動処理と設定ファイルの場所の解決 |
+| [`review`](review) | レビューのデータ型、GitHub からの取得、デモデータ、エージェントへの共有 |
+| [`reviewui`](reviewui) | TUI のイベントループ、キー操作、各画面の表示 |
+| [`screen`](screen) | 文字セルの配置、文字幅の計算、ANSI 描画 |
+| [`internal/term`](internal/term) | 端末入力、画面サイズ、OS ごとの端末設定 |
+| [`internal/workflowgraph`](internal/workflowgraph) | ワークフロー図のジョブ配置と依存線の経路計算 |
 
 ## ライセンス
 

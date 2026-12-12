@@ -1,0 +1,100 @@
+package reviewui
+
+import (
+	"slices"
+
+	"github.com/anton-fuji/ghatop/review"
+)
+
+func (a *app) canOpenJobLog() bool {
+	return a.detailFocus && a.tab == checksTab && a.checkView != boothPane
+}
+
+func (a *app) hasCheckJobs() bool {
+	workflow, _, _, _, _ := a.displayWorkflow()
+	return len(a.checkJobs(workflow)) > 0
+}
+
+type checkJob struct {
+	id       string
+	failures []review.CIFailure
+}
+
+func (a *app) checkJobs(workflow review.Workflow) []checkJob {
+	if a.runReplaced || (a.View.Source != "github" && a.View.Source != "demo") {
+		return nil
+	}
+	pr, ok := a.selectedPR()
+	if !ok {
+		return nil
+	}
+	var jobs []checkJob
+	for _, job := range workflow.Jobs {
+		pr.Checks = job.Checks
+		failures := review.CIFailures([]review.PR{pr})
+		if a.View.Source == "github" {
+			failures = slices.DeleteFunc(failures, func(f review.CIFailure) bool {
+				return f.Check.RunID <= 0 || f.Check.JobID <= 0
+			})
+		}
+		if len(failures) > 0 {
+			jobs = append(jobs, checkJob{id: job.ID, failures: failures})
+		}
+	}
+	return jobs
+}
+
+func (a *app) chosenCheckJob(jobs []checkJob) (int, int) {
+	if a.checkChoice != "" {
+		for index, job := range jobs {
+			if member := slices.IndexFunc(job.failures, func(f review.CIFailure) bool {
+				return f.Key() == a.checkChoice
+			}); member >= 0 {
+				return index, member
+			}
+		}
+	}
+	return 0, 0
+}
+
+func (a *app) chosenCheckID(workflow review.Workflow) string {
+	jobs := a.checkJobs(workflow)
+	if len(jobs) == 0 {
+		return ""
+	}
+	index, _ := a.chosenCheckJob(jobs)
+	return jobs[index].id
+}
+
+func (a *app) moveCheckJob(key rune) {
+	workflow, _, _, _, _ := a.displayWorkflow()
+	jobs := a.checkJobs(workflow)
+	if len(jobs) == 0 {
+		return
+	}
+	index, _ := a.chosenCheckJob(jobs)
+	step := 1
+	if key == '{' {
+		step = -1
+	}
+	a.checkChoice = jobs[(index+step+len(jobs))%len(jobs)].failures[0].Key()
+	a.revealCheck = true
+}
+
+func (a *app) openJobLog() {
+	workflow, _, _, _, _ := a.displayWorkflow()
+	jobs := a.checkJobs(workflow)
+	if len(jobs) == 0 {
+		if a.runReplaced {
+			return
+		}
+		if len(workflow.Jobs) > 0 && a.View.Source == "github" {
+			a.status = message{"この実行に開ける失敗ログがありません", "No failed job log available for this run"}
+		}
+		return
+	}
+	index, member := a.chosenCheckJob(jobs)
+	a.checkChoice = jobs[index].failures[member].Key()
+	a.jobLog = &jobLogView{targets: jobs[index].failures, index: member, match: -1}
+	a.status = message{}
+}

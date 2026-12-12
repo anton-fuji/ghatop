@@ -1,0 +1,88 @@
+package reviewui
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/anton-fuji/ghatop/internal/term"
+	"github.com/anton-fuji/ghatop/review"
+)
+
+func (a *app) visible() []review.PR {
+	var visible []review.PR
+	for _, pr := range a.prs {
+		if a.query == "" && a.View.Filter != review.All && a.View.Filter != pr.State() {
+			continue
+		}
+		if a.query == "" || strings.Contains(strings.ToLower(fmt.Sprintf("#%d %s @%s", pr.Number, pr.Title, pr.Author)), a.query) {
+			visible = append(visible, pr)
+		}
+	}
+	return visible
+}
+
+func (a *app) reconcile() {
+	prs := a.visible()
+	if slices.IndexFunc(prs, func(pr review.PR) bool { return pr.Number == a.selected }) >= 0 {
+		return
+	}
+	a.selected, a.listTop, a.detailTop = 0, 0, 0
+	a.resetPagePositions()
+	if len(prs) > 0 {
+		a.selected = prs[0].Number
+	}
+}
+
+func (a *app) move(key rune) {
+	page := a.listPage()
+	if a.detailFocus {
+		page = a.detailPageSize()
+	}
+	offset := scrollOffset(key, page)
+	if a.detailFocus {
+		var top *int
+		switch a.tab {
+		case checksTab:
+			switch a.checkView {
+			case graphPane:
+				top = &a.graphTop
+			case boothPane:
+				top = &a.boothTop
+			default:
+				top = &a.checksTop
+			}
+		case conversationTab:
+			top = &a.talkTop
+		case filesTab:
+			top = &a.fileTop
+		default:
+			top = &a.detailTop
+		}
+		*top = max(0, *top+offset)
+		return
+	}
+	a.moveSelection(offset, false)
+}
+
+func scrollOffset(key rune, page int) int {
+	return map[rune]int{term.Up: -1, term.Down: 1, 'k': -1, 'j': 1, term.PageUp: -page, term.PageDown: page,
+		term.Home: -1 << 30, term.End: 1 << 30, 4: max(1, page/2), 21: -max(1, page/2), 6: page, 2: -page}[key]
+}
+
+func (a *app) moveSelection(offset int, cycle bool) {
+	prs := a.visible()
+	if len(prs) == 0 {
+		return
+	}
+	index := slices.IndexFunc(prs, func(pr review.PR) bool { return pr.Number == a.selected })
+	nextIndex := min(len(prs)-1, max(0, index+offset))
+	if cycle {
+		nextIndex = (index + offset + len(prs)) % len(prs)
+	}
+	next := prs[nextIndex].Number
+	if a.selected != next {
+		a.selected, a.detailTop = next, 0
+		a.resetPagePositions()
+	}
+}

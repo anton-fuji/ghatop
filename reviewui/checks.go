@@ -1,0 +1,284 @@
+package reviewui
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/anton-fuji/ghatop/review"
+	"github.com/anton-fuji/ghatop/screen"
+)
+
+func (a *app) currentWorkflow() (review.Workflow, int, int) {
+	pr, _ := a.selectedPR()
+	workflows := pr.WorkflowRuns()
+	if len(workflows) > 0 {
+		index := min(a.workflowIndex, len(workflows)-1)
+		return workflows[index], index, len(workflows)
+	}
+	return review.Workflow{}, 0, 0
+}
+
+func (a *app) retainWorkflow(previous review.Workflow) {
+	pr, _ := a.selectedPR()
+	for index, workflow := range pr.WorkflowRuns() {
+		if previous.RunID == workflow.RunID && (previous.RunID != 0 || previous.Name == workflow.Name) {
+			a.workflowIndex = index
+			return
+		}
+	}
+	a.workflowIndex, a.graphTop, a.checksTop, a.boothTop = 0, 0, 0, 0
+	a.checkChoice, a.revealCheck = "", false
+	a.runReplaced = true
+}
+
+func (a *app) cycleWorkflow(key rune) {
+	_, index, count := a.currentWorkflow()
+	if count > 0 {
+		a.runReplaced = false
+	}
+	if count < 2 {
+		return
+	}
+	change := 1
+	if key == '[' {
+		change = count - 1
+	}
+	a.workflowIndex = (index + change) % count
+	a.graphTop, a.checksTop, a.boothTop = 0, 0, 0
+	a.checkChoice, a.revealCheck = "", false
+}
+
+func (a *app) displayWorkflow() (review.Workflow, int, int, pageData, bool) {
+	workflow, index, total := a.currentWorkflow()
+	result, loaded := a.pages[pageKey{tab: checksTab, pr: a.selected, run: workflow.RunID}]
+	if workflow.RunID > 0 && loaded && result.err == nil {
+		workflow = result.workflow
+	}
+	return workflow, index, total, result, loaded
+}
+
+func (a *app) drawChecks(c *screen.Canvas, x, y, width, height int) {
+	workflow, index, total, result, loaded := a.displayWorkflow()
+	if total == 0 {
+		c.Text(x+2, y, width-4, a.tr("チェックなし", "No checks"), style(muted, base, false))
+		return
+	}
+	label := workflow.Name
+	if label == "" {
+		label = a.tr("その他のチェック", "Other checks")
+	}
+	if total > 1 {
+		label = fmt.Sprintf("%d/%d  %s", index+1, total, label)
+	}
+	mode := ""
+	switch a.checkView {
+	case boothPane:
+		mode = a.tr("実況", "Booth")
+	case graphPane:
+		mode = a.tr("依存図", "Graph")
+	}
+	shift := 0
+	if mode != "" {
+		if width >= 44 {
+			mode = " " + mode + " "
+		}
+		chipWidth := screen.TextWidth(mode)
+		shift = chipWidth + 2
+		c.Text(x+2, y, chipWidth, mode, style(link, active, true))
+	}
+	c.Text(x+2+shift, y, width-6-shift, label, style(ink, base, true))
+	if height < 2 {
+		return
+	}
+	notice := a.dependencyNotice(workflow, result, loaded)
+	var indicator string
+	switch a.checkView {
+	case graphPane:
+		indicator = a.drawWorkflow(c, x, y+1, width, height-1, workflow, notice)
+	default:
+		top := &a.checksTop
+		var lines []detailLine
+		if a.checkView == boothPane {
+			top, lines = &a.boothTop, a.boothLines(workflow, width-4)
+		} else {
+			lines = a.checkLines(workflow, width-4)
+			if a.revealCheck {
+				if row := slices.IndexFunc(lines, func(line detailLine) bool { return line.selected }); row >= 0 {
+					revealRow(top, row, height-1)
+				}
+			}
+		}
+		if notice.text != "" {
+			lines = append(lines, notice)
+		}
+		drawDetailRows(c, x, y+1, width, height-1, lines, top)
+		indicator = scrollIndicator(*top, len(lines), height-1)
+	}
+	a.revealCheck = false
+	c.Text(x+width-3, y, 1, indicator, style(link, base, true))
+}
+
+func revealRow(top *int, row, height int) {
+	if row < *top || row >= *top+height {
+		*top = row
+	}
+}
+
+func checkPriority(job review.Job) int {
+	switch {
+	case job.State == review.Failing:
+		return 0
+	case strings.EqualFold(job.Outcome, "skipped"):
+		return 1
+	case job.State == review.Pending:
+		return 2
+	case job.State == "":
+		return 3
+	default:
+		return 4
+	}
+}
+
+func (a *app) checkLines(workflow review.Workflow, width int) []detailLine {
+	jobs := slices.Clone(workflow.Jobs)
+	slices.SortStableFunc(jobs, func(a, b review.Job) int { return checkPriority(a) - checkPriority(b) })
+	names := make(map[string]string, len(jobs))
+	for _, job := range jobs {
+		names[job.ID] = job.Name
+	}
+
+	lines := []detailLine{{text: a.workflowSummary(jobs, width), fg: muted}}
+	selected := a.chosenCheckID(workflow)
+	for _, job := range jobs {
+		line := detailLine{
+			text: job.Name, fg: ink, bold: job.State == review.Failing,
+			mark: job.State, outcome: job.Outcome, job: true,
+			selected: selected != "" && job.ID == selected,
+		}
+		deps := dependencyNames(job.Needs, names)
+		if len(deps) == 0 {
+			lines = append(lines, line)
+			continue
+		}
+		needs := "← " + strings.Join(deps, ", ")
+		if screen.TextWidth(line.text+"  "+needs) <= width-2 {
+			line.text += "  " + needs
+			lines = append(lines, line)
+			continue
+		}
+		lines = append(lines, line)
+		for i, row := range screen.WrapWords(needs, width-3) {
+			indent := "   "
+			if i == 0 {
+				indent = "  "
+			}
+			lines = append(lines, detailLine{text: indent + row, fg: muted})
+		}
+	}
+	return lines
+}
+
+func dependencyNames(needs []string, names map[string]string) []string {
+	deps := make([]string, 0, len(needs))
+	for _, need := range needs {
+		name := names[need]
+		if name == "" {
+			name = need
+		}
+		deps = append(deps, name)
+	}
+	return deps
+}
+
+func (a *app) workflowSummary(jobs []review.Job, width int) string {
+	checks := make([]review.Check, 0, len(jobs))
+	counts := map[string]int{}
+	for _, job := range jobs {
+		checks = append(checks, review.Check{State: job.State, Outcome: job.Outcome})
+		mark, _ := jobMark(job)
+		counts[mark]++
+	}
+	label := a.checkSummary(checks)
+	if screen.TextWidth(label) <= width {
+		return label
+	}
+	var compact []string
+	for _, mark := range []string{"×", "−", "○", "?", "✓"} {
+		if count := counts[mark]; count > 0 {
+			compact = append(compact, fmt.Sprintf("%s%d", mark, count))
+		}
+	}
+	return strings.Join(compact, "  ")
+}
+
+func (a *app) dependencyNotice(workflow review.Workflow, result pageData, loaded bool) detailLine {
+	switch {
+	case workflow.HasGraph:
+		return detailLine{}
+	case loaded && result.err != nil:
+		return detailLine{text: a.tr("r 依存関係を再取得", "r Retry dependencies"), fg: yellow}
+	case workflow.RunID > 0 && a.View.Source == "github":
+		return detailLine{text: a.tr("依存関係を読み込み中", "Loading dependencies"), fg: muted}
+	default:
+		return detailLine{text: a.tr("依存関係の情報なし", "Dependencies unavailable"), fg: muted}
+	}
+}
+
+func jobMark(job review.Job) (string, int) {
+	switch {
+	case strings.EqualFold(job.Outcome, "skipped"):
+		return "−", muted
+	case job.State == "":
+		return "?", muted
+	default:
+		return stateMark(job.State), stateColor(job.State)
+	}
+}
+
+func (a *app) checkSummary(checks []review.Check) string {
+	counts := map[review.Filter]int{}
+	skipped := 0
+	for _, check := range checks {
+		if strings.EqualFold(check.Outcome, "skipped") {
+			skipped++
+		} else {
+			counts[check.State]++
+		}
+	}
+	var summary []string
+	for _, state := range []review.Filter{review.Failing, review.Pending, review.Passing} {
+		if count := counts[state]; count > 0 {
+			summary = append(summary, fmt.Sprintf("%d %s", count, stateLabel(a, state)))
+		}
+	}
+	if skipped > 0 {
+		summary = append(summary, fmt.Sprintf(a.tr("%d スキップ", "%d skipped"), skipped))
+	}
+	if unknown := counts[""]; unknown > 0 {
+		summary = append(summary, fmt.Sprintf(a.tr("%d 不明", "%d unknown"), unknown))
+	}
+	return strings.Join(summary, "  /  ")
+}
+
+func stateColor(state review.Filter) int {
+	switch state {
+	case review.Failing:
+		return red
+	case review.Passing:
+		return green
+	default:
+		return yellow
+	}
+}
+
+func stateMark(state review.Filter) string {
+	switch state {
+	case review.Failing:
+		return "×"
+	case review.Passing:
+		return "✓"
+	default:
+		return "○"
+	}
+}

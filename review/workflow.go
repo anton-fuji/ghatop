@@ -214,31 +214,3 @@ func stateRank(state Filter, outcome string) int {
 		return 1
 	}
 }
-
-func demoWorkflows(checks []Check) []Workflow {
-	jobs := []Job{{ID: "prepare", Name: "prepare", State: Passing}}
-	var requirements []string
-	for i, check := range checks {
-		id := fmt.Sprintf("check-%d", i+1)
-		requirements = append(requirements, id)
-		jobs = append(jobs, Job{ID: id, Name: check.Name, Needs: []string{"prepare"}, State: check.State, Checks: []Check{check}})
-	}
-	release := Job{ID: "report", Name: "publish report", Needs: requirements, State: Passing}
-	for _, check := range checks {
-		if check.State == Pending {
-			release.State = Pending
-		}
-		if check.State == Failing {
-			release.Outcome = "skipped"
-			release.State = Passing
-			break
-		}
-	}
-	jobs = append(jobs, release)
-	return []Workflow{{Name: "Continuous integration", Jobs: jobs, HasGraph: true}, {
-		Name: "Repository policy", HasGraph: true, Jobs: []Job{
-			{ID: "metadata", Name: "label validation", State: Passing},
-			{ID: "policy", Name: "review policy", State: Passing, Needs: []string{"metadata"}},
-		},
-	}}
-}

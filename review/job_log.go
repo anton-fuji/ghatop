@@ -249,28 +249,3 @@ func cleanJobLogLine(text string) string {
 		return r
 	}, jobLogEscape.ReplaceAllString(text, ""))
 }
-
-func demoJobLog(check Check) JobLog {
-	lines := []string{
-		"Set up job",
-		"Check out the repository",
-		"Run " + cleanJobLogLine(check.Name),
-	}
-	log := JobLog{Lines: lines, FailedLine: -1}
-	switch check.State {
-	case Failing:
-		log.FailedLine, log.FailedStep = len(lines)-1, lines[len(lines)-1]
-		log.Lines = append(log.Lines,
-			"=== RUN   TestListFilters",
-			"    filters_test.go:24: got 3 results, want 2",
-			"--- FAIL: TestListFilters (0.01s)",
-			"##[error]Process completed with exit code 1.",
-			"Post job cleanup",
-		)
-	case Pending:
-		log.Lines = append(log.Lines, "Waiting for the job to complete")
-	default:
-		log.Lines = append(log.Lines, "Process completed with exit code 0.", "Post job cleanup")
-	}
-	return log
-}

@@ -28,13 +28,7 @@ type ChangedFile struct {
 
 func ReadConversation(ctx context.Context, view View, pr PR) (Conversation, error) {
 	if view.Source == "demo" {
-		return Conversation{
-			Description: "- Keep the review focused on the changed behavior.\n- Run the CI jobs before merging.",
-			Entries: []ConversationEntry{
-				{Author: "aoi", Body: "I checked the narrow layout and updated the test fixture.", Time: pr.UpdatedAt},
-				{Author: "ren", Body: "Can we cover a long title in the next pass?", Review: "COMMENTED", Time: pr.UpdatedAt.Add(time.Minute)},
-			},
-		}, nil
+		return demoConversation(pr), nil
 	}
 	if err := validateContentSource(view, pr.Number); err != nil {
 		return Conversation{}, err
@@ -109,47 +103,4 @@ func runGitHubRead(ctx context.Context, args ...string) ([]byte, error) {
 		return nil, fmt.Errorf("read GitHub PR: %w", err)
 	}
 	return out, nil
-}
-
-func demoFiles(number int) []ChangedFile {
-	switch number {
-	case 128:
-		return []ChangedFile{
-			demoFile("internal/review/filters.go", "modified", "@@ -18,3 +18,4 @@ func next(filter Filter) Filter {\n  if filter == Failing {\n-    return Pending\n+    return All\n  }\n+  return Failing"),
-			demoFile("internal/review/filters_test.go", "added", "@@ -0,0 +1,3 @@\n+func TestNextIncludesAll(t *testing.T) {\n+    require.Equal(t, All, next(Failing))\n+}"),
-		}
-	case 126:
-		return []ChangedFile{
-			demoFile("internal/stream/logs.go", "modified", "@@ -44,2 +44,2 @@ func renderLogs() {\n-    consumeAll(pendingLogs)\n+    consumeAvailable(pendingLogs)\n  }"),
-			demoFile("internal/stream/logs_test.go", "added", "@@ -0,0 +1,2 @@\n+func TestInputRemainsResponsive(t *testing.T) {\n+}"),
-		}
-	case 124:
-		return []ChangedFile{
-			demoFile("internal/invoice/preview.go", "modified", "@@ -21 +21 @@\n-    return padByRuneCount(value, width)\n+    return padByDisplayWidth(value, width)"),
-			demoFile("internal/invoice/testdata/preview-ja.txt", "added", "@@ -0,0 +1 @@\n+注文番号    1234"),
-		}
-	case 122:
-		return []ChangedFile{
-			demoFile("docs/keyboard.md", "modified", "@@ -12,2 +12,3 @@ Navigation\n-Use the arrow keys to move.\n+Use the arrow keys or hjkl to move.\n+Press gg to jump to the first row.\n "),
-		}
-	case 119:
-		return []ChangedFile{
-			demoFile("internal/stream/viewport/scroll.go", "modified", "@@ -73,2 +73,3 @@ func refresh() {\n-    top = 0\n+    top = min(anchor, maxTop)\n+    remember(top)\n  }"),
-			demoFile("internal/stream/viewport/scroll_test.go", "added", "@@ -0,0 +1,2 @@\n+func TestRefreshRetainsScrollAnchor(t *testing.T) {\n+}"),
-		}
-	}
-	return nil
-}
-
-func demoFile(name, status, patch string) ChangedFile {
-	file := ChangedFile{Filename: name, Status: status, Patch: patch}
-	for _, line := range strings.Split(patch, "\n") {
-		switch {
-		case strings.HasPrefix(line, "+"):
-			file.Additions++
-		case strings.HasPrefix(line, "-"):
-			file.Deletions++
-		}
-	}
-	return file
 }

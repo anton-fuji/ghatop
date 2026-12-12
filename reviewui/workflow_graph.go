@@ -1,0 +1,177 @@
+package reviewui
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/anton-fuji/ghatop/internal/workflowgraph"
+	"github.com/anton-fuji/ghatop/review"
+	"github.com/anton-fuji/ghatop/screen"
+)
+
+func (a *app) drawWorkflow(c *screen.Canvas, x, y, width, height int, workflow review.Workflow, notice detailLine) string {
+	if notice.text == "" {
+		notice = detailLine{text: a.workflowSummary(workflow.Jobs, width-4), fg: muted}
+	}
+	c.Text(x+2, y, width-4, notice.text, style(notice.fg, base, false))
+	graphY, area := y+1, height-1
+	if area < 1 {
+		return ""
+	}
+	if workflow.HasGraph {
+		if layout, ok := workflowgraph.Build(workflow.Jobs, width-4, area); ok {
+			selected := a.chosenCheckID(workflow)
+			if pos, ok := layout.Positions[selected]; a.revealCheck && ok {
+				revealRow(&a.graphTop, pos.Y, area)
+			}
+			a.graphTop = min(a.graphTop, max(0, layout.Height-area))
+			drawGraph(c, x+2+(width-4-layout.Width)/2, graphY, area, a.graphTop, workflow.Jobs, layout, a.tr("ステージ", "Stage"), selected)
+			return scrollIndicator(a.graphTop, layout.Height, area)
+		}
+	}
+	return a.drawCompactWorkflow(c, x+2, graphY, width-4, area, workflow)
+}
+
+func (a *app) drawCompactWorkflow(c *screen.Canvas, x, y, width, height int, workflow review.Workflow) string {
+	names := map[string]string{}
+	for _, job := range workflow.Jobs {
+		names[job.ID] = job.Name
+	}
+	jobs := append([]review.Job(nil), workflow.Jobs...)
+	if depth, ok := workflowgraph.Depths(jobs); ok {
+		slices.SortStableFunc(jobs, func(a, b review.Job) int { return depth[a.ID] - depth[b.ID] })
+	}
+	type row struct {
+		name     string
+		mark     string
+		color    int
+		owner    review.Job
+		selected bool
+	}
+	var rows []row
+	selected := a.chosenCheckID(workflow)
+	for _, job := range jobs {
+		mark, color := jobMark(job)
+		rows = append(rows, row{name: job.Name, mark: mark, color: color, selected: selected != "" && job.ID == selected})
+		for _, need := range job.Needs {
+			name := names[need]
+			if name == "" {
+				name = need
+			}
+			rows = append(rows, row{name: "↑  " + name, color: muted, owner: job})
+		}
+	}
+	if len(rows) == 0 || height < 1 {
+		return ""
+	}
+	if a.revealCheck {
+		if index := slices.IndexFunc(rows, func(row row) bool { return row.selected }); index >= 0 {
+			revealRow(&a.graphTop, index, max(1, height-1))
+		}
+	}
+	limit := max(0, len(rows)-height)
+	if height > 1 && rows[limit].owner.ID != "" {
+		limit++
+	}
+	a.graphTop = min(a.graphTop, limit)
+	if owner := rows[a.graphTop].owner; height > 1 && owner.ID != "" {
+		mark, color := jobMark(owner)
+		c.Fill(x, y, width, 1, style(ink, chrome, false))
+		c.Text(x, y, 1, mark, style(color, chrome, true))
+		c.Text(x+2, y, width-2, screen.TailText(owner.Name, width-2), style(ink, chrome, true))
+		y++
+		height--
+	}
+	for i, row := range rows[a.graphTop:min(len(rows), a.graphTop+height)] {
+		fg, bg := ink, base
+		if row.selected {
+			bg = selectionBG
+			c.Fill(x, y+i, width, 1, style(ink, bg, false))
+			c.Text(x+1, y+i, 1, "›", style(link, bg, true))
+		}
+		c.Text(x, y+i, 1, row.mark, style(row.color, bg, true))
+		if row.owner.ID != "" {
+			fg = muted
+		}
+		c.Text(x+2, y+i, width-2, row.name, style(fg, bg, row.selected))
+	}
+	return scrollIndicator(a.graphTop, len(rows), height)
+}
+
+func drawGraph(c *screen.Canvas, x, y, height, top int, jobs []review.Job, layout workflowgraph.Layout, stageLabel, selected string) {
+	glyphs := [...]string{" ", "│", "│", "│", "─", "┘", "┐", "┤", "─", "└", "┌", "├", "─", "┴", "┬", "┼"}
+	if top == 0 {
+		for stage, col := range layout.Stages {
+			label := fmt.Sprintf("%s %d", stageLabel, stage+1)
+			c.Text(x+col, y, layout.Box, label, style(muted, base, true))
+		}
+	}
+	for location, mask := range layout.Wires {
+		if row := location.Y - top; row >= 0 && row < height {
+			glyph, tone := glyphs[mask], wire
+			if layout.Crossings[location] {
+				glyph = "╪"
+			}
+			if layout.Arrows[location] {
+				glyph, tone = "›", muted
+			}
+			c.Text(x+location.X, y+row, 1, glyph, style(tone, base, false))
+		}
+	}
+	ruleLine := strings.Repeat("─", layout.Box-2)
+	upper, lower := "╭"+ruleLine+"╮", "╰"+ruleLine+"╯"
+	for _, job := range jobs {
+		location := layout.Positions[job.ID]
+		row, col := location.Y-top, x+location.X
+		mark, color := jobMark(job)
+		focused := selected != "" && job.ID == selected
+		if !layout.Framed {
+			if row >= 0 && row < height {
+				bg := chrome
+				if focused {
+					bg = selectionBG
+				}
+				c.Fill(col, y+row, layout.Box, 1, style(ink, bg, false))
+				if focused {
+					c.Text(col, y+row, 1, "›", style(link, bg, true))
+				}
+				c.Text(col+1, y+row, 1, mark, style(color, bg, true))
+				c.Text(col+3, y+row, layout.Box-4, job.Name, style(ink, bg, true))
+			}
+			continue
+		}
+
+		bg, border := chrome, rule
+		if job.State == review.Failing {
+			bg, border = active, red
+		}
+		if focused {
+			bg = selectionBG
+		}
+		edgeStyle := style(border, bg, false)
+		if row-1 >= 0 && row-1 < height {
+			c.Text(col, y+row-1, layout.Box, upper, edgeStyle)
+		}
+		if row+1 >= 0 && row+1 < height {
+			c.Text(col, y+row+1, layout.Box, lower, edgeStyle)
+		}
+		if row >= 0 && row < height {
+			start, end := "│", "│"
+			if layout.Wires[location]&workflowgraph.Left != 0 {
+				start = "┤"
+			}
+			if layout.Wires[workflowgraph.Point{X: location.X + layout.Box - 1, Y: location.Y}]&workflowgraph.Right != 0 {
+				end = "├"
+			}
+			c.Fill(col+1, y+row, layout.Box-2, 1, style(ink, bg, false))
+			c.Text(col, y+row, 1, start, edgeStyle)
+			c.Text(col+layout.Box-1, y+row, 1, end, edgeStyle)
+			c.Text(col+1, y+row, 1, mark, style(color, bg, true))
+			if focused {
+				c.Text(col+2, y+row, 1, "›", style(link, bg, true))
+			}
+			c.Text(col+3, y+row, layout.Box-4, screen.TailText(job.Name, layout.Box-4), style(ink, bg, true))
+		}
+	}
+}
