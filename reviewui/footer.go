@@ -19,6 +19,10 @@ func (a *app) drawFooter(c *screen.Canvas) {
 		horizontal(c, 0, y, w, rule, base)
 	}
 	status := a.footerStatus(w)
+	if w >= splitAt && h >= 15 && screen.TextWidth(status) <= w-20 {
+		a.drawStatusRows(c, status, a.footerHints(w))
+		return
+	}
 	if status != "" {
 		c.Fill(2, y, w-4, 1, style(ink, base, false))
 		c.Text(2, y, w-4, status, style(link, base, false))
@@ -60,7 +64,7 @@ func (a *app) footerStatus(w int) string {
 		status = a.joinHints("   ",
 			hint(shortcut(term.Home), "先頭", "top"),
 			hint(shortcut(nextPageTab), "次のタブ", "next tab"), hint(shortcut(previousPageTab), "前のタブ", "previous tab"),
-			hint(shortcut(toggleGraph), "フロー", "graph"), hint(shortcut(toggleReplay), "再生", "replay"),
+			hint(shortcut(toggleGraph), "フロー", "graph"), hint(shortcut(toggleReplay), "再生", "replay"), historyHint,
 		)
 	case a.prefix == ' ':
 		suffix := func(action rune, ja, en string) message { return hint(keyName(keymap.byAction[action].key), ja, en) }
@@ -124,6 +128,7 @@ var (
 	jobsHint         = hint("{}", "ジョブ", "Jobs")
 	graphHint        = hint(shortcut(toggleGraph), "図", "Graph")
 	boothHint        = hint(shortcut(toggleBooth), "実況", "Booth")
+	historyHint      = hint(shortcut(toggleHistory), "履歴", "History")
 	replayHint       = hint(shortcut(toggleReplay), "再生", "Replay")
 	shareHint        = hint(shortcut(sendCI), "共有", "Send")
 	backToChecksHint = hint(shortcut(27), "結果", "Checks")
@@ -164,6 +169,9 @@ func (a *app) footerHints(w int) string {
 		}
 	}
 	if a.tab == checksTab && a.checkView != replayPane {
+		if a.checkView != historyPane {
+			appendIfFits(a.label(historyHint))
+		}
 		appendIfFits(a.label(replayHint))
 		if a.Agent != "" {
 			appendIfFits(a.sendHint())
@@ -192,6 +200,11 @@ func (a *app) detailHints(w int) string {
 	switch a.tab {
 	case checksTab:
 		switch a.checkView {
+		case historyPane:
+			if w < 62 {
+				return "jk gg/G [ ] r Esc"
+			}
+			return a.hints(scrollHint, runsHint, hint("r", "再取得", "Refresh"), backToChecksHint)
 		case replayPane:
 			keys := a.hints(
 				hint(shortcut(' '), "再生/停止", "Play/Pause"), hint("h/l", "前後", "Seek"), scrollHint,
@@ -255,7 +268,7 @@ func (a *app) checkKeyHints(width int, graph bool) string {
 	return a.label(openLogHint) + "  " + navigation
 }
 
-func (a *app) drawKeyHints(c *screen.Canvas, x, y, width int, hints string) {
+func (a *app) drawKeyHints(c *screen.Canvas, x, y, width int, hints string, bg int) {
 	for _, segment := range strings.Split(hints, "  ") {
 		if width <= 0 {
 			return
@@ -263,12 +276,12 @@ func (a *app) drawKeyHints(c *screen.Canvas, x, y, width int, hints string) {
 		segmentWidth := screen.TextWidth(segment)
 		a.mouse.footerTargets(x, y, min(width, segmentWidth), segment)
 		if segmentWidth > width {
-			c.Text(x, y, width, segment, style(muted, chrome, false))
+			c.Text(x, y, width, segment, style(muted, bg, false))
 			return
 		}
 		key, _, _ := strings.Cut(segment, " ")
-		c.Text(x, y, segmentWidth, segment, style(muted, chrome, false))
-		c.Text(x, y, screen.TextWidth(key), key, style(ink, chrome, true))
+		c.Text(x, y, segmentWidth, segment, style(muted, bg, false))
+		c.Text(x, y, screen.TextWidth(key), key, style(ink, bg, true))
 		x += segmentWidth + 2
 		width -= segmentWidth + 2
 	}

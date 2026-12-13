@@ -50,6 +50,8 @@ func (a *app) tabLabels(width int) [4]string {
 
 func (a *app) checkPaneLabel() string {
 	switch a.checkView {
+	case historyPane:
+		return a.tr("履歴", "History")
 	case replayPane:
 		return a.tr("再生", "Replay")
 	case boothPane:

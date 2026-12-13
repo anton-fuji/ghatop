@@ -50,12 +50,13 @@ func (a *app) drawCompactWorkflow(c *screen.Canvas, x, y, width, height int, wor
 		owner    review.Job
 		selected bool
 		changed  bool
+		running  bool
 	}
 	var rows []row
 	selected := a.chosenCheckID(workflow)
 	for _, job := range jobs {
 		mark, color := jobMark(job)
-		rows = append(rows, row{changed: a.jobChanged(job), id: job.ID, name: job.Name, mark: mark, color: color, selected: selected != "" && job.ID == selected})
+		rows = append(rows, row{running: a.runningJob(job), changed: a.jobChanged(job), id: job.ID, name: job.Name, mark: mark, color: color, selected: selected != "" && job.ID == selected})
 		for _, need := range job.Needs {
 			name := names[need]
 			if name == "" {
@@ -80,6 +81,9 @@ func (a *app) drawCompactWorkflow(c *screen.Canvas, x, y, width, height int, wor
 	if owner := rows[a.graphTop].owner; height > 1 && owner.ID != "" {
 		a.mouse.add(x, y, width, 1, mouseTarget{job: owner.ID})
 		mark, color := jobMark(owner)
+		if a.runningJob(owner) {
+			mark = a.motion.spinner()
+		}
 		c.Fill(x, y, width, 1, style(ink, chrome, false))
 		c.Text(x, y, 1, mark, style(color, chrome, true))
 		if a.jobChanged(owner) {
@@ -101,6 +105,9 @@ func (a *app) drawCompactWorkflow(c *screen.Canvas, x, y, width, height int, wor
 		}
 		if row.changed {
 			c.Text(x-1, y+i, 1, "✦", style(yellow, bg, true))
+		}
+		if row.running {
+			row.mark = a.motion.spinner()
 		}
 		c.Text(x, y+i, 1, row.mark, style(row.color, bg, true))
 		if row.owner.ID != "" {
@@ -137,6 +144,9 @@ func (a *app) drawGraph(c *screen.Canvas, x, y, height, top int, jobs []review.J
 		location := layout.Positions[job.ID]
 		row, col := location.Y-top, x+location.X
 		mark, color := jobMark(job)
+		if row >= 0 && row < height && a.runningJob(job) {
+			mark = a.motion.spinner()
+		}
 		focused := selected != "" && job.ID == selected
 		if !layout.Framed {
 			if row >= 0 && row < height {

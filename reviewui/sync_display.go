@@ -62,7 +62,16 @@ func (a *app) drawSync(c *screen.Canvas, start, repoWidth int, source string, no
 		}
 		fg = color
 	} else if mode == "FETCH" && free >= 7 {
-		label, fg = "↻ FETCH", link
+		label, fg = a.motion.spinner()+" FETCH", link
+		if free >= 26 {
+			// Request length is unknown, so sweep a short pulse rather than
+			// claiming a completion percentage.
+			pos := a.motion.phase % 12
+			if pos > 6 {
+				pos = 12 - pos
+			}
+			label += " " + strings.Repeat("─", pos) + "━━━" + strings.Repeat("─", 6-pos)
+		}
 	}
 	end := repoWidth + 2
 	if mode == "SYNC" && remaining > 0 && a.pollInterval() > 0 {

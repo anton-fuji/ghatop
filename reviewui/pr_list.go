@@ -126,7 +126,19 @@ func (a *app) drawPRListRow(c *screen.Canvas, x, y, w, stride int, pr review.PR)
 		}
 	}
 	state := pr.State()
-	c.Text(x+2, y, 1, stateMark(state), style(stateColor(state), bg, true))
+	mark := stateMark(state)
+	if state == review.Pending && slices.ContainsFunc(pr.Checks, a.runningCheck) {
+		mark = a.motion.spinner()
+	}
+	c.Text(x+2, y, 1, mark, style(stateColor(state), bg, true))
+	if len(a.changedChecks) > 0 {
+		for _, check := range pr.Checks {
+			if !a.changedChecks[identity(pr.Number, check)].IsZero() {
+				c.Text(x+3, y, 1, "✦", style(yellow, bg, true))
+				break
+			}
+		}
+	}
 
 	number := fmt.Sprintf("#%d", pr.Number)
 	title, titleWidth := pr.Title, w-5
@@ -162,6 +174,15 @@ func (a *app) drawPRListRow(c *screen.Canvas, x, y, w, stride int, pr review.PR)
 	if meta == "" {
 		meta = stateLabel(a, state)
 	}
+	if a.zoomList() && w >= 76 && pr.Head != "" {
+		branch := pr.Head
+		if pr.Base != "" {
+			branch += " → " + pr.Base
+		}
+		if screen.TextWidth(meta+branch)+30 <= w {
+			meta += "  │  " + branch
+		}
+	}
 	if a.Agent == "auto" {
 		route := a.routeLabel(pr)
 		if !cardNumber {
@@ -178,9 +199,23 @@ func (a *app) drawPRListRow(c *screen.Canvas, x, y, w, stride int, pr review.PR)
 	}
 	c.Text(x+4, y+1, w-5, meta, style(muted, bg, false))
 	if stride == 3 {
-		drawCheckPreview(c, x+4, y+2, w-5, bg, pr)
+		space := w - 5
+		if a.zoomList() && w >= 76 && pr.HasDiffStats {
+			plus, minus := fmt.Sprintf("+%d", pr.Added), fmt.Sprintf("−%d", pr.Deleted)
+			_, files := a.changedFileLabels(pr.ChangedFiles)
+			span := screen.TextWidth(files+plus+minus) + 4
+			if span+24 < space {
+				space -= span + 3
+				start := x + w - 1 - span
+				c.Text(start, y+2, span, files, style(muted, bg, false))
+				start += screen.TextWidth(files) + 2
+				c.Text(start, y+2, len(plus), plus, style(green, bg, true))
+				c.Text(start+len(plus)+2, y+2, screen.TextWidth(minus), minus, style(red, bg, true))
+			}
+		}
+		drawCheckPreview(c, x+4, y+2, space, bg, pr)
 	}
-	if a.dashboard() && len(pr.Checks) > 0 {
+	if (a.dashboard() || a.zoomList()) && len(pr.Checks) > 0 {
 		a.drawCheckCounts(c, x+w-1, y+1, w-7-screen.TextWidth(meta), bg, pr.Checks)
 	}
 }

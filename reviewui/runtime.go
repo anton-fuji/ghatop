@@ -19,17 +19,13 @@ func Run(ctx context.Context, opts Options) error {
 	if opts.AI == "" {
 		opts.AI = "local"
 	}
-	colors, err := loadConfiguredTheme(opts.ConfigPath, opts.ThemeFile)
+	var files themeFiles
+	fixedBase := opts.Theme
+	display, err := files.prepare(opts.ConfigPath, opts.ThemeFile, fixedBase)
 	if err != nil {
 		return err
 	}
-	if opts.Theme == "" {
-		opts.Theme = colors.Base
-	}
-	renderer, err := themeRenderer(os.Stdout, opts.Theme, os.Getenv("TERM"), os.Getenv("COLORTERM"), colors.Colors)
-	if err != nil {
-		return err
-	}
+	opts.Theme = display.Base
 	if err := opts.View.Validate(); err != nil {
 		return err
 	}
@@ -48,7 +44,7 @@ func Run(ctx context.Context, opts Options) error {
 		}
 		defer a.notifications.Close()
 	}
-	terminal, err := term.Open(os.Stdin, os.Stdout, colors.mouseEnabled(opts.Mouse))
+	terminal, err := term.Open(os.Stdin, os.Stdout, display.mouseEnabled(opts.Mouse))
 	if err != nil {
 		return err
 	}
@@ -62,5 +58,6 @@ func Run(ctx context.Context, opts Options) error {
 	defer signal.Stop(resizes)
 
 	loop := newEventLoop(&a, source, events, resizes)
-	return loop.run(ctx, terminal.Size, renderer.Draw)
+	loop.themes = files.watch(ctx, fixedBase, opts.ThemeFile)
+	return loop.run(ctx, terminal.Size, display.renderer.Draw)
 }

@@ -40,6 +40,9 @@ func (a *app) saveView() bool {
 
 // handleKey reports whether the key requested that the application exit.
 func (a *app) handleKey(ctx context.Context, key rune, refresh func(bool), edit func(string), delivered chan<- deliveryResult) bool {
+	if a.logChord(key) {
+		return false
+	}
 	switch a.prompt {
 	case commandPrompt:
 		var run bool
@@ -70,6 +73,8 @@ func (a *app) handleKey(ctx context.Context, key rune, refresh func(bool), edit 
 		a.startLink(ctx, key)
 	case a.titleOpen:
 		return a.handleTitleKey(key)
+	case key == 'z':
+		a.toggleZoom()
 	case key == ':' || key == 16: // Ctrl+P
 		a.openPrompt(commandPrompt, "")
 	case key == 'q':
@@ -158,6 +163,12 @@ func (a *app) handleViewKey(key rune, refresh func(bool)) bool {
 			a.moveSelection(offset, true)
 		}
 	case 'r':
+		if a.detailFocus && a.tab == checksTab && a.checkView == historyPane && !a.runReplaced {
+			w, _, _ := a.currentWorkflow()
+			delete(a.pages, a.historyKey(w))
+			a.status = message{}
+			return false
+		}
 		refresh(false)
 	case 'f':
 		order := []review.Filter{review.Failing, review.All, review.Pending, review.Passing}
@@ -182,6 +193,8 @@ func (a *app) handleNavigation(key rune) {
 		a.openTab((a.tab + 1) % 4)
 	case previousPageTab:
 		a.openTab((a.tab + 3) % 4)
+	case toggleHistory:
+		a.toggleChecksView(historyPane)
 	case toggleReplay:
 		a.toggleChecksView(replayPane)
 	case toggleGraph:

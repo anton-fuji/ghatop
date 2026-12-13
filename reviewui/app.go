@@ -25,6 +25,7 @@ type Options struct {
 }
 
 type app struct {
+	zoom       zoomState
 	linkResult <-chan message
 	mouse      mouseState
 	replay     replayState
@@ -46,6 +47,7 @@ type app struct {
 	refreshIssue           refreshIssue
 	poll                   pollSchedule
 	changedChecks          map[checkID]time.Time
+	motion                 motionState
 	headerEnd              int
 	status                 message
 	ciStatus               message
@@ -55,6 +57,8 @@ type app struct {
 	checkView, boothReturn checkPane
 	checksTop, boothTop    int
 	workflowIndex          int
+	workflowChosen         bool
+	historyTop             int
 	runReplaced            bool
 	graphTop               int
 	checkChoice            string

@@ -31,7 +31,13 @@ func (a *app) applyRefresh(result fetchResult, pending pageKey) bool {
 	if result.automatic {
 		cancel = a.invalidateChangedPages(result.prs, pending)
 	} else {
-		clear(a.pages)
+		// A PR refresh can finish after a log was opened. Preserve its
+		// contents and row offsets until the reader explicitly reloads it.
+		for key := range a.pages {
+			if a.jobLog == nil || key != a.jobLog.key() {
+				delete(a.pages, key)
+			}
+		}
 		cancel = true
 	}
 	a.lastRefresh = time.Now()
@@ -46,7 +52,7 @@ func (a *app) applyRefresh(result fetchResult, pending pageKey) bool {
 			a.status = message{"元のPRが一覧にありません", "Previous PR is no longer available"}
 		}
 	}
-	if runCount > 0 && selected == a.selected {
+	if runCount > 0 && selected == a.selected && (a.workflowChosen || a.tab == checksTab) {
 		a.retainWorkflow(run)
 	}
 	return cancel
@@ -84,7 +90,7 @@ func (a *app) invalidateChangedPages(next []review.PR, pending pageKey) bool {
 			}
 			return page.err != nil || len(page.replay.Jobs) == 0
 		}
-		if key.tab == checksTab {
+		if key.tab == checksTab || key.tab == historyTab {
 			return !sameRunChecks(key.run, old.Checks, fresh.Checks)
 		}
 		return !old.UpdatedAt.Equal(fresh.UpdatedAt)

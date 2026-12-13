@@ -46,6 +46,21 @@ jobs:
       - name: Test with race detection
         run: go test -race -coverprofile=coverage.out ./...
 
+      - name: Fuzz text layout and terminal input
+        if: runner.os == 'Linux'
+        run: |
+          go test ./screen -run '^$' -fuzz '^FuzzTextLayout$' -fuzztime=5s -fuzzminimizetime=100ms -parallel=2
+          go test ./internal/term -run '^$' -fuzz '^FuzzEscapeSequence$' -fuzztime=5s -fuzzminimizetime=100ms -parallel=2
+
+      - name: Measure dashboard rendering
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          echo '### Dashboard rendering' >> "$GITHUB_STEP_SUMMARY"
+          echo '```text' >> "$GITHUB_STEP_SUMMARY"
+          go test ./reviewui -run '^$' -bench '^BenchmarkDashboard$' -benchmem -benchtime=500ms | tee -a "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
       - name: Measure statement coverage
         id: coverage
         shell: bash

@@ -25,6 +25,8 @@ type detailLine struct {
 	job          bool
 	selected     bool
 	changed      bool
+	running      bool
+	previous     string
 }
 
 func (a *app) drawDetail(c *screen.Canvas, x, y, w, height int) {
@@ -33,7 +35,10 @@ func (a *app) drawDetail(c *screen.Canvas, x, y, w, height int) {
 		a.pane(c, x, y, w, a.tr("PR詳細", "PR details"), a.detailFocus)
 		return
 	}
-	header := a.drawPRHeader(c, x, y, w, height, pr)
+	header := 0
+	if !a.zoom.active {
+		header = a.drawPRHeader(c, x, y, w, height, pr)
+	}
 	y, height = y+header, height-header
 	if height <= 0 {
 		return
@@ -86,6 +91,9 @@ func (a *app) drawDetailRows(c *screen.Canvas, x, y, w, height int, lines []deta
 				c.Text(start, row, 2, line.stem, style(rule, base, false))
 				start += 3
 			}
+			if line.running {
+				mark = a.motion.spinner()
+			}
 			c.Text(start, row, 1, mark, style(color, bg, true))
 			if line.changed {
 				c.Text(start+1, row, 1, "✦", style(yellow, bg, true))
@@ -95,6 +103,9 @@ func (a *app) drawDetailRows(c *screen.Canvas, x, y, w, height int, lines []deta
 			if actionWidth := screen.TextWidth(line.action); w >= 42 && actionWidth > 0 && screen.TextWidth(line.text)+actionWidth+2 <= textWidth {
 				textWidth -= actionWidth + 2
 				c.Text(x+w-2-actionWidth, row, actionWidth, line.action, style(link, bg, true))
+			}
+			if line.changed && line.previous != "" && line.previous != mark && screen.TextWidth(line.text)+5 <= textWidth {
+				c.Text(start+2+textWidth-3, row, 3, line.previous+"→"+mark, style(color, bg, true))
 			}
 			c.Text(start+2, row, textWidth, line.text, style(line.fg, bg, line.bold || line.selected))
 			if line.dependency != "" {
@@ -140,7 +151,10 @@ func (a *app) detailLines(pr review.PR) []detailLine {
 				if check.Workflow != "" && check.Workflow != name {
 					name = check.Workflow + " / " + name
 				}
-				line := detailLine{text: name, fg: ink, bold: check.State == review.Failing, mark: check.State, outcome: check.Outcome, changed: !a.changedChecks[identity(pr.Number, check)].IsZero()}
+				id := identity(pr.Number, check)
+				line := detailLine{text: name, fg: ink, bold: check.State == review.Failing,
+					mark: check.State, outcome: check.Outcome, running: a.runningCheck(check),
+					changed: !a.changedChecks[id].IsZero(), previous: a.motion.previous[id]}
 				switch {
 				case len(checks) == 1:
 					line.stem = "──"
@@ -188,6 +202,7 @@ func (a *app) drawCheckActions(c *screen.Canvas, x, y, width int) {
 		{'4', a.tr("4 詳細", "4 Details")},
 		{toggleGraph, a.label(graphHint)},
 		{toggleReplay, a.label(replayHint)},
+		{toggleHistory, a.label(historyHint)},
 	}
 	used := 0
 	for i, item := range actions {

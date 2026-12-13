@@ -13,6 +13,8 @@ import (
 // Only the event loop mutates app state. Workers receive snapshots and return
 // results through channels sized for the maximum number of in-flight requests.
 type eventLoop struct {
+	themes        <-chan themeUpdate
+	draw          func(*screen.Canvas) error
 	app           *app
 	source        review.Source
 	events        <-chan term.Event
@@ -37,6 +39,7 @@ func newEventLoop(a *app, source review.Source, events <-chan term.Event, resize
 
 func (l *eventLoop) run(ctx context.Context, size func() (int, int, error), draw func(*screen.Canvas) error) error {
 	a := l.app
+	l.draw = draw
 	var manualTick <-chan time.Time
 	if a.Agent != "" {
 		ticker := time.NewTicker(5 * time.Second)
@@ -64,7 +67,7 @@ func (l *eventLoop) run(ctx context.Context, size func() (int, int, error), draw
 		}
 		a.releaseLimit(time.Now())
 		l.page.sync(ctx, a)
-		if err := draw(a.frame()); err != nil {
+		if err := l.draw(a.frame()); err != nil {
 			return err
 		}
 		if l.next(ctx, a.poll.tick(), manualTick) {
@@ -77,13 +80,21 @@ func (l *eventLoop) run(ctx context.Context, size func() (int, int, error), draw
 func (l *eventLoop) next(ctx context.Context, refreshTick, manualTick <-chan time.Time) bool {
 	a := l.app
 	replayTick := l.replayTick()
+	var logTimeout <-chan time.Time
+	if a.jobLog != nil {
+		logTimeout = a.jobLog.timeout
+	}
 	if !a.notifications.HasRetry() {
 		manualTick = nil
 	}
 	select {
+	case <-logTimeout:
+		a.finishLogChord()
 	case <-ctx.Done():
 		return true
 	case <-a.freshnessTick(time.Now()):
+	case theme := <-l.themes:
+		l.applyTheme(theme)
 	case <-l.resizes:
 		a.cancelPointer()
 	case now := <-replayTick:

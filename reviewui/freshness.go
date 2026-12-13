@@ -24,8 +24,8 @@ func identity(pr int, c review.Check) checkID {
 }
 
 func (a *app) trackChanges(next []review.PR, now time.Time) {
-	prior := a.changedChecks
-	a.changedChecks = nil
+	prior, marks := a.changedChecks, a.motion.previous
+	a.changedChecks, a.motion.previous = nil, nil
 	if len(a.prs) == 0 {
 		return
 	}
@@ -38,15 +38,18 @@ func (a *app) trackChanges(next []review.PR, now time.Time) {
 	for _, pr := range next {
 		for _, c := range pr.Checks {
 			id := identity(pr.Number, c)
-			until := prior[id]
+			until, mark := prior[id], marks[id]
 			if old, ok := previous[id]; ok && (old.State != c.State || old.Outcome != c.Outcome) {
 				until = now.Add(highlightPeriod)
+				mark, _ = jobMark(review.Job{State: old.State, Outcome: old.Outcome})
 			}
 			if until.After(now) {
 				if a.changedChecks == nil {
 					a.changedChecks = make(map[checkID]time.Time)
+					a.motion.previous = make(map[checkID]string)
 				}
 				a.changedChecks[id] = until
+				a.motion.previous[id] = mark
 			}
 		}
 	}
@@ -86,6 +89,12 @@ func (a *app) freshnessTick(now time.Time) <-chan time.Time {
 	for _, until := range a.changedChecks {
 		if delay == 0 || until.Sub(now) < delay {
 			delay = max(time.Nanosecond, until.Sub(now))
+		}
+	}
+	if a.motion.active && !a.helpOpen && a.prompt == noPrompt {
+		tick := motionInterval - time.Duration(now.Nanosecond())%motionInterval
+		if delay == 0 || tick < delay {
+			delay = tick
 		}
 	}
 	if delay == 0 {

@@ -39,12 +39,20 @@ const (
 
 func style(fg, bg int, bold bool) screen.Style { return screen.Style{FG: fg, BG: bg, Bold: bold} }
 
-func (a *app) bodyHeight() int { return max(0, a.height-bodyTop-2) }
+func (a *app) bodyHeight() int {
+	if a.zoomList() {
+		return a.height - 4
+	}
+	return max(0, a.height-bodyTop-2)
+}
 
 func (a *app) detailPageSize() int {
 	headerHeight := 4
 	if pr, ok := a.selectedPR(); ok {
 		headerHeight = a.prHeaderHeight(len(a.prTitleRows(pr, a.width-8)))
+	}
+	if a.zoom.active {
+		headerHeight = 0
 	}
 	switch a.tab {
 	case filesTab:
@@ -66,7 +74,7 @@ func (a *app) listRowHeight(count int) int {
 		return 1
 	}
 	// Expand short lists only when every visible PR still fits.
-	if a.dashboard() && count > 0 {
+	if (a.dashboard() || a.zoomList()) && count > 0 {
 		available := (a.bodyHeight() - 2) / count
 		if available >= 3 {
 			return min(4, available)
@@ -81,15 +89,17 @@ func (a *app) listLayout(count int) (page, stride int) {
 }
 
 func (a *app) branchInBorder() bool {
-	return a.width >= splitAt && a.height >= 15 && !a.dashboard() && (a.prompt == noPrompt || a.prompt == commandPrompt)
+	return a.width >= splitAt && a.height >= 15 && !a.dashboard() && !a.zoomList() && (a.prompt == noPrompt || a.prompt == commandPrompt)
 }
 
 func (a *app) frame() *screen.Canvas {
 	w, h := a.width, a.height
 	now := time.Now()
+	a.motion.begin(now)
 	for id, until := range a.changedChecks {
 		if !now.Before(until) {
 			delete(a.changedChecks, id)
+			delete(a.motion.previous, id)
 		}
 	}
 	a.mouse.beginFrame()
@@ -111,6 +121,8 @@ func (a *app) frame() *screen.Canvas {
 	} else if a.detailFocus {
 		const detailTop = 2
 		a.drawDetail(canvas, 2, detailTop, w-4, h-detailTop-2)
+	} else if a.zoomList() {
+		a.drawList(canvas, 2, 2, w-4, body, prs)
 	} else if a.dashboard() {
 		a.drawDashboard(canvas, prs)
 	} else if w >= splitAt {
@@ -127,12 +139,20 @@ func (a *app) frame() *screen.Canvas {
 	a.drawFooter(canvas)
 	if a.branchInBorder() {
 		drawDetailBorder(canvas, w, h)
-		if pr, ok := a.selectedPR(); ok && pr.Head != "" && a.jobLog == nil {
+		if pr, ok := a.selectedPR(); !a.zoom.active && ok && pr.Head != "" && a.jobLog == nil {
 			branch := pr.Head
 			if pr.Base != "" {
 				branch += " → " + pr.Base
 			}
 			paneCaption(canvas, 1, 1, w-2, branch, link)
+		}
+	}
+	if a.zoom.active && !a.titleOpen {
+		if !a.zoomList() {
+			a.drawZoomCaption(canvas, w)
+		}
+		if a.zoom.top != nil && a.zoom.clamped < 0 {
+			a.zoom.clamped = *a.zoom.top
 		}
 	}
 	if a.helpOpen {
@@ -188,6 +208,9 @@ func (a *app) drawHeader(c *screen.Canvas, count int) {
 		c.Text(start, 0, len(brand), brand, style(link, active, true))
 		c.Text(start+len(brand), 0, space-len(brand), strings.TrimPrefix(source, brand), style(ink, chrome, false))
 	}
+	if w >= splitAt && a.height >= 15 && a.prompt == noPrompt && !a.helpOpen {
+		a.drawHeaderContext(c, start+screen.TextWidth(source), a.headerEnd)
+	}
 	if a.detailFocus || a.titleOpen || a.jobLog != nil {
 		horizontal(c, 0, 1, w, rule, base)
 		return
@@ -201,9 +224,19 @@ func (a *app) drawHeader(c *screen.Canvas, count int) {
 	if count != len(a.prs) {
 		heading += fmt.Sprintf("/%d", len(a.prs))
 	}
-	c.Text(2, 1, w-4, heading, style(ink, chrome, true))
+	limit := w - 4
+	if a.zoomList() && w < splitAt {
+		limit -= 4
+	}
+	c.Text(2, 1, limit, heading, style(ink, chrome, true))
+	if a.zoomList() && w < splitAt {
+		canvasLabel := "z ↙"
+		c.Text(w-5, 1, 3, canvasLabel, style(link, chrome, true))
+		a.mouse.add(w-5, 1, 3, 1, mouseTarget{key: 'z'})
+		return
+	}
 	a.drawCICounts(c, w, screen.TextWidth(heading))
-	if a.dashboard() {
+	if a.dashboard() || a.zoomList() {
 		return
 	}
 	horizontal(c, 0, 2, w, rule, base)
@@ -228,4 +261,26 @@ func scrollIndicator(top, total, height int) string {
 	default:
 		return ""
 	}
+}
+
+// Optional context always yields to repository identity and sync warnings.
+func (a *app) drawHeaderContext(c *screen.Canvas, x, end int) {
+	x += 2
+	if a.View.Source == "github" && a.pollInterval() > 0 && !a.lastRefresh.IsZero() && !a.loading && !a.refreshFailed && !a.poll.limited(time.Now()) && end-x >= 10 {
+		c.Text(x, 0, 6, "● LIVE", style(green, chrome, true))
+		x += 8
+	}
+	if a.titleOpen || a.jobLog != nil || (a.detailFocus && !a.zoom.active) {
+		return
+	}
+	pr, ok := a.selectedPR()
+	if !ok || pr.Head == "" || end-x < 16 {
+		return
+	}
+	branch := pr.Head
+	if pr.Base != "" {
+		branch += " → " + pr.Base
+	}
+	c.Text(x, 0, 1, "│", style(rule, chrome, false))
+	c.Text(x+3, 0, end-x-5, branch, style(link, chrome, false))
 }

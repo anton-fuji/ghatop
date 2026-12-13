@@ -1,0 +1,28 @@
+  ◈ ghatop  [Demo]  │  feat/order-filters → main                                                    : Commands  ? Help
+  Pull requests  3/5                                                                          PR CI  ━━━━━  ×3  ○1  ✓1
+ ╭─ Queue ───────────────────────────────────────────╮ ╭─ Preview ────────────────────────────────────────────────────╮
+ │  CI: failed                  f Filter · 2 hidden  │ │  #128  Filter orders by status                               │
+ │▎ × Filter orders by status                   #128 │ │  @aoi Review required                           × CI failed  │
+ │▎   @aoi  ·  Review due                      ×1 ✓2 │ │   1 Overview   2 Conversation   3 Files changed   4 Checks   │
+ │▎   ╰─ test / integration                          │ │  ━━━━━━━━━━━━──────────────────────────────────────────────  │
+ │                                                   │ │  2 files changed  +5  −1  ━━━━━━━─                           │
+ │  × Stream logs without blocking input        #126 │ │  Merge blocked                                               │
+ │    @ren  ·  Changes req.                    ×1 ✓2 │ │                                                              │
+ │    ╰─ test / race                                 │ │  Checks ────── 4 Details  gw Graph  gr Replay  gh History ─  │
+ │                                                   │ │  1 failed  /  2 passed                                       │
+ │  × Align Japanese invoice text               #124 │ │  ┌─ × test / integration                                     │
+ │    @mei  ·  Draft                           ×1 ✓1 │ │  ├─ ✓ test / unit                                            │
+ │    ╰─ snapshot / japanese                         │ │  └─ ✓ lint / go                                              │
+ │                                                   │ │  PR details ───────────────────────────────────────────────  │
+ │                                                   │ │  Branches  main ← feat/order-filters                         │
+ │                                                   │ │  Labels  enhancement · go                                    │
+ │                                                   │ │  Assignees  @aoi                                             │
+ │── All PR checks  11 ──────────────────────────────│ │                                                              │
+ │  × failed   ▰▰▰▰▰▰▰▰▰·······················   3  │ │                                                              │
+ │  ○ pending  ▰▰▰·····························   1  │ │                                                              │
+ │  ✓ passed   ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰············   7  │ │                                                              │
+ │  − skipped  ································   0  │ │                                                              │
+ │                                                   │ │                                                              │
+ ╰───────────────────────────────────────────────────╯ ╰──────────────────────────────────────────────────────────────╯
+   NORMAL  │  #128  × failed  │  ×1  ✓2
+  hjkl Move  gg/G Ends  / Find  K Title  gt/gT Tabs  Space+a Edit  :w Save                                      z Zoom

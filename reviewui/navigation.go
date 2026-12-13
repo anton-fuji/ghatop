@@ -28,6 +28,9 @@ func (a *app) matchesPR(pr review.PR) bool {
 
 func (a *app) focusList() {
 	a.detailFocus = false
+	if a.tab == checksTab && a.checkView == historyPane {
+		a.checkView = summaryPane
+	}
 	a.reconcileAfterRefresh()
 }
 
@@ -47,6 +50,9 @@ func (a *app) focusDetail() bool {
 	}
 	a.prReplaced = false
 	a.detailFocus = true
+	if a.tab == checksTab {
+		a.chooseInitialWorkflow()
+	}
 	return true
 }
 
@@ -79,11 +85,13 @@ func (a *app) move(key rune) {
 	}
 }
 
-func (a *app) scrollDetail(offset int) {
+func (a *app) detailOffset() *int {
 	var top *int
 	switch a.tab {
 	case checksTab:
 		switch a.checkView {
+		case historyPane:
+			top = &a.historyTop
 		case replayPane:
 			top = &a.replay.top
 		case graphPane:
@@ -100,6 +108,11 @@ func (a *app) scrollDetail(offset int) {
 	default:
 		top = &a.detailTop
 	}
+	return top
+}
+
+func (a *app) scrollDetail(offset int) {
+	top := a.detailOffset()
 	*top = max(0, *top+offset)
 }
 

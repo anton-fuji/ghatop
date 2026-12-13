@@ -125,3 +125,48 @@ func TestJobLogErrorGutterAndSearch(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestLogSourceAndChord(t *testing.T) {
+	for line, want := range map[string]string{
+		"  pkg/注文_test.go:24: got 3":                 "pkg/注文_test.go:24",
+		"src/app.ts:42:7: error":                     "src/app.ts:42",
+		"::error file=src/app.ts,line=6,col=2::oops": "src/app.ts:6",
+		`  File "dir/a b.py", line 8, in run`:        "dir/a b.py:8",
+		"10:05:15 runtime":                           "",
+	} {
+		if got := sourceLocation(line); got != want {
+			t.Errorf("%q: got %q", line, got)
+		}
+	}
+	a := mouseApp()
+	a.width, a.height = 32, 12
+	v := &jobLogView{targets: []review.CIFailure{{PRNumber: 1}, {PRNumber: 2}}, match: -1}
+	a.jobLog = v
+	lines := []string{"Run", "ok", "ok", "ok", "ok", "ok", "foo_test.go:42: mismatch", "--- FAIL: TestA", "##[error]exit"}
+	a.pages = map[pageKey]pageData{v.key(): {log: review.JobLog{Lines: lines, FailedLine: 0}}}
+	if got := dashboardText(t, a); !strings.Contains(got, "foo_test.go:42") || v.top == 0 {
+		t.Fatal(got)
+	}
+	press := func(keys string) {
+		for _, key := range keys {
+			a.handleKey(t.Context(), key, nil, nil, nil)
+		}
+	}
+	press("]e")
+	if v.index != 0 || v.match != 7 || v.timeout != nil {
+		t.Fatal("chord switched job or missed error")
+	}
+	press("[e[e")
+	if v.match != 8 || v.index != 0 {
+		t.Fatal("previous error did not wrap")
+	}
+	press("/[e]\r")
+	if v.query != "[e]" || v.timeout != nil {
+		t.Fatal("search consumed chord")
+	}
+	press("]")
+	a.finishLogChord()
+	if v.index != 1 || v.timeout != nil || len(v.errors) != 0 {
+		t.Fatal("single bracket did not switch jobs")
+	}
+}

@@ -11,7 +11,7 @@ import (
 // The dashboard uses the space around the two panes for its borders, so the
 // same number of content rows remains available at short terminal heights.
 func (a *app) dashboard() bool {
-	return a.width >= splitAt && a.height >= 15 && !a.detailFocus && !a.titleOpen && a.jobLog == nil
+	return !a.zoom.active && a.width >= splitAt && a.height >= 15 && !a.detailFocus && !a.titleOpen && a.jobLog == nil
 }
 
 func (a *app) drawDashboard(c *screen.Canvas, prs []review.PR) {

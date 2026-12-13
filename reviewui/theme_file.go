@@ -93,11 +93,20 @@ func readConfig(path string, skipTheme bool) (fileConfig, error) {
 }
 
 func loadConfiguredTheme(configPath, overridePath string) (uiConfig, error) {
+	var files themeFiles
+	return files.load(configPath, overridePath)
+}
+
+func (files *themeFiles) load(configPath, overridePath string) (uiConfig, error) {
+	// Record each path before opening it, including missing references. This
+	// also catches an editor replacing a file while it is being decoded.
+	*files = themeFiles{config: snapshotThemeFile(configPath)}
 	config, err := readConfig(configPath, overridePath != "")
 	if err != nil {
 		return uiConfig{}, err
 	}
 	if overridePath != "" {
+		files.theme = snapshotThemeFile(overridePath)
 		theme, err := loadThemeFile(overridePath)
 		return uiConfig{themeFile: theme, mouse: config.Mouse}, err
 	}
@@ -112,6 +121,7 @@ func loadConfiguredTheme(configPath, overridePath string) (uiConfig, error) {
 	if !filepath.IsAbs(path) {
 		path = filepath.Join(filepath.Dir(configPath), path)
 	}
+	files.theme = snapshotThemeFile(path)
 	theme, err := loadThemeFile(path)
 	if err != nil {
 		return uiConfig{}, fmt.Errorf("config file %q, theme.file: %w", configPath, err)

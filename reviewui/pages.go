@@ -15,6 +15,7 @@ const (
 	checksTab
 	jobLogTab // cache key only
 	replayTab
+	historyTab
 )
 
 type checkPane uint8
@@ -24,6 +25,7 @@ const (
 	graphPane
 	boothPane
 	replayPane
+	historyPane
 )
 
 type pageKey struct {
@@ -36,6 +38,7 @@ type pageKey struct {
 type pageData struct {
 	workflow     review.Workflow
 	replay       review.Replay
+	history      review.History
 	conversation review.Conversation
 	files        []review.ChangedFile
 	log          review.JobLog
@@ -58,6 +61,7 @@ func (a *app) openTab(tab pageTab) {
 	a.replay = replayState{}
 	a.tab = tab
 	if tab == checksTab {
+		a.chooseInitialWorkflow()
 		a.checkView = summaryPane
 		a.runReplaced = false
 	}
@@ -68,6 +72,7 @@ func (a *app) showChecks(view checkPane) {
 		return
 	}
 	a.replay = replayState{}
+	a.chooseInitialWorkflow()
 	a.tab, a.checkView = checksTab, view
 }
 
@@ -75,6 +80,8 @@ func (a *app) resetPagePositions() {
 	a.replay = replayState{}
 	a.workflowIndex, a.graphTop, a.checksTop, a.boothTop = 0, 0, 0, 0
 	a.runReplaced = false
+	a.workflowChosen = false
+	a.historyTop = 0
 	a.checkChoice, a.revealCheck = "", false
 	a.fileIndex, a.fileTop, a.talkTop = 0, 0, 0
 }
@@ -88,7 +95,7 @@ func (a *app) pageRequest() (pageKey, func(context.Context) pageData) {
 		}
 	}
 	pr, ok := a.selectedPR()
-	if !ok || (!a.detailFocus && a.width < splitAt) {
+	if !ok || (!a.detailFocus && (a.width < splitAt || a.zoomList())) {
 		return pageKey{}, nil
 	}
 	view := a.View
@@ -96,6 +103,15 @@ func (a *app) pageRequest() (pageKey, func(context.Context) pageData) {
 	switch a.tab {
 	case checksTab:
 		workflow, _, count := a.currentWorkflow()
+		if a.checkView == historyPane {
+			if !a.detailFocus || count == 0 || a.runReplaced || (view.Source != "demo" && workflow.RunID == 0) {
+				return pageKey{}, nil
+			}
+			return a.historyKey(workflow), func(ctx context.Context) pageData {
+				data, err := review.LoadHistory(ctx, view, pr, workflow)
+				return pageData{history: data, err: err}
+			}
+		}
 		if a.checkView == replayPane {
 			if count == 0 || a.runReplaced {
 				return pageKey{}, nil

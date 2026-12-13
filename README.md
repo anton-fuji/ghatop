@@ -70,6 +70,8 @@ GitHub data refreshes every 30 seconds. Press `r` to refresh now. Use `ghatop gi
 
 The header shows the time since the last successful refresh, e.g. `↻ 12s`. A failed refresh leaves a `!` until the next success. In Overview, Checks and Graph, a `✦` marks jobs whose status changed for three seconds.
 
+During automatic refresh, `● LIVE` indicates that the last GitHub update succeeded. A spinner marks running jobs.
+
 <details>
 <summary>Polling, rate limits and saved display settings</summary>
 
@@ -106,8 +108,10 @@ If PRs fail to load, follow the on-screen hint and press `r` to retry. A missing
 | `f` / `r` | Cycle CI filters / refresh now |
 | `K` | Show the full PR title |
 | `o` / `y` | Open in the browser / copy the URL |
+| `z` / `:zoom` | Expand the current pane. Repeat to restore the previous layout. |
 | `:reset` | Clear search, show failing PRs and restore the default pane width |
 | `gw` / `Space b` | Workflow graph / CI Booth |
+| `gh` / `gr` | Compare CI history / replay the selected run |
 | `/`, `n` / `N` | Find a PR and move between matches |
 | `:` / `Ctrl+P` | Command palette |
 | `Space l` | Switch Japanese and English |
@@ -121,11 +125,12 @@ macOS uses `open` and `pbcopy`. On Linux, install `xdg-open` for browser access 
 
 ### Inspect a failed job
 
-Press `4` to see failed jobs first. When the workflow definition is available, `gw` shows job dependencies. Press `Space` then `b` to open the CI Booth for a rundown of failed and skipped jobs.
+Press `4` to open Checks. The first visit prioritizes a run with failed jobs. Switch runs with `[` / `]` to keep following that run across refreshes. When the workflow definition is available, `gw` shows job dependencies. Press `Space` then `b` to open the CI Booth for a rundown of failed and skipped jobs.
 
-1. In Checks or the graph, select a failed job with `{` / `}` and press `Enter`. The log opens at the failed step when available.
-2. Search with `/` and jump between matches with `n` / `N`. For matrix jobs, use `[` / `]` to switch between failed instances.
-3. Press `Esc` to return.
+1. In Checks or the graph, select a failed job with `{` / `}` and press `Enter`. The log opens near the first diagnostic in the failed step when available. The header shows the source file and line if detected.
+2. Press `]e` or `[e` to jump to the next or previous diagnostic marked with `!`.
+3. Search with `/` and jump between matches with `n` / `N`. For matrix jobs, press `[` or `]` alone to switch between failed instances.
+4. Press `Esc` to return.
 
 ### Mouse controls
 
@@ -134,6 +139,17 @@ In terminals with SGR mouse support, click a PR to select it or double-click to 
 Scroll the pane under the pointer with the wheel. Drag the divider to resize the panes. GitHub sessions remember the width per repository. Click outside help or the command palette to dismiss it. Clicking a command selects it. Press `Enter` to run it.
 
 Run `ghatop --mouse=false` to use native terminal text selection. To disable mouse handling by default, set `mouse: false` at the top level of `config.yaml`. Command-line flags take precedence, so `ghatop demo --mouse=true` enables it for one session.
+
+## Compare CI history
+
+Press `gh` or enter `:history` to compare up to eight completed runs of the same workflow on the same head repository and branch. Columns run from oldest to newest. Only the latest attempt of each run counts. Switch workflows with `[` / `]` and return to Checks with `Esc`.
+
+- Pass rate counts successes over successes, failures and timeouts. Other outcomes such as skipped and cancelled jobs (`−`), missing jobs (`·`) and duplicate names within a run (`?`) are excluded.
+- A `~` marks jobs that switched between passing and failing at least twice. This can help spot flaky tests, though code changes can also explain the pattern.
+- The duration chart shows the latest run time and its percentage change from the previous run when available.
+- With at least four runs and enough space, the table compares each job’s pass rate in the first and second halves of the history.
+
+History loads on demand. Press `r` to refresh. GitHub CLI caches run listings for one minute and completed job data for 24 hours per attempt.
 
 ## Replay a workflow
 
@@ -167,7 +183,7 @@ Press `Space` then `c`, or run `:ci-send`, to send failed job details and availa
 | View | What gets sent |
 | --- | --- |
 | List, Overview, Conversation, Files | Failed jobs on the selected PR |
-| Checks, Graph, Replay, CI Booth | Failed jobs in the selected run |
+| Checks, Graph, History, Replay, CI Booth | Failed jobs in the selected run |
 | Log | Only the open job, including the failed step name when available |
 
 If a refresh moves the selection to another PR, manual sharing pauses. Press `Enter` to select the highlighted PR or click the intended row before sending. Automatic reporting continues independently.
@@ -227,6 +243,8 @@ theme:
 
 ### Theme loading
 
+Color changes appear within about a second. Invalid edits leave the last working colors in place until you fix the file. Restart ghatop to apply mouse settings.
+
 - A standalone theme uses top-level `base` and `colors`. Reference it with `theme.file` in `config.yaml`. Relative paths start in the directory containing `config.yaml`, and inline settings override the referenced file.
 - `--theme-file ./theme.yaml` uses the standalone file for that invocation and skips the configured theme. `--theme` overrides the base theme.
 - Config values accept `default`, ANSI names such as `cyan` and `bright-red`, indices `0`–`255`, and quoted hex colors. Hex colors fall back to the nearest indexed color when truecolor is unavailable.
@@ -251,6 +269,10 @@ go test -race -coverprofile=coverage.out ./...
 go tool cover -func=coverage.out
 go vet ./...
 ```
+
+Golden tests compare the Japanese and English dashboards with saved snapshots. After an intentional UI change, run `go test ./reviewui -run '^TestDashboardGolden$' -update-golden` and inspect the diff.
+
+Linux CI fuzzes text layout and terminal input for five seconds each. The job summary reports rendering time and memory allocations. Run `go test ./reviewui -run '^$' -bench '^BenchmarkDashboard$' -benchmem` to measure locally.
 
 | Path | Responsibility |
 | --- | --- |

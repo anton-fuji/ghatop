@@ -7,7 +7,7 @@ import (
 )
 
 func (a *app) canOpenJobLog() bool {
-	return a.detailFocus && a.tab == checksTab && a.checkView != boothPane && a.checkView != replayPane
+	return a.detailFocus && a.tab == checksTab && (a.checkView == summaryPane || a.checkView == graphPane)
 }
 
 func (a *app) hasCheckJobs() bool {

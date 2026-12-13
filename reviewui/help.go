@@ -26,6 +26,7 @@ var helpGroups = []helpGroup{
 		{"j / k · ↓ / ↑", message{"下 / 上へ移動", "Move down / up"}},
 		{"h / l", message{"一覧 / 詳細", "List / details"}},
 		{helpKey(term.Home) + " / " + helpKey(term.End), message{"先頭 / 末尾へ", "Jump to the first / last row"}},
+		{withCommand('z'), keymap.byAction['z'].description},
 		{"Tab", message{"一覧⇄詳細", "Switch panes"}},
 		{"Ctrl+U / Ctrl+D", message{"半画面上 / 下へ", "Scroll half a page up / down"}},
 		{"Ctrl+B / Ctrl+F", message{"1画面上 / 下へ", "Scroll one page up / down"}},
@@ -42,10 +43,12 @@ var helpGroups = []helpGroup{
 	}},
 	{message{"差分とCI", "Diffs and CI"}, []helpBinding{
 		{"[ / ]", message{"前 / 次のファイルまたは実行", "Previous / next file or workflow run"}},
+		{withCommand(toggleHistory), keymap.byAction[toggleHistory].description},
 		{withCommand(toggleReplay), message{"CIの実行を再生", "Open the CI timeline"}},
 		{"Space · h / l", message{"再生・一時停止 / 前後に移動", "Play or pause / seek in replay"}},
 		{helpKey(toggleGraph), message{"チェックの依存関係を図で見る", "Toggle the workflow dependency graph"}},
 		{"{ / } · Enter", message{"失敗ジョブを選ぶ / ログを開く", "Select failed job / open log"}},
+		{"[e / ]e", message{"ログの前・次のエラーへ", "Previous / next error in log"}},
 		{"/ · n / N", message{"ログを検索 / 次・前の一致", "Find in log / next or previous match"}},
 		{helpKey(toggleBooth), message{"CI実況席を切り替え", "Toggle the CI Booth"}},
 		{helpKey(sendCI), message{"失敗を指定したエージェントに共有", "Send failures to the configured agent"}},
@@ -134,7 +137,7 @@ func (a *app) popupPosition(c *screen.Canvas, width, height int) (int, int) {
 			horizontal(c, 3, bodyTop-2, w-6, rule, base)
 			c.Text(3, bodyTop-2, w-6, caption, style(link, base, true))
 		}
-	} else if (w < splitAt || h < 15) && y <= bodyTop+1 {
+	} else if (a.zoomList() || w < splitAt || h < 15) && y <= bodyTop+1 {
 		a.drawPopupContext(c, y-1, w)
 	}
 	a.mouse.popup = image.Rect(x, y, x+width, y+height)

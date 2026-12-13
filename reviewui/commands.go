@@ -22,7 +22,7 @@ func (a *app) paletteMatches(query string) []binding {
 	}
 	// Only offer commands that can run without leaving the displayed job.
 	var commands []binding
-	for _, key := range []rune{'/', sendCI, 'r', 'o', 'y', toggleLanguage, '?', 'q'} {
+	for _, key := range []rune{'/', sendCI, 'z', 'r', 'o', 'y', toggleLanguage, '?', 'q'} {
 		command := keymap.byAction[key]
 		switch key {
 		case '/':

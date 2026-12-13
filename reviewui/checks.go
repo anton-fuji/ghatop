@@ -19,6 +19,26 @@ func (a *app) currentWorkflow() (review.Workflow, int, int) {
 	return review.Workflow{}, 0, 0
 }
 
+// Pick once, before the first visit. Subsequent visits respect manual selection
+// and refresh keeps tracking the same run even after it turns green.
+func (a *app) chooseInitialWorkflow() {
+	if a.workflowChosen || a.runReplaced {
+		return
+	}
+	pr, _ := a.selectedPR()
+	runs := pr.WorkflowRuns()
+	if len(runs) == 0 {
+		return
+	}
+	a.workflowChosen = true
+	for i, run := range runs {
+		if slices.ContainsFunc(run.Jobs, func(j review.Job) bool { return j.State == review.Failing }) {
+			a.workflowIndex = i
+			return
+		}
+	}
+}
+
 func (a *app) retainWorkflow(previous review.Workflow) {
 	pr, _ := a.selectedPR()
 	for index, workflow := range pr.WorkflowRuns() {
@@ -30,12 +50,14 @@ func (a *app) retainWorkflow(previous review.Workflow) {
 	a.replay = replayState{}
 	a.workflowIndex, a.graphTop, a.checksTop, a.boothTop = 0, 0, 0, 0
 	a.checkChoice, a.revealCheck = "", false
+	a.historyTop = 0
 	a.runReplaced = true
 }
 
 func (a *app) cycleWorkflow(key rune) {
 	_, index, count := a.currentWorkflow()
 	if count > 0 {
+		a.workflowChosen = true
 		a.runReplaced = false
 	}
 	if count < 2 {
@@ -47,6 +69,7 @@ func (a *app) cycleWorkflow(key rune) {
 	}
 	a.replay = replayState{}
 	a.workflowIndex = (index + change) % count
+	a.historyTop = 0
 	a.graphTop, a.checksTop, a.boothTop = 0, 0, 0
 	a.checkChoice, a.revealCheck = "", false
 }
@@ -91,7 +114,16 @@ func (a *app) drawChecks(c *screen.Canvas, x, y, width, height int) {
 		c.Text(x+width-4-hintWidth, y, hintWidth, hint, style(link, base, true))
 	}
 	c.Text(x+2+shift, y, labelWidth, label, style(ink, base, true))
+	if height == 1 && a.checkView == historyPane {
+		c.Fill(x, y, width, 1, style(ink, base, false))
+		a.drawHistory(c, x, y, width, 1, workflow)
+		return
+	}
 	if height < 2 {
+		return
+	}
+	if a.checkView == historyPane {
+		a.drawHistory(c, x, y+1, width, height-1, workflow)
 		return
 	}
 	if a.checkView == replayPane {
@@ -165,6 +197,7 @@ func (a *app) checkLines(workflow review.Workflow, width int) []detailLine {
 		line := detailLine{
 			jobID: job.ID, text: job.Name, fg: ink, bold: job.State == review.Failing,
 			mark: job.State, outcome: job.Outcome, job: true, changed: a.jobChanged(job),
+			running: a.runningJob(job), previous: a.previousMark(job),
 			selected: selected != "" && job.ID == selected,
 		}
 		if line.selected && a.detailFocus {

@@ -98,6 +98,7 @@ func (p preferences) save(path string) {
 func (a *app) resetPreferences() {
 	a.View.Filter = review.DefaultView().Filter
 	a.query = ""
+	a.zoom = zoomState{}
 	a.mouse.preferred = 0
 	a.mouse.cancel()
 	a.resetPagePositions()
