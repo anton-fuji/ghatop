@@ -26,17 +26,7 @@ func (a *app) drawWorkflow(c *screen.Canvas, x, y, width, height int, workflow r
 				revealRow(&a.graphTop, pos.Y, area)
 			}
 			a.graphTop = min(a.graphTop, max(0, layout.Height-area))
-			origin := x + 2 + (width-4-layout.Width)/2
-			for id, pos := range layout.Positions {
-				center := pos.Y - a.graphTop
-				radius := 0
-				if layout.Framed {
-					radius = 1
-				}
-				start, end := max(0, center-radius), min(area, center+radius+1)
-				a.mouse.add(origin+pos.X, graphY+start, layout.Box, end-start, mouseTarget{job: id})
-			}
-			a.drawGraph(c, origin, graphY, area, a.graphTop, workflow.Jobs, layout, a.tr("ステージ", "Stage"), selected)
+			a.paintWorkflow(c, x, graphY, width, area, a.graphTop, workflow, layout, selected)
 			return scrollIndicator(a.graphTop, layout.Height, area)
 		}
 	}
@@ -210,4 +200,43 @@ func (a *app) drawGraph(c *screen.Canvas, x, y, height, top int, jobs []review.J
 			c.Text(col+3, y+row, nameWidth, screen.TailText(job.Name, nameWidth), style(ink, bg, true))
 		}
 	}
+}
+
+// Share geometry and mouse targets between the full graph and the inline map.
+func (a *app) paintWorkflow(c *screen.Canvas, x, graphY, width, area, top int, workflow review.Workflow, layout workflowgraph.Layout, selected string) {
+	origin := x + 2 + (width-4-layout.Width)/2
+	for id, pos := range layout.Positions {
+		center := pos.Y - top
+		radius := 0
+		if layout.Framed {
+			radius = 1
+		}
+		start, end := max(0, center-radius), min(area, center+radius+1)
+		a.mouse.add(origin+pos.X, graphY+start, layout.Box, end-start, mouseTarget{job: id})
+	}
+	a.drawGraph(c, origin, graphY, area, top, workflow.Jobs, layout, a.tr("ステージ", "Stage"), selected)
+}
+
+// Only show a complete dependency map in space left over after the result list.
+// The preview never changes the user's scroll position in the full graph.
+func (a *app) inlineWorkflow(c *screen.Canvas, x, y, w, h int, workflow review.Workflow) {
+	if !workflow.HasGraph || w < 60 || h < 3 || !slices.ContainsFunc(workflow.Jobs, func(j review.Job) bool { return len(j.Needs) > 0 }) {
+		return
+	}
+	area := h - 1
+	layout, ok := workflowgraph.Build(workflow.Jobs, w-4, area)
+	if ok && layout.Framed && layout.Height > area {
+		layout, ok = workflowgraph.Build(workflow.Jobs, w-4, 10)
+	}
+	if !ok || layout.Height > area {
+		return
+	}
+	if area > layout.Height {
+		y++
+	}
+	horizontal(c, x+2, y, w-4, rule, base)
+	label := a.tr(" 依存図  ·  gw 拡大 ", " Dependencies  ·  gw Expand ")
+	c.Text(x+4, y, w-8, label, style(link, base, true))
+	a.mouse.add(x+4, y, screen.TextWidth(label), 1, mouseTarget{key: toggleGraph})
+	a.paintWorkflow(c, x, y+1, w, layout.Height, 0, workflow, layout, a.chosenCheckID(workflow))
 }

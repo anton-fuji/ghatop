@@ -177,6 +177,15 @@ func (v *jobLogView) wrap(log review.JobLog, width int) {
 	v.top = v.rowAt(max(0, line))
 }
 
+// Only flag explicit runner annotations and test failure prefixes. Keep the
+// underlying log and search offsets intact, including wrapped continuations.
+func logErrorLine(line string) bool {
+	line = strings.TrimLeft(line, " \t")
+	return strings.HasPrefix(line, "##[error]") || strings.HasPrefix(line, "::error::") ||
+		strings.HasPrefix(line, "--- FAIL:") || line == "FAIL" || strings.HasPrefix(line, "FAIL\t") ||
+		strings.HasPrefix(line, "panic:") || strings.HasPrefix(line, "Error:")
+}
+
 func (a *app) drawJobLog(c *screen.Canvas) {
 	width, height := c.Size()
 	view := a.jobLog
@@ -188,8 +197,13 @@ func (a *app) drawJobLog(c *screen.Canvas) {
 	if width >= 64 && target.Check.RunID > 0 {
 		label += fmt.Sprintf(a.tr("  ·  実行 %d", "  ·  Run %d"), target.Check.RunID)
 	}
-	c.Text(2, 2, width-4, label, style(link, base, true))
-	c.Text(2, 3, width-4, screen.TailText(target.Check.Name, width-4), style(ink, base, true))
+	left := 2
+	if width >= splitAt && height >= 15 {
+		left = 4
+		c.Text(2, 3, 1, "×", style(red, base, true))
+	}
+	c.Text(left, 2, width-2-left, label, style(link, base, true))
+	c.Text(left, 3, width-2-left, screen.TailText(target.Check.Name, width-2-left), style(ink, base, true))
 	data, loaded := a.pages[view.key()]
 	switch {
 	case !loaded:
@@ -217,7 +231,7 @@ func (a *app) drawJobLog(c *screen.Canvas) {
 		flag := a.tr("途中省略", "Truncated")
 		c.Text(width-screen.TextWidth(flag)-2, 2, screen.TextWidth(flag), flag, style(yellow, base, true))
 	}
-	c.Text(2, 4, width-4, step, style(yellow, base, false))
+	c.Text(left, 4, width-2-left, step, style(yellow, base, false))
 	digits := len(strconv.Itoa(len(log.Lines)))
 	textX := digits + 6
 	view.wrap(log, max(2, width-textX-2))
@@ -225,19 +239,36 @@ func (a *app) drawJobLog(c *screen.Canvas) {
 	view.top = min(view.top, max(0, len(view.rows)-page))
 	for i, row := range view.rows[view.top:min(view.top+page, len(view.rows))] {
 		y := logBodyTop + i
+		isError := logErrorLine(log.Lines[row.line])
 		bg := base
+		tone := muted
+		if isError {
+			tone = red
+		}
 		if view.match == row.line {
 			bg = selectionBG
 			c.Fill(2, y, width-4, 1, style(ink, bg, false))
 			c.Text(2, y, 1, "›", style(link, bg, true))
-		} else if log.FailedLine == row.line && row.first {
-			c.Text(2, y, 1, "×", style(red, bg, true))
 		}
 		if row.first {
-			c.Text(4, y, digits, fmt.Sprintf("%*d", digits, row.line+1), style(muted, bg, false))
+			markerX := 2
+			if view.match == row.line {
+				markerX++
+			}
+			if isError {
+				c.Text(markerX, y, 1, "!", style(red, bg, true))
+			} else if log.FailedLine == row.line {
+				c.Text(markerX, y, 1, "×", style(red, bg, true))
+			}
+		}
+		if width >= 64 {
+			c.Text(textX-2, y, 1, "│", style(rule, bg, false))
+		}
+		if row.first {
+			c.Text(4, y, digits, fmt.Sprintf("%*d", digits, row.line+1), style(tone, bg, isError))
 		} else {
 			c.Text(4, y, 1, "↳", style(muted, bg, false))
 		}
-		c.Text(textX, y, width-textX-2, row.text, style(ink, bg, false))
+		c.Text(textX, y, width-textX-2, row.text, style(ink, bg, isError || view.match == row.line))
 	}
 }

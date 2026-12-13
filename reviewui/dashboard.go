@@ -145,8 +145,9 @@ func (a *app) drawCheckMeter(c *screen.Canvas, x, y, w, h, count int) {
 		if row.n > 0 {
 			n = max(n, 1)
 		}
-		c.Text(x+13, line, n, strings.Repeat("━", n), style(row.fg, base, true))
-		c.Text(x+13+n, line, cells-n, strings.Repeat("┄", cells-n), style(rule, base, false))
+		// A quiet, dotted track keeps the distribution readable without color.
+		c.Text(x+13, line, n, strings.Repeat("▰", n), style(row.fg, base, true))
+		c.Text(x+13+n, line, cells-n, strings.Repeat("·", cells-n), style(rule, base, false))
 		c.Text(x+w-2-digits, line, digits, fmt.Sprintf("%*d", digits, row.n), style(row.fg, base, true))
 	}
 }

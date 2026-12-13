@@ -49,6 +49,12 @@ func (a *app) drawList(c *screen.Canvas, x, y, w, height int, prs []review.PR) {
 		label, hint := a.emptyPRList(hidden)
 		if a.dashboard() {
 			center := y + height/2
+			if height >= 11 && a.allPassing() {
+				center++
+				for i, line := range []string{"      ○─●", "  ╭───╯╮ ", " ( •  • )", "  ╰─✓──╯ "} {
+					c.Text(x+(w-screen.TextWidth(line))/2, center-5+i, w-4, line, style(green, base, true))
+				}
+			}
 			c.Text(x+(w-screen.TextWidth(label))/2, center, w-4, label, style(ink, base, true))
 			if hint == "" {
 				hint = a.tr("r 再取得", "r Refresh")
@@ -174,11 +180,34 @@ func (a *app) drawPRListRow(c *screen.Canvas, x, y, w, stride int, pr review.PR)
 	if stride == 3 {
 		drawCheckPreview(c, x+4, y+2, w-5, bg, pr)
 	}
-	if a.dashboard() && len(pr.Checks) > 0 && len(pr.Checks) <= min(10, w-7-screen.TextWidth(meta)) {
-		for i, check := range pr.Checks {
-			mark, fg := jobMark(review.Job{State: check.State, Outcome: check.Outcome})
-			c.Text(x+w-1-len(pr.Checks)+i, y+1, 1, mark, style(fg, bg, true))
+	if a.dashboard() && len(pr.Checks) > 0 {
+		a.drawCheckCounts(c, x+w-1, y+1, w-7-screen.TextWidth(meta), bg, pr.Checks)
+	}
+}
+
+// Keep the whole breakdown together. When space is tight the PR state
+// marker is still visible, and the author's name keeps its full width.
+func (a *app) drawCheckCounts(c *screen.Canvas, end, y, available, bg int, checks []review.Check) {
+	var counts checkCounts
+	counts.add(checks)
+	rows := a.countRows(counts)
+	width := -1
+	for _, r := range rows {
+		if r.n > 0 {
+			width += 2 + len(fmt.Sprint(r.n))
 		}
+	}
+	if width > available {
+		return
+	}
+	x := end - width
+	for _, r := range rows {
+		if r.n == 0 {
+			continue
+		}
+		value := fmt.Sprint(r.n)
+		c.Text(x, y, 1+len(value), r.mark+value, style(r.fg, bg, true))
+		x += 2 + len(value)
 	}
 }
 
@@ -233,4 +262,11 @@ func (a *app) drawCICounts(c *screen.Canvas, width, headingWidth int) {
 		c.Text(x, 1, segmentWidth, segment, style(stateColor(states[i]), chrome, true))
 		x += segmentWidth
 	}
+}
+
+func (a *app) allPassing() bool {
+	if a.query != "" || a.View.Filter != review.Failing || len(a.prs) == 0 || a.lastRefresh.IsZero() || a.refreshFailed || a.loading {
+		return false
+	}
+	return !slices.ContainsFunc(a.prs, func(pr review.PR) bool { return pr.State() != review.Passing })
 }

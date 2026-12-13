@@ -108,3 +108,20 @@ func TestLogPaletteKeepsJobUntilCommandExecutes(t *testing.T) {
 		t.Fatal("quit should require Enter")
 	}
 }
+
+func TestJobLogErrorGutterAndSearch(t *testing.T) {
+	a := mouseApp()
+	a.openTab(checksTab)
+	a.openJobLog()
+	a.pages = map[pageKey]pageData{a.jobLog.key(): {log: review.JobLog{FailedLine: 0, Lines: []string{"Run tests", "--- FAIL: TestJob", "##[error]Process failed", "expected FAIL: string"}}}}
+	got := dashboardText(t, a)
+	for _, want := range []string{"× 1│", "! 2│", "! 3│", "  4│"} {
+		if !strings.Contains(got, want) {
+			t.Fatal(got)
+		}
+	}
+	a.searchJobLog("TestJob")
+	if got := dashboardText(t, a); !strings.Contains(got, "›!2│") {
+		t.Fatal(got)
+	}
+}

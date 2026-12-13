@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/anton-fuji/ghatop/review"
 	"github.com/anton-fuji/ghatop/screen"
@@ -59,7 +60,7 @@ func TestDashboardChangeMeterAndFailureOverflow(t *testing.T) {
 		{Name: "windows", State: review.Failing},
 	}}}
 	got := dashboardText(t, &a)
-	for _, want := range []string{"linux +1", "+100  −1  ━━━━━━━─", "××"} {
+	for _, want := range []string{"linux +1", "+100  −1  ━━━━━━━─", "×2"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("missing %q in %s", want, got)
 		}
@@ -111,5 +112,74 @@ func TestModePreservesShortcutsAndBranch(t *testing.T) {
 			}
 			a.prompt = noPrompt
 		}
+	}
+}
+
+func TestOverviewActionTargets(t *testing.T) {
+	for _, tc := range []struct {
+		key  rune
+		pane checkPane
+	}{{'4', summaryPane}, {toggleGraph, graphPane}, {toggleReplay, replayPane}} {
+		a := mouseApp()
+		clicked := false
+		for _, target := range a.mouse.targets {
+			if target.key == tc.key && target.area.Min.Y > 6 && target.area.Min.Y < a.height-3 {
+				clickAt(t, a, target.area.Min, 100)
+				clicked = true
+				break
+			}
+		}
+		if !clicked || !a.detailFocus || a.tab != checksTab || a.checkView != tc.pane || a.selected != 1 {
+			t.Fatalf("action %d did not open requested pane", tc.key)
+		}
+	}
+}
+
+func TestInlineMapFitsAndTargetsSelectedRun(t *testing.T) {
+	a := mouseApp()
+	checks := a.prs[0].Checks
+	a.prs[0].Workflows = []review.Workflow{{Name: "CI", HasGraph: true, Jobs: []review.Job{
+		{ID: "build", Name: "build", State: review.Passing},
+		{ID: "test", Name: "test", Needs: []string{"build"}, State: review.Failing, Checks: checks[:1]},
+		{ID: "lint", Name: "lint", Needs: []string{"build"}, State: review.Failing, Checks: checks[1:2]},
+	}}}
+	a.openTab(checksTab)
+	a.graphTop = 7
+	got := dashboardText(t, a)
+	if !strings.Contains(got, "gw Expand") || !strings.Contains(got, "Stage 2") || a.graphTop != 7 {
+		t.Fatal(got)
+	}
+	for _, target := range a.mouse.targets {
+		if target.job == "lint" && target.area.Dy() == 3 {
+			clickAt(t, a, target.area.Min, 100)
+			clickAt(t, a, target.area.Min, 230)
+			break
+		}
+	}
+	if a.jobLog == nil || a.jobLog.target().Check.JobID != 2 {
+		t.Fatal("inline graph selected wrong log")
+	}
+	a.handleJobLogKey(27)
+	a.height = 15
+	if got := dashboardText(t, a); strings.Contains(got, "gw Expand") || !strings.Contains(got, "lint") {
+		t.Fatal(got)
+	}
+}
+
+func TestDashboardCountsAndAllPassing(t *testing.T) {
+	a := mouseApp()
+	if got := dashboardText(t, a); !strings.Contains(got, "×2 ✓1") {
+		t.Fatal(got)
+	}
+	a.lastRefresh = time.Now()
+	for i := range a.prs {
+		a.prs[i].Checks = a.prs[i].Checks[2:]
+	}
+	if got := dashboardText(t, a); !strings.Contains(got, "○─●") || !strings.Contains(got, "No failed checks") {
+		t.Fatal(got)
+	}
+	a.prs[0].Checks[0].State = review.Pending
+	if strings.Contains(dashboardText(t, a), "○─●") {
+		t.Fatal("pending job displayed as all passing")
 	}
 }

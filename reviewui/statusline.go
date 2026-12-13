@@ -45,6 +45,9 @@ func (a *app) mode() (string, int) {
 func (a *app) drawMode(c *screen.Canvas, y, available int) int {
 	name, fg := a.mode()
 	tag := " " + name + " "
+	if available >= len(tag)+4 {
+		tag = " " + name + "  "
+	}
 	if available < len(tag)+2 {
 		// When the shortcut row fills up, use the gap before the header hints.
 		end := a.headerEnd
@@ -58,7 +61,7 @@ func (a *app) drawMode(c *screen.Canvas, y, available int) int {
 		return 2
 	}
 	c.Text(1, y, len(tag), tag, style(fg, active, true))
-	c.Text(1+len(tag), y, 1, "▏", style(fg, chrome, true))
+	c.Text(1+len(tag), y, 1, "│", style(fg, chrome, true))
 	return len(tag) + 4
 }
 
@@ -84,6 +87,17 @@ func (a *app) drawStatusLine(c *screen.Canvas, keys string) {
 	}
 	width := screen.TextWidth(label)
 	if width > 0 && x+keyWidth+3+width <= w-2 {
-		c.Text(w-2-width, y, width, label, style(fg, chrome, true))
+		right := w - 2 - width
+		c.Text(right, y, width, label, style(fg, chrome, true))
+		if right-x-keyWidth >= 5 {
+			c.Text(right-3, y, 1, "│", style(rule, chrome, false))
+		}
+		if a.Agent != "" && right-x-keyWidth >= 15 {
+			tag := "AGENT"
+			if a.WatchCI > 0 {
+				tag = "WATCH"
+			}
+			c.Text(right-10, y, len(tag), tag, style(link, chrome, true))
+		}
 	}
 }

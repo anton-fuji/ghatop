@@ -120,6 +120,10 @@ func (a *app) drawChecks(c *screen.Canvas, x, y, width, height int) {
 			lines = append(lines, notice)
 		}
 		a.drawDetailRows(c, x, y+1, width, height-1, lines, top)
+		if a.checkView == summaryPane && a.detailFocus {
+			used := 1 + len(lines)
+			a.inlineWorkflow(c, x, y+used, width, height-used, workflow)
+		}
 		indicator = scrollIndicator(*top, len(lines), height-1)
 	}
 	a.revealCheck = false
