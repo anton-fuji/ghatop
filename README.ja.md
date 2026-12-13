@@ -23,7 +23,7 @@
 </p>
 
 <p align="center">
-  <a href="assets/ghatop-demo-ja.gif"><img src="assets/ghatop-demo-ja.gif" width="100%" alt="ghatop の操作デモ。PR 一覧からチェック結果と失敗ログを開き、依存図を確認して実行の流れを再生します。"></a>
+  <a href="assets/ghatop-demo-ja.gif"><img src="assets/ghatop-demo-ja.gif" width="100%" alt="ghatop の操作デモ。PR #128 の依存図とログで結合テストの失敗原因を調べ、直近8回の結果を比較してからワークフローを再生します。"></a>
 </p>
 
 ## デモの起動

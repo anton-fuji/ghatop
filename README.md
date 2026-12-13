@@ -23,7 +23,7 @@
 </p>
 
 <p align="center">
-  <a href="assets/ghatop-demo.gif"><img src="assets/ghatop-demo.gif" width="100%" alt="ghatop demo showing a failed PR check, its test log, the dependency graph, and a replay of the workflow."></a>
+  <a href="assets/ghatop-demo.gif"><img src="assets/ghatop-demo.gif" width="100%" alt="ghatop demo tracing a failed integration test on PR #128 through the dependency graph and job log, comparing eight runs, and replaying the workflow."></a>
 </p>
 
 ## Quick start
