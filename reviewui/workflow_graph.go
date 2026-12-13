@@ -36,7 +36,7 @@ func (a *app) drawWorkflow(c *screen.Canvas, x, y, width, height int, workflow r
 				start, end := max(0, center-radius), min(area, center+radius+1)
 				a.mouse.add(origin+pos.X, graphY+start, layout.Box, end-start, mouseTarget{job: id})
 			}
-			drawGraph(c, origin, graphY, area, a.graphTop, workflow.Jobs, layout, a.tr("ステージ", "Stage"), selected)
+			a.drawGraph(c, origin, graphY, area, a.graphTop, workflow.Jobs, layout, a.tr("ステージ", "Stage"), selected)
 			return scrollIndicator(a.graphTop, layout.Height, area)
 		}
 	}
@@ -59,12 +59,13 @@ func (a *app) drawCompactWorkflow(c *screen.Canvas, x, y, width, height int, wor
 		color    int
 		owner    review.Job
 		selected bool
+		changed  bool
 	}
 	var rows []row
 	selected := a.chosenCheckID(workflow)
 	for _, job := range jobs {
 		mark, color := jobMark(job)
-		rows = append(rows, row{id: job.ID, name: job.Name, mark: mark, color: color, selected: selected != "" && job.ID == selected})
+		rows = append(rows, row{changed: a.jobChanged(job), id: job.ID, name: job.Name, mark: mark, color: color, selected: selected != "" && job.ID == selected})
 		for _, need := range job.Needs {
 			name := names[need]
 			if name == "" {
@@ -91,6 +92,9 @@ func (a *app) drawCompactWorkflow(c *screen.Canvas, x, y, width, height int, wor
 		mark, color := jobMark(owner)
 		c.Fill(x, y, width, 1, style(ink, chrome, false))
 		c.Text(x, y, 1, mark, style(color, chrome, true))
+		if a.jobChanged(owner) {
+			c.Text(x-1, y, 1, "✦", style(yellow, chrome, true))
+		}
 		c.Text(x+2, y, width-2, screen.TailText(owner.Name, width-2), style(ink, chrome, true))
 		y++
 		height--
@@ -105,6 +109,9 @@ func (a *app) drawCompactWorkflow(c *screen.Canvas, x, y, width, height int, wor
 			c.Fill(x, y+i, width, 1, style(ink, bg, false))
 			c.Text(x+1, y+i, 1, "›", style(link, bg, true))
 		}
+		if row.changed {
+			c.Text(x-1, y+i, 1, "✦", style(yellow, bg, true))
+		}
 		c.Text(x, y+i, 1, row.mark, style(row.color, bg, true))
 		if row.owner.ID != "" {
 			fg = muted
@@ -114,7 +121,7 @@ func (a *app) drawCompactWorkflow(c *screen.Canvas, x, y, width, height int, wor
 	return scrollIndicator(a.graphTop, len(rows), height)
 }
 
-func drawGraph(c *screen.Canvas, x, y, height, top int, jobs []review.Job, layout workflowgraph.Layout, stageLabel, selected string) {
+func (a *app) drawGraph(c *screen.Canvas, x, y, height, top int, jobs []review.Job, layout workflowgraph.Layout, stageLabel, selected string) {
 	glyphs := [...]string{" ", "│", "│", "│", "─", "┘", "┐", "┤", "─", "└", "┌", "├", "─", "┴", "┬", "┼"}
 	if top == 0 {
 		for stage, col := range layout.Stages {
@@ -152,6 +159,9 @@ func drawGraph(c *screen.Canvas, x, y, height, top int, jobs []review.Job, layou
 					c.Text(col, y+row, 1, "▎", style(link, bg, true))
 				}
 				c.Text(col+1, y+row, 1, mark, style(color, bg, true))
+				if a.jobChanged(job) {
+					c.Text(col+2, y+row, 1, "✦", style(yellow, bg, true))
+				}
 				c.Text(col+3, y+row, layout.Box-4, job.Name, style(ink, bg, true))
 			}
 			continue
@@ -183,10 +193,21 @@ func drawGraph(c *screen.Canvas, x, y, height, top int, jobs []review.Job, layou
 			c.Text(col, y+row, 1, start, edgeStyle)
 			c.Text(col+layout.Box-1, y+row, 1, end, edgeStyle)
 			c.Text(col+1, y+row, 1, mark, style(color, bg, true))
+			if a.jobChanged(job) {
+				slot := col + 2
+				if focused {
+					slot = col + layout.Box - 2
+				}
+				c.Text(slot, y+row, 1, "✦", style(yellow, bg, true))
+			}
 			if focused {
 				c.Text(col+2, y+row, 1, "›", style(link, bg, true))
 			}
-			c.Text(col+3, y+row, layout.Box-4, screen.TailText(job.Name, layout.Box-4), style(ink, bg, true))
+			nameWidth := layout.Box - 4
+			if focused && a.jobChanged(job) {
+				nameWidth--
+			}
+			c.Text(col+3, y+row, nameWidth, screen.TailText(job.Name, nameWidth), style(ink, bg, true))
 		}
 	}
 }

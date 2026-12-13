@@ -2,6 +2,7 @@ package reviewui
 
 import (
 	"strings"
+	"time"
 
 	"github.com/anton-fuji/ghatop/internal/term"
 	"github.com/anton-fuji/ghatop/screen"
@@ -74,6 +75,8 @@ func (a *app) footerStatus(w int) string {
 		status = a.tr("Ctrl+W + h 一覧   l 詳細   w 切替", "Ctrl+W + h list   l details   w switch")
 	case a.editing:
 		status = a.tr("画面を編集中 · 一覧は操作できます", "Editing view · navigation is available")
+	case a.poll.limited(time.Now()):
+		status = a.limitNotice(w, time.Now())
 	case a.loading:
 		status = a.refreshStatus(w)
 	case a.jobLog == nil && a.tab == checksTab && a.runReplaced:

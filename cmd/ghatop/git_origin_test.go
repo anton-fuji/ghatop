@@ -46,7 +46,7 @@ func TestCLIOriginAndRefreshDefaults(t *testing.T) {
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	t.Chdir(root)
 	opts, err := parseArgs(nil)
-	if err != nil || opts.View.Source != "demo" || opts.RefreshInterval != 0 {
+	if err != nil || opts.RememberView || opts.View.Source != "demo" || opts.RefreshInterval != 0 {
 		t.Fatalf("outside Git: view=%+v refresh=%s error=%v", opts.View, opts.RefreshInterval, err)
 	}
 	if _, err := parseArgs([]string{"github"}); err == nil || !strings.Contains(err.Error(), "--repo OWNER/REPO") {
@@ -80,7 +80,7 @@ func TestCLIOriginAndRefreshDefaults(t *testing.T) {
 		{[]string{"github", "--repo", "other/explicit", "--refresh", "9s"}, "other/explicit", "requested", 9 * time.Second},
 	} {
 		opts, err := parseArgs(tc.args)
-		if err != nil || opts.View.Source != "github" || opts.View.Repo != tc.repo || opts.View.Scope != tc.scope ||
+		if err != nil || !opts.RememberView || opts.View.Source != "github" || opts.View.Repo != tc.repo || opts.View.Scope != tc.scope ||
 			opts.RefreshInterval != tc.refresh {
 			t.Errorf("%v: view=%+v refresh=%s error=%v", tc.args, opts.View, opts.RefreshInterval, err)
 		}
@@ -111,7 +111,7 @@ func TestCLIOpenGitHubViewRefreshesByDefault(t *testing.T) {
 		t.Fatal(err)
 	}
 	opts, err := parseArgs([]string{"open", path})
-	if err != nil || opts.RefreshInterval != 30*time.Second || opts.View.Repo != view.Repo {
+	if err != nil || opts.RememberView || opts.RefreshInterval != 30*time.Second || opts.View.Repo != view.Repo {
 		t.Fatalf("open GitHub view: view=%+v refresh=%s error=%v", opts.View, opts.RefreshInterval, err)
 	}
 }

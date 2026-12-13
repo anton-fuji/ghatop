@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
-	"os/exec"
 	"path"
 	"strconv"
 	"strings"
@@ -79,7 +78,7 @@ func LoadWorkflow(ctx context.Context, repo string, workflow Workflow) (Workflow
 		return workflow, fmt.Errorf("invalid workflow run")
 	}
 	prefix := "repos/" + repo
-	data, err := exec.CommandContext(ctx, "gh", "api", fmt.Sprintf("%s/actions/runs/%d", prefix, workflow.RunID)).Output()
+	data, err := runGitHubRead(ctx, "api", fmt.Sprintf("%s/actions/runs/%d", prefix, workflow.RunID))
 	if err != nil {
 		return workflow, fmt.Errorf("read Actions run: %w", err)
 	}
@@ -106,7 +105,7 @@ func LoadWorkflow(ctx context.Context, repo string, workflow Workflow) (Workflow
 		return workflow, fmt.Errorf("workflow revision unavailable")
 	}
 	endpoint := prefix + "/contents/.github/workflows/" + url.PathEscape(path.Base(file)) + "?ref=" + revision
-	content, err := exec.CommandContext(ctx, "gh", "api", endpoint, "-H", "Accept: application/vnd.github.raw+json").Output()
+	content, err := runGitHubRead(ctx, "api", endpoint, "-H", "Accept: application/vnd.github.raw+json")
 	if err != nil {
 		return workflow, fmt.Errorf("read workflow file: %w", err)
 	}

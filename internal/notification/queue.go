@@ -147,6 +147,13 @@ func (e *Engine) take(prs []review.PR) (ready []task, skip Skip) {
 		if len(b.failures) == 0 {
 			continue
 		}
+		if e.agent == "auto" {
+			// Start tracking before the send: CI may recover while hc is busy.
+			if e.history == nil {
+				e.history = make(map[int]savedRoute)
+			}
+			e.history[b.number] = savedRoute{Agent: b.agent, SHA: pr.HeadOID}
+		}
 		e.active[b.agent] = b
 		ready = append(ready, task{b, pr})
 	}

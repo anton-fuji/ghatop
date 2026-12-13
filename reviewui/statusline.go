@@ -47,7 +47,7 @@ func (a *app) drawMode(c *screen.Canvas, y, available int) int {
 	tag := " " + name + " "
 	if available < len(tag)+2 {
 		// When the shortcut row fills up, use the gap before the header hints.
-		end := a.width - 2 - screen.TextWidth(a.headerHint()) - 1
+		end := a.headerEnd
 		start := 2 + screen.TextWidth(a.sourceLabel())
 		if a.width >= splitAt {
 			start += 2

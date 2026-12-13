@@ -160,7 +160,7 @@ func (a *app) checkLines(workflow review.Workflow, width int) []detailLine {
 	for _, job := range jobs {
 		line := detailLine{
 			jobID: job.ID, text: job.Name, fg: ink, bold: job.State == review.Failing,
-			mark: job.State, outcome: job.Outcome, job: true,
+			mark: job.State, outcome: job.Outcome, job: true, changed: a.jobChanged(job),
 			selected: selected != "" && job.ID == selected,
 		}
 		if line.selected && a.detailFocus {

@@ -53,6 +53,7 @@ func Run(ctx context.Context, opts Options) error {
 		return err
 	}
 	defer terminal.Close()
+	defer a.restorePreferences()()
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	events := terminal.Events(ctx)

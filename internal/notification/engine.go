@@ -72,18 +72,29 @@ func (e *Engine) UpdateRoutes(prs []review.PR, agents map[int]string, discoveryE
 		if !exists {
 			continue
 		}
-		passing := pr.State() == review.Passing
-		if passing && !h.Recovered {
+		// A pending rerun or commit can finish green without ever failing.
+		// Only observing another failure arms the next recovery notice.
+		state := pr.State()
+		switch {
+		case state == review.Passing && !h.Recovered:
 			h.Recovered = true
 			h.Status = recoveredStatus
 			recovered = append(recovered, pr.Number)
-		} else if !passing && (pr.HeadOID != h.SHA || h.Recovered) {
-			h.Recovered = false
-			h.Status = newCommit
-			if pr.HeadOID == h.SHA {
+		case state == review.Passing:
+			if h.Status == newCommit || h.Status == rerun {
+				h.Status = Status{}
+			}
+		default:
+			if pr.HeadOID != h.SHA {
+				h.Status = newCommit
+			} else if h.Recovered {
 				h.Status = rerun
 			}
+			if state == review.Failing {
+				h.Recovered = false
+			}
 		}
+		h.SHA = pr.HeadOID
 		e.history[pr.Number] = h
 	}
 	return recovered

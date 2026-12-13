@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 	"strings"
+	"time"
 
 	"github.com/anton-fuji/ghatop/screen"
 )
@@ -85,6 +86,12 @@ func (a *app) branchInBorder() bool {
 
 func (a *app) frame() *screen.Canvas {
 	w, h := a.width, a.height
+	now := time.Now()
+	for id, until := range a.changedChecks {
+		if !now.Before(until) {
+			delete(a.changedChecks, id)
+		}
+	}
 	a.mouse.beginFrame()
 	a.replay.track = image.Rectangle{}
 	canvas := screen.New(w, h, nil)
@@ -166,8 +173,21 @@ func (a *app) drawHeader(c *screen.Canvas, count int) {
 		start += 2
 	}
 	const brand = "ghatop"
-	c.Text(start, 0, len(brand), brand, style(link, active, true))
-	c.Text(start+len(brand), 0, repoWidth-len(brand)-start+2, strings.TrimPrefix(source, brand), style(ink, chrome, false))
+	repoWidth = a.drawSync(c, start, repoWidth, source, time.Now())
+	a.headerEnd = repoWidth + 2
+	space := repoWidth - start + 2
+	if a.View.Source == "github" && screen.TextWidth(source) > space {
+		_, name, _ := strings.Cut(a.View.Repo, "/")
+		if len(brand)+1+screen.TextWidth(name) > space {
+			c.Text(start, 0, space, screen.TailText(a.View.Repo, space), style(ink, chrome, true))
+		} else {
+			c.Text(start, 0, len(brand), brand, style(link, active, true))
+			c.Text(start+len(brand)+1, 0, space-len(brand)-1, screen.TailText(a.View.Repo, space-len(brand)-1), style(ink, chrome, false))
+		}
+	} else {
+		c.Text(start, 0, len(brand), brand, style(link, active, true))
+		c.Text(start+len(brand), 0, space-len(brand), strings.TrimPrefix(source, brand), style(ink, chrome, false))
+	}
 	if a.detailFocus || a.titleOpen || a.jobLog != nil {
 		horizontal(c, 0, 1, w, rule, base)
 		return

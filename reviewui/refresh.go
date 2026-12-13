@@ -34,8 +34,9 @@ func (a *app) applyRefresh(result fetchResult, pending pageKey) bool {
 		clear(a.pages)
 		cancel = true
 	}
-	a.prs = result.prs
 	a.lastRefresh = time.Now()
+	a.trackChanges(result.prs, a.lastRefresh)
+	a.prs = result.prs
 	a.status = message{}
 	if _, found := a.selectedPR(); !reading || !found {
 		a.reconcile()

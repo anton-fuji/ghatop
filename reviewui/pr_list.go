@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/anton-fuji/ghatop/review"
 	"github.com/anton-fuji/ghatop/screen"
@@ -82,6 +83,8 @@ func (a *app) drawList(c *screen.Canvas, x, y, w, height int, prs []review.PR) {
 
 func (a *app) emptyPRList(hidden int) (label, hint string) {
 	switch {
+	case a.lastRefresh.IsZero() && a.poll.limited(time.Now()):
+		return a.tr("API制限中", "Rate limited"), a.limitNotice(a.width, time.Now())
 	case a.lastRefresh.IsZero():
 		if a.loading {
 			return a.label(loadingPRs), ""

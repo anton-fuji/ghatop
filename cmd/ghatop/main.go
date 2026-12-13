@@ -25,6 +25,7 @@ const usage = `Usage:
 
 GitHub repo: Without --repo, use the checkout's GitHub origin.
              Bare ghatop uses scope all; ghatop github uses requested.
+             Both remember the filter and pane width per repo on exit.
 Refresh:   --refresh 30s (GitHub views by default)
            Use 0 to disable or an interval of at least 5s.
 GitHub CI: --agent SESSION|auto [--watch-ci 30s]
@@ -97,6 +98,7 @@ func parseArgs(args []string) (reviewui.Options, error) {
 	case "demo":
 	case "github":
 		opts.View.Source = "github"
+		opts.RememberView = true
 	case "open":
 		if len(args) == 0 || args[0] == "" {
 			return opts, errors.New("open requires a view file")

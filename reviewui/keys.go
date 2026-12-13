@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/anton-fuji/ghatop/internal/term"
@@ -75,6 +76,9 @@ func (a *app) handleKey(ctx context.Context, key rune, refresh func(bool), edit 
 		a.manualCI(ctx, delivered)
 	case key == toggleLanguage:
 		a.toggleLocale()
+	case key == 'r' && a.poll.limited(time.Now()):
+		// Keep a cached job log visible while requests are paused.
+		return false
 	case a.jobLog != nil:
 		a.handleJobLogKey(key)
 	default:

@@ -1,7 +1,6 @@
 package review
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -77,6 +76,9 @@ func ReadJobLog(ctx context.Context, view View, check Check) (JobLog, error) {
 		// failure. In that case, request the failed step on its own.
 		stepLog, _, err := readRawJobLog(ctx, fmt.Sprintf("%s/steps/%d/logs", endpoint, failed.Number),
 			"-H", "X-GitHub-Api-Version: 2026-03-10")
+		if _, blocked := RateLimitReset(err); blocked {
+			return JobLog{}, err
+		}
 		if err == nil && len(stepLog) != 0 {
 			log = formatJobLog(string(stepLog), failed, true)
 			if len(log.Lines) > 0 && log.FailedLine < 0 {
@@ -107,7 +109,7 @@ func readJobLogEndpoint(ctx context.Context, endpoint string, limit int, rawLog 
 	cmd := exec.CommandContext(commandCtx, "gh", args...)
 	cmd.Env = append(cmd.Environ(), "GH_PROMPT_DISABLED=1")
 	cmd.WaitDelay = time.Second
-	var stderr jobLogDiagnostic
+	var stderr ghDiagnostic
 	cmd.Stderr = &stderr
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
@@ -133,17 +135,13 @@ func readJobLogEndpoint(ctx context.Context, endpoint string, limit int, rawLog 
 	if limited {
 		return data[:limit], true, stderr.String(), nil
 	}
+	if waitErr != nil {
+		if limit := githubLimit(ctx, "core", stderr.String(), data); limit != nil {
+			return nil, false, "", limit
+		}
+	}
 	return data, false, stderr.String(), waitErr
 }
-
-type jobLogDiagnostic struct{ buffer bytes.Buffer }
-
-func (d *jobLogDiagnostic) Write(p []byte) (int, error) {
-	_, _ = d.buffer.Write(p[:min(len(p), 4096-d.buffer.Len())])
-	return len(p), nil
-}
-
-func (d *jobLogDiagnostic) String() string { return d.buffer.String() }
 
 func firstFailedStep(steps []jobLogStep) jobLogStep {
 	var first jobLogStep

@@ -21,6 +21,10 @@ func (p *pageLoader) cancel() {
 }
 
 func (p *pageLoader) sync(ctx context.Context, a *app) {
+	if a.poll.limited(time.Now()) {
+		p.cancel()
+		return
+	}
 	key, fetch := a.pageRequest()
 	if _, cached := a.pages[key]; fetch == nil || cached {
 		p.cancel()

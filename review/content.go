@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os/exec"
 	"slices"
 	"strings"
 	"time"
@@ -95,12 +94,4 @@ func validateContentSource(view View, number int) error {
 		return fmt.Errorf("invalid GitHub repository")
 	}
 	return nil
-}
-
-func runGitHubRead(ctx context.Context, args ...string) ([]byte, error) {
-	out, err := exec.CommandContext(ctx, "gh", args...).Output()
-	if err != nil {
-		return nil, fmt.Errorf("read GitHub PR: %w", err)
-	}
-	return out, nil
 }

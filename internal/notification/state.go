@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/anton-fuji/ghatop/review"
 )
@@ -44,19 +45,21 @@ type savedRoute struct {
 }
 
 type snapshot struct {
-	Version  int
-	Baseline bool
-	Seen     map[string]struct{}
-	Pinned   map[string]string
-	History  map[int]savedRoute
-	Manual   []savedReport
-	InFlight map[string]struct{}
+	Version     int
+	Baseline    bool
+	Seen        map[string]struct{}
+	Pinned      map[string]string
+	History     map[int]savedRoute
+	Manual      []savedReport
+	InFlight    map[string]struct{}
+	AbsentSince map[string]int64 `json:",omitempty"`
 }
 
 type stateFile struct {
 	lock        *os.File
 	path        string
 	previous    []byte
+	absentSince map[string]int64
 	pending     []savedReport
 	interrupted bool
 	err         error
@@ -136,6 +139,7 @@ func (file *stateFile) load(e *Engine) error {
 	file.interrupted = len(saved.InFlight) > 0
 	file.previous = data
 	file.pending = saved.Manual
+	file.absentSince = saved.AbsentSince
 	e.seen, e.baseline = saved.Seen, saved.Baseline
 	e.pinned, e.history = saved.Pinned, saved.History
 	return nil
@@ -148,6 +152,7 @@ func (e *Engine) ResumeManual(prs []review.PR) (interrupted, canceled bool) {
 	if file == nil {
 		return
 	}
+	e.pruneHistory(prs, time.Now())
 	interrupted = file.interrupted
 	file.interrupted = false
 	if len(file.pending) == 0 || e.discoveryFailed {
@@ -184,7 +189,8 @@ func (e *Engine) checkpoint() bool {
 	saved := snapshot{
 		Version: 1, Baseline: e.baseline, Seen: e.seen,
 		Pinned: e.pinned, History: e.history, InFlight: make(map[string]struct{}),
-		Manual: append([]savedReport(nil), file.pending...),
+		Manual:      append([]savedReport(nil), file.pending...),
+		AbsentSince: file.absentSince,
 	}
 	if saved.History == nil {
 		saved.History = make(map[int]savedRoute)

@@ -62,11 +62,32 @@ Switch to the repository you want to review and choose a command. The interface 
 
 Without `--repo`, ghatop uses the checkout’s GitHub `origin`. It fetches successive pages automatically. Outside a Git checkout, running `ghatop` opens the demo.
 
-**The list initially shows only PRs with failed checks.** If the filter hides any PRs, the list shows how many. Press `f` once to see all fetched PRs.
+**The first time you open a repository, the list shows only PRs with failed checks.** The list shows how many PRs the filter hides. Press `f` once from this initial view to see all fetched PRs. Subsequent sessions restore the last filter and pane width.
 
 The header counts PRs by CI status. When space permits, a separate meter below the list counts individual checks.
 
 GitHub data refreshes every 30 seconds. Press `r` to refresh now. Use `ghatop github --refresh 10s` to change the interval (minimum 5 seconds) or `--refresh 0` to disable polling.
+
+The header shows the time since the last successful refresh, e.g. `↻ 12s`. A failed refresh leaves a `!` until the next success. In Overview, Checks and Graph, a `✦` marks jobs whose status changed for three seconds.
+
+<details>
+<summary>Polling, rate limits and saved display settings</summary>
+
+The header shows the current polling state. On wide terminals, the `SYNC` bar counts down to the next poll.
+
+| State | What happens |
+| --- | --- |
+| `FETCH` | ghatop is fetching PRs. You can browse the last successful results. |
+| `RETRY` | After a failed poll, the interval doubles up to five minutes. Longer configured intervals stay unchanged. Press `r` to retry immediately. A successful refresh restores your interval. |
+| `LIMIT` | GitHub has throttled requests. Automatic refreshes, manual refreshes and new detail requests pause until the displayed countdown ends. |
+
+When available, ghatop uses GitHub’s retry or reset time. If the CLI reports an exhausted primary quota without a reset time, ghatop checks the quota once. If the deadline is still unknown, the pause starts at one minute and doubles on repeated limits, up to 15 minutes. With polling disabled, press `r` after the pause.
+
+Each poll checks CI for all PRs in scope. For unchanged PRs, ghatop reuses labels, assignees, diff statistics and other details. New or updated PRs may require an extra fetch. Pressing `r` fetches all details, as does the first poll at least five minutes after the last full refresh.
+
+On exit, ghatop saves filter and pane width changes per repository under `$XDG_STATE_HOME/ghatop/views` (default `~/.local/state/ghatop/views`). The `demo` and `open` commands ignore these settings and leave them untouched.
+
+</details>
 
 ## Keys
 
@@ -161,6 +182,8 @@ After a report, ghatop watches for a new commit and passing checks while the PR 
 <summary>Restarting ghatop</summary>
 
 With `--agent`, ghatop saves delivery history and queued manual reports under `$XDG_STATE_HOME/ghatop/ci` (default `~/.local/state/ghatop/ci`). State is private to the current user and scoped by repository, PR scope and agent setting. Only one instance can use the same state at a time. Run without `--agent` to open another view.
+
+After a PR or failed job has been absent for 30 days, the next successful refresh removes its history if it is still absent. Pending deliveries keep their history. If the same failure returns after removal, ghatop treats it as new.
 
 On restart, ghatop checks pending reports against current failures, commit and destination. Reports interrupted mid-send require manual confirmation to avoid duplicates. To resend, select the failure and use `:ci-send`. The state file contains identifiers, delivery status and pending step names, without raw logs or PR descriptions.
 

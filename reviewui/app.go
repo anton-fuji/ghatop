@@ -11,6 +11,7 @@ import (
 // Options configures the saved view and optional data sources for an embedded review UI.
 type Options struct {
 	View            review.View
+	RememberView    bool // Restore the GitHub repository's filter and pane width.
 	Path            string
 	AI              string
 	Theme           string
@@ -39,6 +40,10 @@ type app struct {
 	cursor                 int
 	editing, loading       bool
 	lastRefresh            time.Time
+	refreshFailed          bool
+	poll                   pollSchedule
+	changedChecks          map[checkID]time.Time
+	headerEnd              int
 	status                 message
 	ciStatus               message
 	notifications          notification.Engine

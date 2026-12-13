@@ -2,17 +2,19 @@ package reviewui
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/anton-fuji/ghatop/review"
 )
 
 type fetchResult struct {
-	agents    map[int]string
-	routeErr  error
-	prs       []review.PR
-	err       error
-	automatic bool
+	agents              map[int]string
+	routeErr            error
+	prs                 []review.PR
+	err                 error
+	automatic           bool
+	fullFetch, fullNext bool
 }
 
 type editResult struct {
@@ -22,18 +24,30 @@ type editResult struct {
 
 func (l *eventLoop) refresh(ctx context.Context, automatic bool) {
 	a := l.app
-	if a.loading {
+	if a.loading || a.poll.limited(time.Now()) {
 		return
 	}
 	a.loading = true
+	a.poll.next = time.Time{}
 	view := a.View
 	l.fetchedLocale = view.Locale
+	previous := a.prs
+	// Refresh all metadata periodically even if GitHub timestamps did not change.
+	lightweight := automatic && view.Source == "github" && a.Sources["github"] == nil &&
+		len(previous) > 0 && !l.fullNext && time.Since(l.lastFullFetch) < 5*time.Minute
 	autoRoute := a.Agent == "auto"
 	go func() {
 		requestCtx, stop := context.WithTimeout(ctx, 2*time.Minute)
 		defer stop()
-		prs, err := l.source(requestCtx, view)
-		result := fetchResult{prs: prs, err: err, automatic: automatic}
+		var prs []review.PR
+		var err error
+		var fullNext bool
+		if lightweight {
+			prs, fullNext, err = review.RefreshGitHub(requestCtx, view, previous)
+		} else {
+			prs, err = l.source(requestCtx, view)
+		}
+		result := fetchResult{prs: prs, err: err, automatic: automatic, fullFetch: !lightweight, fullNext: fullNext}
 		if err == nil && autoRoute {
 			discovery, cancel := context.WithTimeout(requestCtx, 4*time.Second)
 			defer cancel()
@@ -62,9 +76,20 @@ func (l *eventLoop) edit(ctx context.Context, request string) {
 func (l *eventLoop) acceptRefresh(ctx context.Context, result fetchResult) {
 	a := l.app
 	a.loading = false
+	a.refreshFailed = result.err != nil
+	a.poll.finish(time.Now(), a.pollInterval(), result.err)
+	if a.poll.limited(time.Now()) {
+		l.page.cancel()
+	}
 	if result.err != nil {
-		a.status = message{"取得エラー · " + result.err.Error(), "Refresh failed · " + result.err.Error()}
+		l.fullNext = true
+		cause := strings.TrimPrefix(result.err.Error(), "gh: ")
+		a.status = message{"r 再試行 · " + cause, "r Retry · " + cause}
 		return
+	}
+	l.fullNext = result.fullNext
+	if result.fullFetch {
+		l.lastFullFetch = time.Now()
 	}
 	if a.applyRefresh(result, l.page.pending) {
 		l.page.cancel()

@@ -22,6 +22,7 @@ type detailLine struct {
 	failure    string
 	job        bool
 	selected   bool
+	changed    bool
 }
 
 func (a *app) drawDetail(c *screen.Canvas, x, y, w, height int) {
@@ -74,6 +75,10 @@ func (a *app) drawDetailRows(c *screen.Canvas, x, y, w, height int, lines []deta
 				c.Text(x+1, row, 1, "›", style(link, bg, true))
 			}
 			c.Text(x+2, row, 1, mark, style(color, bg, true))
+			if line.changed {
+				c.Text(x+3, row, 1, "✦", style(yellow, bg, true))
+				line.bold = true
+			}
 			textWidth := w - 6
 			if actionWidth := screen.TextWidth(line.action); w >= 42 && actionWidth > 0 && screen.TextWidth(line.text)+actionWidth+2 <= textWidth {
 				textWidth -= actionWidth + 2
@@ -119,7 +124,7 @@ func (a *app) detailLines(pr review.PR) []detailLine {
 				if check.Workflow != "" && check.Workflow != name {
 					name = check.Workflow + " / " + name
 				}
-				line := detailLine{text: name, fg: ink, bold: check.State == review.Failing, mark: check.State, outcome: check.Outcome}
+				line := detailLine{text: name, fg: ink, bold: check.State == review.Failing, mark: check.State, outcome: check.Outcome, changed: !a.changedChecks[identity(pr.Number, check)].IsZero()}
 				if check.State == review.Failing {
 					line.failure = review.CIFailure{PRNumber: pr.Number, HeadOID: pr.HeadOID, Check: check}.Key()
 				}

@@ -130,3 +130,51 @@ func TestCIWatcherDoesNotSendFirstScanOrRepeatDeliveredFailure(t *testing.T) {
 		t.Fatalf("delivered failure repeated: %+v", got)
 	}
 }
+
+func TestRecoveryRequiresAnotherObservedFailure(t *testing.T) {
+	a := fixture()
+	pr := &a.prs[0]
+	pr.HeadOID = "initial"
+	a.Queue(review.CIFailures(a.prs[:1]), false)
+	if len(a.takeRoutes()) != 1 {
+		t.Fatal("missing initial delivery")
+	}
+	setState := func(state review.Filter, want int) {
+		t.Helper()
+		pr.Checks = []review.Check{{State: state}}
+		if got := a.UpdateRoutes(a.prs, a.agents, nil); len(got) != want || want == 1 && got[0] != pr.Number {
+			t.Fatalf("%s on %s recovered %v, want %d", state, pr.HeadOID, got, want)
+		}
+	}
+	setState(review.Passing, 1)
+	a.Finish(Result{Agent: "t1"})
+	if a.history[1].Status != recoveredStatus {
+		t.Fatal("late receipt replaced recovery")
+	}
+	setState(review.Passing, 0)
+	setState(review.Pending, 0)
+	setState(review.Passing, 0)
+	pr.HeadOID = "next"
+	setState(review.Pending, 0)
+	setState(review.Passing, 0)
+	setState(review.Failing, 0)
+	setState(review.Pending, 0)
+	setState(review.Passing, 1)
+	setState(review.Passing, 0)
+}
+
+func TestLateDeliveryDoesNotOverwriteNewCommit(t *testing.T) {
+	a := fixture()
+	first := review.CIFailures(a.prs[:1])
+	a.Queue(first, false)
+	a.takeRoutes()
+	a.prs[0].HeadOID = "next"
+	a.UpdateRoutes(a.prs, a.agents, nil)
+	a.Finish(Result{Agent: "t1"})
+	if h := a.history[1]; h.SHA != "next" || h.Status != newCommit {
+		t.Fatal(h)
+	}
+	if _, ok := a.seen[deliveryID(first[0])]; !ok {
+		t.Fatal("old delivery result was lost")
+	}
+}

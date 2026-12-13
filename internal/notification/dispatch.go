@@ -80,11 +80,12 @@ func (e *Engine) Finish(result Result) (Report, bool) {
 	default:
 		e.remember(b.failures)
 	}
-	if e.agent == "auto" {
-		if e.history == nil {
-			e.history = make(map[int]savedRoute)
-		}
-		e.history[b.number] = savedRoute{Agent: b.agent, SHA: b.failures[0].HeadOID, Status: status}
+	// A late receipt still counts for deduplication, but must not overwrite
+	// a newer commit, destination or recovery observed while sending.
+	h := e.history[b.number]
+	if e.agent == "auto" && h.Agent == b.agent && h.SHA == b.failures[0].HeadOID && !h.Recovered {
+		h.Status = status
+		e.history[b.number] = h
 	}
 	return Report{PR: b.number, Count: len(b.failures), Manual: b.manual, Status: status}, true
 }

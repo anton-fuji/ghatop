@@ -21,6 +21,8 @@ type eventLoop struct {
 	edited        chan editResult
 	delivered     chan deliveryResult
 	fetchedLocale string
+	lastFullFetch time.Time
+	fullNext      bool
 	page          pageLoader
 	replayTimer   *time.Ticker
 }
@@ -35,16 +37,11 @@ func newEventLoop(a *app, source review.Source, events <-chan term.Event, resize
 
 func (l *eventLoop) run(ctx context.Context, size func() (int, int, error), draw func(*screen.Canvas) error) error {
 	a := l.app
-	var manualTick, refreshTick <-chan time.Time
+	var manualTick <-chan time.Time
 	if a.Agent != "" {
 		ticker := time.NewTicker(5 * time.Second)
 		defer ticker.Stop()
 		manualTick = ticker.C
-	}
-	if interval := a.pollInterval(); interval > 0 {
-		ticker := time.NewTicker(interval)
-		defer ticker.Stop()
-		refreshTick = ticker.C
 	}
 	if a.WatchCI > 0 {
 		a.ciStatus = message{"CI監視中 · " + a.Agent, "Watching CI · " + a.Agent}
@@ -65,11 +62,12 @@ func (l *eventLoop) run(ctx context.Context, size func() (int, int, error), draw
 		if a.View.Source == "demo" && a.Sources["demo"] == nil && l.fetchedLocale != a.View.Locale {
 			l.refresh(ctx, true)
 		}
+		a.releaseLimit(time.Now())
 		l.page.sync(ctx, a)
 		if err := draw(a.frame()); err != nil {
 			return err
 		}
-		if l.next(ctx, refreshTick, manualTick) {
+		if l.next(ctx, a.poll.tick(), manualTick) {
 			return nil
 		}
 	}
@@ -85,6 +83,7 @@ func (l *eventLoop) next(ctx context.Context, refreshTick, manualTick <-chan tim
 	select {
 	case <-ctx.Done():
 		return true
+	case <-a.freshnessTick(time.Now()):
 	case <-l.resizes:
 		a.cancelPointer()
 	case now := <-replayTick:
@@ -102,6 +101,9 @@ func (l *eventLoop) next(ctx context.Context, refreshTick, manualTick <-chan tim
 	case result := <-l.edited:
 		a.applyEdit(result)
 	case data := <-l.page.result:
+		if data.err != nil && a.View.Source == "github" {
+			a.poll.throttle(time.Now(), data.err)
+		}
 		a.pages[l.page.pending] = data
 		l.page.cancel()
 	case event, ok := <-l.events:
