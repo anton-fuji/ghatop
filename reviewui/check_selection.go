@@ -116,6 +116,7 @@ func (a *app) openJobLog() {
 		return
 	}
 	a.checkChoice = jobs[index].failures[member].Key()
+	a.prReplaced = false
 	a.jobLog = &jobLogView{targets: jobs[index].failures, index: member, match: -1}
 	a.status = message{}
 }

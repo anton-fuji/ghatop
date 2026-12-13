@@ -52,8 +52,11 @@ func (a *app) selectedPR() (review.PR, bool) {
 }
 
 func (a *app) openTab(tab pageTab) {
+	if !a.focusDetail() {
+		return
+	}
 	a.replay = replayState{}
-	a.tab, a.detailFocus = tab, true
+	a.tab = tab
 	if tab == checksTab {
 		a.checkView = summaryPane
 		a.runReplaced = false
@@ -61,8 +64,11 @@ func (a *app) openTab(tab pageTab) {
 }
 
 func (a *app) showChecks(view checkPane) {
+	if !a.focusDetail() {
+		return
+	}
 	a.replay = replayState{}
-	a.tab, a.detailFocus, a.checkView = checksTab, true, view
+	a.tab, a.checkView = checksTab, view
 }
 
 func (a *app) resetPagePositions() {

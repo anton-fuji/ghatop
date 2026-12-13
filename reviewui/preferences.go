@@ -92,3 +92,19 @@ func (p preferences) save(path string) {
 		_ = os.Rename(file.Name(), path)
 	}
 }
+
+// Reset only navigation preferences. Keep the locale, saved view file,
+// CI delivery state and user-defined detail fields intact.
+func (a *app) resetPreferences() {
+	a.View.Filter = review.DefaultView().Filter
+	a.query = ""
+	a.mouse.preferred = 0
+	a.mouse.cancel()
+	a.resetPagePositions()
+	a.tab = overviewTab
+	a.checkView = summaryPane
+	a.listTop, a.detailTop = 0, 0
+	a.detailFocus = false
+	a.reconcile()
+	a.status = message{"絞り込み・幅を初期化", "Filter and width reset"}
+}

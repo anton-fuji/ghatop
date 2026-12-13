@@ -31,6 +31,9 @@ func (opts Options) validateCI() error {
 }
 
 func (a *app) selectedFailures() []review.CIFailure {
+	if a.prReplaced {
+		return nil
+	}
 	if a.jobLog != nil {
 		data, loaded := a.pages[a.jobLog.key()]
 		if !loaded || data.err != nil {
@@ -45,7 +48,7 @@ func (a *app) selectedFailures() []review.CIFailure {
 		return nil
 	}
 	failures := review.CIFailures([]review.PR{pr})
-	if a.tab != checksTab {
+	if !a.detailFocus || a.tab != checksTab {
 		return failures
 	}
 	workflow, _, count := a.currentWorkflow()
@@ -68,7 +71,11 @@ func (a *app) manualCI(ctx context.Context, results chan<- deliveryResult) {
 		a.ciStatus = message{"起動時に --agent で宛先を指定", "Set --agent when starting the TUI"}
 		return
 	}
-	if a.jobLog == nil && a.tab == checksTab && a.runReplaced {
+	if a.prReplaced {
+		// The persistent re-selection hint is rendered by footerStatus.
+		return
+	}
+	if a.jobLog == nil && a.detailFocus && a.tab == checksTab && a.runReplaced {
 		a.ciStatus = message{"実行が変わりました · 4 または [ ] で選び直す", "Workflow changed · select it again with 4 or [ ]"}
 		return
 	}

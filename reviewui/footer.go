@@ -79,7 +79,18 @@ func (a *app) footerStatus(w int) string {
 		status = a.limitNotice(w, time.Now())
 	case a.loading:
 		status = a.refreshStatus(w)
-	case a.jobLog == nil && a.tab == checksTab && a.runReplaced:
+	case a.prReplaced && a.jobLog != nil:
+		status = a.tr("PR変更 · Escで一覧", "PR changed · Esc")
+	case a.prReplaced && a.selected != 0 && !a.titleOpen:
+		hint := a.tr("PR変更 · Enterで選択", "PR changed · Enter")
+		if w < 24 {
+			hint = a.tr("PR変更 · Enter", "PR changed · Enter")
+		}
+		if status != "" && screen.TextWidth(hint+" · "+status) <= w-4 {
+			hint += " · " + status
+		}
+		status = hint
+	case a.jobLog == nil && a.detailFocus && a.tab == checksTab && a.runReplaced:
 		status = a.tr("元の実行が一覧にありません · 4 または [ ] で選択", "Previous run unavailable · select with 4 or [ ]")
 	case a.jobLog == nil && a.query != "" && status == "":
 		status = a.tr("全CI状態を検索中  :noh 解除", "Searching all CI states  :noh clear")

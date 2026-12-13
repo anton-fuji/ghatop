@@ -19,6 +19,7 @@ import (
 
 const usage = `Usage:
   ghatop [--mouse=false] Open the current GitHub repo (demo outside Git)
+  ghatop doctor [--lang ja|en] [--repo OWNER/REPO] [--mouse=false]
   ghatop demo [--lang ja|en] [--ai local|codex] [--save FILE]
   ghatop github [--repo OWNER/REPO] [--scope requested|all] [--lang ja|en] [--ai local|codex] [--save FILE]
   ghatop open FILE [--lang ja|en] [--ai local|codex] [--save FILE]
@@ -42,6 +43,7 @@ Keys: ? help · : or Ctrl+P command palette · hjkl navigate · gg/G top/end
       gt/gT next/previous tab · 1 Overview · 2 Talk · 3 Diff · 4 Checks
       / find · n/N matches · Space+a edit · Space+b booth · Space+l language
       gw workflow graph · gr CI replay · [ ] switch file or run · K full PR title
+      o open URL · y copy URL · :reset clear search and reset filter and pane width
       :w save · :q quit
       Tab switch panes · f filter · r refresh
 `
@@ -57,6 +59,9 @@ func main() {
 }
 
 func run(args []string) error {
+	if len(args) > 0 && args[0] == "doctor" {
+		return runDoctor(os.Stdout, args[1:])
+	}
 	opts, err := parseArgs(args)
 	if err != nil {
 		return err

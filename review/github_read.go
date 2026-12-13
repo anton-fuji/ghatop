@@ -3,9 +3,7 @@ package review
 import (
 	"bytes"
 	"context"
-	"fmt"
 	"os/exec"
-	"strings"
 )
 
 func runGitHubRead(ctx context.Context, args ...string) ([]byte, error) {
@@ -23,11 +21,7 @@ func runGitHubRead(ctx context.Context, args ...string) ([]byte, error) {
 		}
 	}
 	if err != nil {
-		if len(args) > 1 && args[0] == "pr" && args[1] == "list" && stderr.String() != "" {
-			line, _, _ := strings.Cut(stderr.String(), "\n")
-			return nil, fmt.Errorf("gh: %s", strings.TrimSpace(line))
-		}
-		return nil, fmt.Errorf("gh: %w", err)
+		return nil, githubReadError(err, stderr.String()+"\n"+limitResponse(out))
 	}
 	return out, nil
 }

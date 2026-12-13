@@ -36,6 +36,8 @@ var helpGroups = []helpGroup{
 		{helpKey('f') + " · " + helpKey('r'), message{"CIの絞り込み / 再取得", "Cycle the CI filter / refresh"}},
 		{helpKey('1') + "–" + helpKey('4'), message{"概要・会話・差分・チェック", "Overview, Conversation, Files, Checks"}},
 		{helpKey(nextPageTab) + " / " + helpKey(previousPageTab), message{"次 / 前のタブ", "Next / previous tab"}},
+		{withCommand('o'), message{"PR・ジョブ・実行をGitHubで開く", "Open PR, job or run in browser"}},
+		{withCommand('y'), message{"同じ対象のURLをコピー", "Copy PR, job or run URL"}},
 		{helpKey('K'), message{"選択中のPRタイトルを全文表示", "Read the selected PR's full title"}},
 	}},
 	{message{"差分とCI", "Diffs and CI"}, []helpBinding{
@@ -58,6 +60,7 @@ var helpGroups = []helpGroup{
 	}},
 	{message{"画面設定", "View settings"}, []helpBinding{
 		{": · Ctrl+P", message{"コマンドパレット", "Open the command palette"}},
+		{commandName(resetView), keymap.byAction[resetView].description},
 		{withCommand(openEditor), message{"画面の表示項目を編集", "Edit the view with the configured editor"}},
 		{withCommand(toggleLanguage), message{"日本語 / 英語を切り替え", "Switch Japanese / English"}},
 		{commandName(19) + " · " + helpKey(19), message{"画面設定を保存", "Save the view"}},

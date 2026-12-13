@@ -66,6 +66,8 @@ func (a *app) handleKey(ctx context.Context, key rune, refresh func(bool), edit 
 		a.helpOpen, a.helpTop = !a.helpOpen, 0
 	case a.helpOpen:
 		a.handleHelpKey(key)
+	case key == 'o' || key == 'y':
+		a.startLink(ctx, key)
 	case a.titleOpen:
 		return a.handleTitleKey(key)
 	case key == ':' || key == 16: // Ctrl+P
@@ -120,7 +122,7 @@ func (a *app) handleTitleKey(key rune) bool {
 	case 'K', 'h', 27, '\r', '\n':
 		a.titleOpen = false
 		if !a.detailFocus {
-			a.reconcile()
+			a.reconcileAfterRefresh()
 		}
 	case 'q':
 		return true
@@ -142,6 +144,8 @@ func (a *app) handleViewKey(key rune, refresh func(bool)) bool {
 		}
 	case '/', 's':
 		a.openPrompt(searchPrompt, "")
+	case resetView:
+		a.resetPreferences()
 	case clearSearch:
 		a.query = ""
 		a.reconcile()
@@ -198,16 +202,16 @@ func (a *app) handleNavigation(key rune) {
 		if a.detailFocus {
 			a.focusList()
 		} else {
-			a.detailFocus = true
+			a.focusDetail()
 		}
 	case '\r', '\n':
 		if a.canOpenJobLog() {
 			a.openJobLog()
 		} else {
-			a.detailFocus = true
+			a.focusDetail()
 		}
 	case 'l', term.Right:
-		a.detailFocus = true
+		a.focusDetail()
 	case 27:
 		if a.tab == checksTab && a.detailFocus && a.checkView != summaryPane {
 			a.showChecks(summaryPane)

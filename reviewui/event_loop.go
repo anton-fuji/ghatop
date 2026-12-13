@@ -98,6 +98,9 @@ func (l *eventLoop) next(ctx context.Context, refreshTick, manualTick <-chan tim
 		a.dispatchRoute(ctx, l.delivered)
 	case result := <-l.fetched:
 		l.acceptRefresh(ctx, result)
+	case notice := <-a.linkResult:
+		a.status = notice
+		a.linkResult = nil
 	case result := <-l.edited:
 		a.applyEdit(result)
 	case data := <-l.page.result:

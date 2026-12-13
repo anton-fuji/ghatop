@@ -25,11 +25,13 @@ type Options struct {
 }
 
 type app struct {
-	mouse  mouseState
-	replay replayState
+	linkResult <-chan message
+	mouse      mouseState
+	replay     replayState
 	Options
 	prs                    []review.PR
 	selected               int
+	prReplaced             bool
 	listTop, detailTop     int
 	detailFocus            bool
 	width, height          int
@@ -41,6 +43,7 @@ type app struct {
 	editing, loading       bool
 	lastRefresh            time.Time
 	refreshFailed          bool
+	refreshIssue           refreshIssue
 	poll                   pollSchedule
 	changedChecks          map[checkID]time.Time
 	headerEnd              int

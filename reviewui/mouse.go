@@ -147,6 +147,7 @@ func (a *app) mouseKey(e term.Mouse, now time.Time) rune {
 			return 0
 		}
 		if t.pr != 0 {
+			a.prReplaced = false
 			if a.selected != t.pr {
 				a.selected, a.detailTop = t.pr, 0
 				a.resetPagePositions()
@@ -202,6 +203,7 @@ func (a *app) openOverviewLog(key string) {
 		if f.Key() != key || a.View.Source == "github" && (f.Check.JobID <= 0 || f.Check.RunID <= 0) {
 			continue
 		}
+		a.prReplaced = false
 		a.jobLog = &jobLogView{targets: []review.CIFailure{f}, match: -1}
 		a.status = message{}
 		return

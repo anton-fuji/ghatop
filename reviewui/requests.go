@@ -2,7 +2,6 @@ package reviewui
 
 import (
 	"context"
-	"strings"
 	"time"
 
 	"github.com/anton-fuji/ghatop/review"
@@ -77,14 +76,14 @@ func (l *eventLoop) acceptRefresh(ctx context.Context, result fetchResult) {
 	a := l.app
 	a.loading = false
 	a.refreshFailed = result.err != nil
+	a.refreshIssue = describeRefreshIssue(result.err)
 	a.poll.finish(time.Now(), a.pollInterval(), result.err)
 	if a.poll.limited(time.Now()) {
 		l.page.cancel()
 	}
 	if result.err != nil {
 		l.fullNext = true
-		cause := strings.TrimPrefix(result.err.Error(), "gh: ")
-		a.status = message{"r 再試行 · " + cause, "r Retry · " + cause}
+		a.status = a.refreshIssue.retry(a.lastRefresh.IsZero())
 		return
 	}
 	l.fullNext = result.fullNext

@@ -96,3 +96,29 @@ func TestConcurrentViewsKeepIndependentChanges(t *testing.T) {
 		t.Fatal("stale session overwrote independent changes")
 	}
 }
+
+func TestResetRestoresDefaultsOnNextLaunch(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	a := preferenceApp("team/repo")
+	save := a.restorePreferences()
+	a.View.Filter, a.mouse.preferred = review.Pending, 64
+	save()
+	b := preferenceApp("team/repo")
+	save = b.restorePreferences()
+	b.query = "not found"
+	b.View.Locale = "en"
+	b.Agent = "auto"
+	b.prs = mouseApp().prs
+	for _, k := range ":reset\r" {
+		b.handleKey(t.Context(), k, nil, nil, nil)
+	}
+	if b.View.Filter != review.Failing || b.query != "" || b.mouse.preferred != 0 || b.View.Locale != "en" || b.Agent != "auto" || b.selected != 1 || b.detailFocus {
+		t.Fatal("reset did not restore only navigation preferences")
+	}
+	save()
+	c := preferenceApp("team/repo")
+	c.restorePreferences()()
+	if c.View.Filter != review.Failing || c.mouse.preferred != 0 {
+		t.Fatal("reset not persisted")
+	}
+}

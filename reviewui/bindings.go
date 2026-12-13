@@ -13,6 +13,7 @@ const (
 	writeAndQuit
 	clearSearch
 	sendCI
+	resetView
 )
 
 // A binding describes an action across input, the palette, help and footer.
@@ -36,6 +37,9 @@ var bindings = []binding{
 	{name: "replay", action: toggleReplay, clickable: true, prefix: 'g', key: 'r', description: message{"CIの実行を再生", "Replay the CI timeline"}},
 	{name: "booth", action: toggleBooth, clickable: true, prefix: ' ', key: 'b', description: message{"CI実況席を切り替え", "Toggle the CI Booth"}},
 	{name: "ci-send", action: sendCI, prefix: ' ', key: 'c', description: message{"CI失敗をエージェントへ送る", "Send CI failures to the agent"}, explicit: true},
+	{name: "open", action: 'o', explicit: true, description: message{"GitHubで開く", "Open in browser"}},
+	{name: "copy", aliases: []string{"yank"}, action: 'y', explicit: true, description: message{"URLをコピー", "Copy URL"}},
+	{name: "reset", action: resetView, explicit: true, description: message{"絞り込み・検索・ペイン幅を初期化", "Reset filter, search and pane width"}},
 	{name: "overview", action: '1', description: message{"PR概要を開く", "Open the PR overview"}},
 	{name: "conversation", aliases: []string{"talk"}, action: '2', description: message{"会話を開く", "Open the conversation"}},
 	{name: "title", action: 'K', clickable: true, description: message{"PRタイトルを全文表示", "Read the full PR title"}},

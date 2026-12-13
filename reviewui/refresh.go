@@ -39,7 +39,7 @@ func (a *app) applyRefresh(result fetchResult, pending pageKey) bool {
 	a.prs = result.prs
 	a.status = message{}
 	if _, found := a.selectedPR(); !reading || !found {
-		a.reconcile()
+		a.reconcileAfterRefresh()
 		if reading && selected != 0 && !found {
 			a.detailFocus = false
 			a.titleOpen = false

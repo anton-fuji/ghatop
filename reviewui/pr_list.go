@@ -89,6 +89,9 @@ func (a *app) emptyPRList(hidden int) (label, hint string) {
 		if a.loading {
 			return a.label(loadingPRs), ""
 		}
+		if a.refreshIssue.title != (message{}) {
+			return a.label(a.refreshIssue.title), a.label(a.refreshIssue.hint)
+		}
 		return a.tr("PRを取得できません", "Could not load PRs"), a.tr("r 再取得", "r Retry")
 	case a.query != "":
 		return a.tr("一致するPRがありません", "No matching PRs"), a.tr(":noh 検索を解除", ":noh Clear the search")

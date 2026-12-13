@@ -28,7 +28,26 @@ func (a *app) matchesPR(pr review.PR) bool {
 
 func (a *app) focusList() {
 	a.detailFocus = false
+	a.reconcileAfterRefresh()
+}
+
+// A PR may leave the filter while its details are still open. Also check
+// when returning to the list, where the replacement first becomes visible.
+func (a *app) reconcileAfterRefresh() {
+	previous := a.selected
 	a.reconcile()
+	if previous != 0 && previous != a.selected {
+		a.prReplaced = true
+	}
+}
+
+func (a *app) focusDetail() bool {
+	if a.selected == 0 {
+		return false
+	}
+	a.prReplaced = false
+	a.detailFocus = true
+	return true
 }
 
 func (a *app) reconcile() {
@@ -40,6 +59,8 @@ func (a *app) reconcile() {
 	a.resetPagePositions()
 	if len(prs) > 0 {
 		a.selected = prs[0].Number
+	} else {
+		a.detailFocus = false
 	}
 }
 
@@ -99,6 +120,7 @@ func (a *app) moveSelection(offset int, cycle bool) {
 	}
 	next := prs[nextIndex].Number
 	if a.selected != next {
+		a.prReplaced = false
 		a.selected, a.detailTop = next, 0
 		a.resetPagePositions()
 	}

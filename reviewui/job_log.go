@@ -70,7 +70,7 @@ func (a *app) handleJobLogKey(key rune) {
 		delete(a.pages, view.key())
 		a.jobLog = nil
 		if !a.detailFocus {
-			a.reconcile()
+			a.reconcileAfterRefresh()
 		}
 		a.status = message{}
 	case 'r':

@@ -89,6 +89,12 @@ On exit, ghatop saves filter and pane width changes per repository under `$XDG_S
 
 </details>
 
+### Troubleshoot a connection
+
+Run `ghatop doctor --lang en` in the checkout, or add `--repo OWNER/REPO`. It checks Git, GitHub CLI sign-in, access to the PR list, API quotas, terminal colors, configuration, mouse settings and the optional Herdr CLI. The report omits tokens, account names, repository names and local paths. You can paste it into an issue.
+
+If PRs fail to load, follow the on-screen hint and press `r` to retry. A missing repository can also mean that your account lacks access.
+
 ## Keys
 
 | Key | Action |
@@ -99,11 +105,19 @@ On exit, ghatop saves filter and pane width changes per repository under `$XDG_S
 | `[` / `]` | Switch files or workflow runs |
 | `f` / `r` | Cycle CI filters / refresh now |
 | `K` | Show the full PR title |
+| `o` / `y` | Open in the browser / copy the URL |
+| `:reset` | Clear search, show failing PRs and restore the default pane width |
 | `gw` / `Space b` | Workflow graph / CI Booth |
 | `/`, `n` / `N` | Find a PR and move between matches |
 | `:` / `Ctrl+P` | Command palette |
 | `Space l` | Switch Japanese and English |
 | `?` / `q` | Keyboard help / quit |
+
+### Open or copy a GitHub link
+
+Use `o` (`:open`) or `y` (`:copy`) in a GitHub view. The list targets the selected PR, even when the preview shows Checks. Checks and Graph target the selected failed job. With no failed job selected, they target the workflow run, as do Replay and CI Booth. The log targets the displayed job, including the selected matrix instance.
+
+macOS uses `open` and `pbcopy`. On Linux, install `xdg-open` for browser access and one of `wl-copy`, `xclip` or `xsel` for clipboard access.
 
 ### Inspect a failed job
 
@@ -117,7 +131,7 @@ Press `4` to see failed jobs first. When the workflow definition is available, `
 
 In terminals with SGR mouse support, click a PR to select it or double-click to open its details. Click a tab to switch views. Double-click a failed job in Overview, Checks, or the workflow graph to open its log.
 
-Scroll the pane under the pointer with the wheel. Drag the divider to resize the panes for this session. Click outside help or the command palette to dismiss it. Clicking a command selects it. Press `Enter` to run it.
+Scroll the pane under the pointer with the wheel. Drag the divider to resize the panes. GitHub sessions remember the width per repository. Click outside help or the command palette to dismiss it. Clicking a command selects it. Press `Enter` to run it.
 
 Run `ghatop --mouse=false` to use native terminal text selection. To disable mouse handling by default, set `mouse: false` at the top level of `config.yaml`. Command-line flags take precedence, so `ghatop demo --mouse=true` enables it for one session.
 
@@ -152,9 +166,11 @@ Press `Space` then `c`, or run `:ci-send`, to send failed job details and availa
 
 | View | What gets sent |
 | --- | --- |
-| Overview, Conversation, Files | Failed jobs on the selected PR |
-| Checks, Graph, Replay | Failed jobs in the selected run |
+| List, Overview, Conversation, Files | Failed jobs on the selected PR |
+| Checks, Graph, Replay, CI Booth | Failed jobs in the selected run |
 | Log | Only the open job, including the failed step name when available |
+
+If a refresh moves the selection to another PR, manual sharing pauses. Press `Enter` to select the highlighted PR or click the intended row before sending. Automatic reporting continues independently.
 
 ### Report new failures automatically
 
