@@ -2,7 +2,6 @@ package review
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -26,17 +25,7 @@ type ReplayJob struct {
 	Started, Finished bool
 }
 
-type actionsReplayJob struct {
-	ID         int64
-	RunID      int64 `json:"run_id"`
-	Attempt    int   `json:"run_attempt"`
-	Name       string
-	Status     string
-	Conclusion string
-	Created    time.Time `json:"created_at"`
-	Started    time.Time `json:"started_at"`
-	Completed  time.Time `json:"completed_at"`
-}
+type actionsReplayJob = RepositoryJob
 
 // LoadReplay fetches job timings independently of workflow YAML and logs.
 // Demo runs use a deterministic schedule instead of contacting GitHub.
@@ -44,47 +33,9 @@ func LoadReplay(ctx context.Context, view View, workflow Workflow) (Replay, erro
 	if view.Source == "demo" {
 		return demoReplay(workflow), nil
 	}
-	owner, repo, ok := strings.Cut(view.Repo, "/")
-	if view.Source != "github" || !ok || !validName(owner) || !validName(repo) || workflow.RunID <= 0 {
-		return Replay{}, fmt.Errorf("Actions replay requires a GitHub workflow run")
-	}
-	var jobs []actionsReplayJob
-	seen := make(map[int64]bool)
-	for page := 1; ; page++ {
-		path := fmt.Sprintf("repos/%s/actions/runs/%d/jobs?filter=latest&per_page=100&page=%d", view.Repo, workflow.RunID, page)
-		raw, limited, _, err := readJobLogEndpoint(ctx, path, 16<<20, false)
-		if err != nil {
-			return Replay{}, fmt.Errorf("read Actions jobs: %w", err)
-		}
-		if limited {
-			return Replay{}, fmt.Errorf("Actions jobs page exceeds the size limit")
-		}
-		var result struct {
-			Total int `json:"total_count"`
-			Jobs  []actionsReplayJob
-		}
-		if err := json.Unmarshal(raw, &result); err != nil {
-			return Replay{}, fmt.Errorf("decode Actions jobs: %w", err)
-		}
-		if result.Jobs == nil {
-			return Replay{}, fmt.Errorf("Actions jobs missing from response")
-		}
-		for _, job := range result.Jobs {
-			if job.RunID != workflow.RunID || job.ID <= 0 {
-				return Replay{}, fmt.Errorf("Actions job does not match the selected run")
-			}
-			if seen[job.ID] {
-				return Replay{}, fmt.Errorf("Actions jobs changed during pagination")
-			}
-			seen[job.ID] = true
-			jobs = append(jobs, job)
-		}
-		if len(jobs) >= result.Total {
-			break
-		}
-		if len(result.Jobs) == 0 {
-			return Replay{}, fmt.Errorf("incomplete Actions jobs response")
-		}
+	jobs, err := LoadRunJobs(ctx, view, workflow.RunID)
+	if err != nil {
+		return Replay{}, err
 	}
 	return replaySnapshot(jobs, time.Now()), nil
 }
@@ -153,7 +104,7 @@ func replaySnapshot(jobs []actionsReplayJob, now time.Time) Replay {
 	return replay
 }
 
-func (job actionsReplayJob) finished() bool {
+func (job RepositoryJob) finished() bool {
 	return job.Status == "completed" || job.Conclusion != "" || !job.Completed.IsZero()
 }
 

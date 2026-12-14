@@ -62,7 +62,7 @@ Switch to the repository you want to review and choose a command. Press `Space` 
 
 Run `ghatop` anywhere in a Git checkout to use its GitHub `origin`. Outside Git, press `Enter` to exit or `y` to try the demo. ghatop never initializes a repository.
 
-**Use `:runs` to see the 30 latest GitHub Actions runs**, including pushes and scheduled workflows. This list opens automatically when the repository has no open PRs. Select a run with `j` / `k`, press `o` to open it on GitHub or `y` to copy its URL. Press `Esc` to return to the PR list.
+**Use `:runs` to see the latest 30 GitHub Actions runs** across the repository, including pushes and scheduled workflows. This list opens automatically when there are no open PRs.
 
 The first launch shows all open PRs. Press `f` to filter by CI status. Later sessions restore your last filter and pane width. The legacy `ghatop github` command defaults to `--scope requested`.
 
@@ -96,6 +96,16 @@ Each poll checks CI for all PRs in scope. For unchanged PRs, ghatop reuses label
 On exit, ghatop saves filter and pane width changes per repository under `$XDG_STATE_HOME/ghatop/views` (default `~/.local/state/ghatop/views`). The demo ignores these settings.
 
 </details>
+
+### Open a log from Actions
+
+1. Enter `:runs` to list recent runs.
+2. Press `/`, type `branch:main status:failure` and press `Enter` to show failures on main. Add `workflow:ci` to narrow the list by workflow name.
+3. Select a run with `j` / `k` and press `Enter` to see its jobs. Select a job and press `Enter` again to read its log.
+
+Press `Esc` to clear a filter or go back, and `?` for controls on the current screen. Use `o` to open the selected run or job on GitHub and `y` to copy its URL. If a refresh removes the selection, use `j` / `k` or click a row to select again.
+
+Active runs show elapsed time. A leading `~` marks an estimate from the run start to its last update. Job durations use start and completion times, excluding queue time. A dash (`—`) indicates missing timing data or a job that hasn't started.
 
 ### Troubleshoot a connection
 

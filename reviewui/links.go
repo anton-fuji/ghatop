@@ -28,10 +28,14 @@ func (a *app) currentLink() (githubLink, message) {
 	pr, ok := a.selectedPR()
 	var run, job int64
 	if a.runs.open {
-		if a.runs.index >= len(a.runs.rows) {
+		row, valid := a.runs.selected()
+		if !valid {
 			return githubLink{}, unavailable
 		}
-		run = a.runs.rows[a.runs.index].ID
+		run = row.id
+		if parent := a.runs.parent; parent != nil {
+			run, job = parent.rows[parent.index].id, row.id
+		}
 		if run <= 0 {
 			return githubLink{}, unavailable
 		}
@@ -71,7 +75,7 @@ func (a *app) currentLink() (githubLink, message) {
 			}
 		}
 	}
-	if pr.Number <= 0 && !a.runs.open {
+	if pr.Number <= 0 && !a.runs.open && (a.jobLog == nil || !a.jobLog.repository) {
 		return githubLink{}, unavailable
 	}
 	host := os.Getenv("GH_HOST")

@@ -97,6 +97,9 @@ func (a *app) freshnessTick(now time.Time) <-chan time.Time {
 			delay = max(time.Nanosecond, until.Sub(now))
 		}
 	}
+	if a.runs.ticking() && !a.helpOpen && (delay == 0 || delay > time.Second) {
+		delay = time.Second
+	}
 	if a.motion.active && !a.quota.open && !a.helpOpen && a.prompt == noPrompt {
 		tick := motionInterval - time.Duration(now.Nanosecond())%motionInterval
 		if delay == 0 || tick < delay {

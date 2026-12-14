@@ -1,10 +1,13 @@
 package reviewui
 
 import (
+	"context"
+	"image"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/anton-fuji/ghatop/internal/term"
 	"github.com/anton-fuji/ghatop/review"
@@ -59,7 +62,7 @@ esac`), 0755); err != nil {
 				t.Fatal(link)
 			}
 			if size[0] == 32 {
-				a.runs.rows[1].Event = "workflow_dispatch"
+				a.runs.rows[1].event = "workflow_dispatch"
 				if f := dashboardText(t, a); !strings.Contains(f, "workflow_dispatch") {
 					t.Fatal(f)
 				}
@@ -68,7 +71,7 @@ esac`), 0755); err != nil {
 			if a.runs.index != 0 || a.prefix != 0 {
 				t.Fatal("jump to top")
 			}
-			a.acceptRuns(runsResult{rows: append([]review.RepositoryRun{{ID: 19}}, a.runs.rows...)})
+			a.acceptRuns(runsResult{rows: []review.RepositoryRun{{ID: 19}, {ID: 18}, {ID: 17}}})
 			if a.runs.index != 1 {
 				t.Fatal("selection changed on refresh")
 			}
@@ -81,6 +84,136 @@ esac`), 0755); err != nil {
 				t.Fatal("manual open")
 			}
 			a.acceptRuns(<-a.runs.pending)
+		}
+	}
+}
+
+func TestActionsSelectionAndSearch(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	for _, lang := range []string{"ja", "en"} {
+		a := linkApp(t)
+		a.width, a.height, a.View.Locale = 32, 12, lang
+		a.runs.open = true
+		// Never start a real gh process from this test.
+		a.Sources = map[string]review.Source{"github": func(context.Context, review.View) ([]review.PR, error) {
+			t.Fatal("unexpected refresh")
+			return nil, nil
+		}}
+		step := func(keys string) string {
+			t.Helper()
+			for _, k := range keys {
+				if a.handleKey(t.Context(), k, nil, nil) {
+					t.Fatalf("unexpected exit %q", keys)
+				}
+			}
+			return dashboardText(t, a)
+		}
+		start := time.Date(2026, 1, 1, 1, 2, 3, 0, time.UTC)
+		ci := review.RepositoryRun{ID: 101, Name: "CI build", Branch: "main", Event: "push", Conclusion: "failure", Started: start, Updated: start.Add(78 * time.Second)}
+		nightly := review.RepositoryRun{ID: 102, Name: "Nightly", Branch: "dev", Event: "schedule", Conclusion: "success"}
+		a.acceptRuns(runsResult{rows: []review.RepositoryRun{nightly, ci}})
+		if f := step("j"); !strings.Contains(f, "~01:18") {
+			t.Fatal(f)
+		}
+		if f := step("?/branch"); !strings.Contains(f, "branch:main") {
+			t.Fatal(f)
+		}
+		step("\x1b\x1b")
+		if !a.runs.open || a.helpOpen || a.runs.index != 1 {
+			t.Fatal("help lost selection")
+		}
+		for _, query := range []string{"workflow:CI branch:main status:failure", "main 失敗", "build PUSH"} {
+			step("/" + query + "\r")
+			if link, _ := a.currentLink(); !strings.HasSuffix(link.url, "/101") || len(a.runs.rows) != 1 {
+				t.Fatalf("search %q: %+v", query, a.runs)
+			}
+			step("\x1b")
+		}
+		step("/missing\r\r")
+		if a.runs.parent != nil || len(a.runs.rows) != 0 {
+			t.Fatal("empty filter opened a job")
+		}
+		step("\x1bG")
+		a.acceptRuns(runsResult{rows: []review.RepositoryRun{nightly}})
+		for i := 0; i < 2; i++ {
+			if f := step("oy\r"); !strings.Contains(f, a.tr("再選択", "reselect")) || a.linkResult != nil || a.runs.parent != nil {
+				t.Fatal(f)
+			}
+			if link, _ := a.currentLink(); link.url != "" {
+				t.Fatal("link was retargeted")
+			}
+			a.acceptRuns(runsResult{rows: []review.RepositoryRun{nightly}})
+		}
+		step("j\r")
+		if a.runs.parent == nil {
+			t.Fatal("cannot reselect")
+		}
+		job := review.RepositoryJob{ID: 301, RunID: 102, Name: "unit", Status: "completed", Conclusion: "success", Started: start, Completed: start.Add(12 * time.Second)}
+		a.acceptRuns(runsResult{jobs: []review.RepositoryJob{job}})
+		if f := step(""); !strings.Contains(f, "00:12") {
+			t.Fatal(f)
+		}
+		job.ID = 302
+		a.acceptRuns(runsResult{jobs: []review.RepositoryJob{job}})
+		step("oy\r")
+		if a.jobLog != nil || a.linkResult != nil {
+			t.Fatal("replacement job opened")
+		}
+		clickAt(t, a, a.mouse.popup.Min.Add(image.Pt(3, 1)), 100)
+		step("\r")
+		if a.jobLog == nil || a.jobLog.target().Check.JobID != 302 {
+			t.Fatal("job mismatch")
+		}
+		if target, _ := a.currentLink(); !strings.HasSuffix(target.url, "/102/job/302") {
+			t.Fatal(target)
+		}
+		step("\x1b\x1b")
+		if !a.runs.open || a.runs.parent != nil || a.runs.rows[a.runs.index].id != 102 {
+			t.Fatal("lost parent run")
+		}
+	}
+}
+
+func TestActionsFilteredSelectionDropsOnRecovery(t *testing.T) {
+	a := linkApp(t)
+	a.width, a.height = 32, 12
+	a.runs.open = true
+	a.runs.query = "status:failure"
+	first := review.RepositoryRun{ID: 100, Name: "build", Conclusion: "failure"}
+	next := review.RepositoryRun{ID: 101, Name: "test", Conclusion: "failure"}
+	a.acceptRuns(runsResult{rows: []review.RepositoryRun{first, next}})
+	first.Conclusion = "success"
+	a.acceptRuns(runsResult{rows: []review.RepositoryRun{first, next}})
+	if len(a.runs.rows) != 1 || !a.runs.missing {
+		t.Fatal("failure filter silently changed target")
+	}
+	for _, k := range "?\x1b\x1b" {
+		a.handleKey(t.Context(), k, nil, nil)
+	}
+	if link, _ := a.currentLink(); link.url != "" {
+		t.Fatal("closing help or clearing filter must not reselect")
+	}
+	a.handleKey(t.Context(), 'G', nil, nil)
+	if link, _ := a.currentLink(); !strings.HasSuffix(link.url, "/101") {
+		t.Fatal(link)
+	}
+}
+
+func TestActionsNarrowEnterHints(t *testing.T) {
+	for _, lang := range []string{"ja", "en"} {
+		a := linkApp(t)
+		a.width, a.height, a.View.Locale = 32, 12, lang
+		a.runs.open = true
+		a.acceptRuns(runsResult{rows: []review.RepositoryRun{{ID: 12, Name: "build"}}})
+		if got := dashboardText(t, a); !strings.Contains(got, "Enter "+a.tr("ジョブ", "Jobs")) {
+			t.Fatal(got)
+		}
+		parent := a.runs.actionList
+		a.runs.parent = &parent
+		a.runs.actionList = actionList{}
+		a.acceptRuns(runsResult{jobs: []review.RepositoryJob{{ID: 13, RunID: 12, Name: "unit"}}})
+		if got := dashboardText(t, a); !strings.Contains(got, "Enter "+a.tr("ログ", "Log")) {
+			t.Fatal(got)
 		}
 	}
 }

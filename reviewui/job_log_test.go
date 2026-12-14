@@ -170,3 +170,80 @@ func TestLogSourceAndChord(t *testing.T) {
 		t.Fatal("single bracket did not switch jobs")
 	}
 }
+
+func TestRepositoryLogNavigation(t *testing.T) {
+	for _, locale := range []string{"ja", "en"} {
+		for _, size := range [][2]int{{32, 12}, {120, 28}} {
+			a := mouseApp()
+			a.width, a.height = size[0], size[1]
+			a.View.Source, a.View.Repo, a.View.Scope, a.View.Locale = "github", "team/project", "all", locale
+			a.Agent = "test"
+			a.runs.open = true
+			a.openRunLog(review.Check{RunID: 139, JobID: 241, Name: "lint", State: review.Passing})
+			v := a.jobLog
+			if a.runs.open || v == nil || !v.repository {
+				t.Fatal("repository log did not take focus")
+			}
+			key, load := a.pageRequest()
+			if key.pr != 0 || key.run != 139 || key != v.key() || load == nil {
+				t.Fatal("log used PR selection")
+			}
+			a.pages = map[pageKey]pageData{key: {log: review.JobLog{FailedLine: -1, Lines: []string{"start", "first hit", "second hit"}}}}
+			got := dashboardText(t, a)
+			if !strings.Contains(got, "139") || !strings.Contains(got, "✓ lint") || strings.Contains(got, "#0") {
+				t.Fatal(got)
+			}
+			press := func(keys string) {
+				for _, k := range keys {
+					if a.handleKey(t.Context(), k, nil, nil) {
+						t.Fatalf("unexpected exit on %q", keys)
+					}
+				}
+			}
+			a.prReplaced = true
+			if strings.Contains(a.footerStatus(a.width), a.tr("PR変更", "PR changed")) {
+				t.Fatal("unrelated PR warning in Actions log")
+			}
+			a.prReplaced = false
+			press(" ")
+			if strings.Contains(a.footerStatus(a.width), a.tr("CI共有", "send CI")) {
+				t.Fatal("cannot share this job")
+			}
+			press("\x1b")
+			press("/hit\rn")
+			if v.match != 2 {
+				t.Fatal("forward search")
+			}
+			press("N")
+			if v.match != 1 {
+				t.Fatal("reverse search")
+			}
+			press("z")
+			if f := dashboardText(t, a); strings.Contains(f, "#0") || !strings.Contains(f, "Run 139") {
+				t.Fatal(f)
+			}
+			press("z")
+			for _, key := range []rune{compareLogs, jumpFile, sendCI} {
+				for _, entry := range a.paletteMatches("") {
+					if entry.action == key {
+						t.Fatalf("PR action available in palette: %v", entry)
+					}
+				}
+				if strings.Contains(a.jobLogHints(a.width), shortcut(key)) {
+					t.Fatalf("PR action advertised: %q", a.jobLogHints(a.width))
+				}
+			}
+			for _, keys := range []string{"gd", "gf", " c"} {
+				a.status = message{}
+				press(keys)
+				if a.status != prLogOnly || a.editor != nil || a.jobLog != v || len(a.selectedFailures()) != 0 {
+					t.Fatalf("PR action %q escaped the repository context", keys)
+				}
+			}
+			press("\x1b")
+			if !a.runs.open || a.jobLog != nil || a.selected != 1 || len(a.pages) != 0 {
+				t.Fatal("Esc did not restore the job list")
+			}
+		}
+	}
+}

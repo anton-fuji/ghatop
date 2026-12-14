@@ -48,6 +48,9 @@ func (a *app) drawZoomCaption(c *screen.Canvas, w int) {
 	if a.jobLog != nil {
 		target := a.jobLog.target()
 		caption = fmt.Sprintf("#%d  ", target.PRNumber)
+		if a.jobLog.repository {
+			caption = fmt.Sprintf("Run %d  ", target.Check.RunID)
+		}
 		if len(a.jobLog.targets) > 1 {
 			caption += fmt.Sprintf("%d/%d  ", a.jobLog.index+1, len(a.jobLog.targets))
 		}

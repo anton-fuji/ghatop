@@ -19,6 +19,13 @@ func (a *app) drawFooter(c *screen.Canvas) {
 		horizontal(c, 0, y, w, rule, base)
 	}
 	status := a.footerStatus(w)
+	if a.runs.open {
+		if status != "" {
+			c.Text(2, y, w-4, status, style(link, base, false))
+		}
+		a.drawActionsContext(c)
+		return
+	}
 	if w >= splitAt && h >= 15 && screen.TextWidth(status) <= w-20 {
 		a.drawStatusRows(c, status, a.footerHints(w))
 		return
@@ -48,6 +55,10 @@ func (a *app) footerStatus(w int) string {
 		status = a.deliveryNotice()
 	}
 	switch {
+	case a.jobLog != nil && a.jobLog.repository && a.prefix == 'g':
+		status = a.label(hint(shortcut(term.Home), "先頭", "top"))
+	case a.jobLog != nil && a.jobLog.repository && a.prefix == ' ':
+		status = a.label(hint(shortcut(toggleLanguage), "言語", "language"))
 	case a.prefix == 'g':
 		status = a.joinHints("   ",
 			hint(shortcut(term.Home), "先頭", "top"),
@@ -72,9 +83,9 @@ func (a *app) footerStatus(w int) string {
 		status = a.tr("再試行まで ", "Retry in ") + wait + a.tr(" · r 今すぐ", " · r now")
 	case a.loading:
 		status = a.refreshStatus(w)
-	case a.prReplaced && a.jobLog != nil:
+	case a.prReplaced && a.jobLog != nil && !a.jobLog.repository:
 		status = a.tr("PR変更 · Escで一覧", "PR changed · Esc")
-	case a.prReplaced && a.selected != 0 && !a.titleOpen:
+	case a.prReplaced && a.jobLog == nil && a.selected != 0 && !a.titleOpen:
 		hint := a.tr("PR変更 · Enterで選択", "PR changed · Enter")
 		if w < 24 {
 			hint = a.tr("PR変更 · Enter", "PR changed · Enter")

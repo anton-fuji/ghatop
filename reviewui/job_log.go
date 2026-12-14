@@ -21,6 +21,7 @@ type logRow struct {
 }
 
 type jobLogView struct {
+	repository bool // A repository Actions run is independent of the selected PR.
 	original   *jobLogView
 	pr         review.PR
 	workflow   review.Workflow
@@ -35,6 +36,26 @@ type jobLogView struct {
 	errorIndex int
 	bracket    rune
 	timeout    <-chan time.Time
+}
+
+func (a *app) openRunLog(check review.Check) {
+	a.jobLog = &jobLogView{
+		repository: true,
+		targets:    []review.CIFailure{{Check: check}},
+		match:      -1,
+	}
+	a.runs.open = false
+	a.status = message{}
+}
+
+var prLogOnly = message{"PRの失敗ログで利用できます", "Requires a failed PR job"}
+
+func (v *jobLogView) mark() (string, int) {
+	c := v.target().Check
+	if strings.EqualFold(c.Outcome, "cancelled") {
+		return "−", muted
+	}
+	return jobMark(review.Job{State: c.State, Outcome: c.Outcome})
 }
 
 func (v *jobLogView) target() review.CIFailure { return v.targets[v.index] }
@@ -67,6 +88,12 @@ func (a *app) jobLogHints(width int) string {
 		keys = a.tr("r 再試行  Esc 戻る", "r Retry  Esc Back")
 	case len(data.log.Lines) == 0:
 		keys = a.tr("r 再取得  Esc 戻る", "r Reload  Esc Back")
+	}
+	if a.jobLog.repository {
+		if loaded && data.err == nil && len(data.log.Lines) > 0 && screen.TextWidth(keys)+10 <= width {
+			keys += "  o/y"
+		}
+		return keys
 	}
 	if loaded && data.err == nil && len(data.log.Lines) > 0 {
 		if a.jobLog.original != nil {
@@ -128,6 +155,9 @@ func (a *app) handleJobLogKey(key rune) {
 	case 27:
 		delete(a.pages, view.key())
 		a.jobLog = nil
+		if view.repository {
+			a.runs.open = true
+		}
 		if !a.detailFocus {
 			a.reconcileAfterRefresh()
 		}
@@ -267,16 +297,20 @@ func (a *app) drawJobLog(c *screen.Canvas) {
 			title = a.tr("成功時との差分", "Failure diff")
 		}
 		label := fmt.Sprintf("%s  #%d", title, target.PRNumber)
+		if view.repository {
+			label = fmt.Sprintf(a.tr("%s · 実行 %d", "%s · Run %d"), title, target.Check.RunID)
+		}
 		if len(view.targets) > 1 {
 			label += fmt.Sprintf("  %d/%d", view.index+1, len(view.targets))
 		}
-		if width >= 64 && view.original == nil && target.Check.RunID > 0 {
+		if !view.repository && width >= 64 && view.original == nil && target.Check.RunID > 0 {
 			label += fmt.Sprintf(a.tr("  ·  実行 %d", "  ·  Run %d"), target.Check.RunID)
 		}
 
-		if width >= splitAt && height >= 15 {
+		if view.repository || (width >= splitAt && height >= 15) {
 			left = 4
-			c.Text(2, 3, 1, "×", style(red, base, true))
+			mark, fg := view.mark()
+			c.Text(2, 3, 1, mark, style(fg, base, true))
 		}
 		available := width - 2 - left
 		if flag != "" {
@@ -297,6 +331,10 @@ func (a *app) drawJobLog(c *screen.Canvas) {
 		c.Text(2, start-1, width-4, msg, style(muted, base, false))
 		return
 	case data.err != nil:
+		if view.repository {
+			c.Text(2, start-1, width-4, a.runsError(data.err, width-4), style(yellow, base, true))
+			return
+		}
 		msg := a.tr("r 再試行 · ログ取得エラー", "r Retry · Log unavailable")
 		if view.original != nil {
 			msg = a.tr("r 再試行 · 比較できません", "r Retry · Diff unavailable")

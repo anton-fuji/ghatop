@@ -11,6 +11,10 @@ import (
 // The branch and workflow belong to the opened job, even after a refresh.
 func (a *app) toggleFailureDiff() {
 	v := a.jobLog
+	if v.repository {
+		a.status = prLogOnly
+		return
+	}
 	a.status = message{}
 	if v.original != nil {
 		if a.zoom.top == &v.top {

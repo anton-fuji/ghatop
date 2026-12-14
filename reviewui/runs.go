@@ -2,23 +2,118 @@ package reviewui
 
 import (
 	"context"
-	"fmt"
+	"slices"
+	"strings"
 	"time"
+	"unicode"
 
 	"github.com/anton-fuji/ghatop/review"
-	"github.com/anton-fuji/ghatop/screen"
 )
 
 type runsResult struct {
 	rows []review.RepositoryRun
+	jobs []review.RepositoryJob
 	err  error
 }
 
+// The run list stays pinned while drilling into a job and its log.
 type runsState struct {
-	open, initialized, failed bool
-	rows                      []review.RepositoryRun
-	index                     int
-	pending                   <-chan runsResult
+	open, initialized bool
+	actionList
+	parent  *actionList
+	pending <-chan runsResult
+	cancel  context.CancelFunc
+}
+
+type actionRow struct {
+	id                                      int64
+	name, branch, event, status, conclusion string
+	created                                 time.Time
+	duration                                func(time.Time) time.Duration
+	state                                   review.Filter
+}
+
+type actionList struct {
+	all, rows     []actionRow
+	index         int
+	missing       bool
+	err           error
+	query         string
+	editing       bool
+	originalQuery string
+	originalID    int64
+}
+
+func (l *actionList) selected() (actionRow, bool) {
+	if l.missing || l.index >= len(l.rows) {
+		return actionRow{}, false
+	}
+	return l.rows[l.index], true
+}
+
+var actionAliases = map[string]string{
+	"success": "成功", "failure": "失敗", "cancelled": "キャンセル", "skipped": "スキップ",
+	"in_progress": "実行中", "queued": "待機中", "timed_out": "タイムアウト",
+}
+
+func (row actionRow) matches(terms []string) bool {
+	if len(terms) == 0 {
+		return true
+	}
+	result := row.conclusion
+	if result == "" {
+		result = row.status
+	}
+	name, branch := strings.ToLower(row.name), strings.ToLower(row.branch)
+	status := strings.ToLower(result + " " + actionAliases[result])
+	event := strings.ToLower(row.event)
+	for _, term := range terms {
+		field, value, qualified := strings.Cut(term, ":")
+		if !qualified {
+			field = ""
+		}
+		switch field {
+		case "workflow", "job":
+			if !strings.Contains(name, value) {
+				return false
+			}
+		case "branch":
+			if !strings.Contains(branch, value) {
+				return false
+			}
+		case "status":
+			if !strings.Contains(status, value) {
+				return false
+			}
+		default:
+			if !strings.Contains(name, term) && !strings.Contains(branch, term) && !strings.Contains(status, term) && !strings.Contains(event, term) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// A refresh may hide a row through a changed conclusion or the 30-run limit.
+// Never silently retarget an action to the replacement row.
+func (l *actionList) filter(id int64, refresh bool) {
+	terms := strings.Fields(strings.ToLower(l.query))
+	l.rows = l.rows[:0]
+	l.index = 0
+	found := false
+	for _, row := range l.all {
+		if !row.matches(terms) {
+			continue
+		}
+		if row.id == id {
+			l.index = len(l.rows)
+			found = true
+		}
+		l.rows = append(l.rows, row)
+	}
+	if refresh && id != 0 && !found {
+		l.missing = true
+	}
 }
 
 // Defer the empty-repository fallback while a startup prompt or help is in use.
@@ -37,149 +132,148 @@ func (a *app) openInitialRuns() bool {
 	return true
 }
 
+func (s *runsState) stop() {
+	if s.cancel != nil {
+		s.cancel()
+		s.cancel = nil
+	}
+	s.pending = nil
+}
+
 func (a *app) refreshRuns(ctx context.Context) {
 	s := &a.runs
 	if a.View.Source != "github" || a.Sources["github"] != nil || s.pending != nil || a.poll.limited(time.Now()) {
 		return
 	}
+	var runID int64
+	if s.parent != nil {
+		runID = s.parent.rows[s.parent.index].id
+	}
 	ch := make(chan runsResult, 1)
-	s.pending = ch
+	req, cancel := context.WithTimeout(ctx, 30*time.Second)
+	s.pending, s.cancel = ch, cancel
 	view := a.View
 	go func() {
-		req, cancel := context.WithTimeout(ctx, 15*time.Second)
 		defer cancel()
-		rows, err := review.RecentRuns(req, view)
-		ch <- runsResult{rows, err}
+		var result runsResult
+		if runID != 0 {
+			result.jobs, result.err = review.LoadRunJobs(req, view, runID)
+		} else {
+			result.rows, result.err = review.RecentRuns(req, view)
+		}
+		ch <- result
 	}()
 }
 
 func (a *app) acceptRuns(result runsResult) {
 	s := &a.runs
-	s.pending = nil
-	s.failed = result.err != nil
-	if s.failed {
-		a.poll.throttle(time.Now(), result.err)
+	s.stop()
+	s.err = result.err
+	if s.err != nil {
+		a.poll.throttle(time.Now(), s.err)
 		return
 	}
-	var id int64
-	if s.index < len(s.rows) {
-		id = s.rows[s.index].ID
+	old, _ := s.selected()
+	s.all = s.all[:0]
+	for _, r := range result.rows {
+		s.all = append(s.all, actionRow{id: r.ID, name: r.Name, branch: r.Branch, event: r.Event, status: r.Status, conclusion: r.Conclusion, created: r.Created, duration: r.Duration, state: r.State()})
 	}
-	s.rows, s.index = result.rows, 0
-	for i, row := range s.rows {
-		if row.ID == id {
-			s.index = i
-			break
+	for _, j := range result.jobs {
+		s.all = append(s.all, actionRow{id: j.ID, name: j.Name, status: j.Status, conclusion: j.Conclusion, created: j.Created, duration: j.Duration, state: j.State()})
+	}
+	s.filter(old.id, true)
+}
+
+func (l *actionList) searchKey(key rune) {
+	switch key {
+	case 27:
+		l.editing = false
+		l.query = l.originalQuery
+		l.filter(l.originalID, true)
+		return
+	case '\r', '\n':
+		l.editing = false
+		return
+	case 21:
+		l.query = ""
+	case 8, 127:
+		if l.query != "" {
+			r := []rune(l.query)
+			l.query = string(r[:len(r)-1])
 		}
+	default:
+		if !unicode.IsPrint(key) || len(l.query) >= 500 {
+			return
+		}
+		l.query += string(key)
 	}
+	l.filter(l.originalID, false)
 }
 
 func (a *app) runsKey(ctx context.Context, key rune) bool {
 	s := &a.runs
+	if s.editing {
+		s.searchKey(key)
+		return false
+	}
 	if key != 27 {
 		key = a.normalKey(key)
 	} else {
 		a.prefix = 0
 	}
+	row, selected := s.selected()
 	switch key {
+	case '?':
+		a.helpOpen, a.helpTop = true, 0
 	case 'q':
 		return true
+	case '/':
+		s.editing, s.originalQuery, s.originalID = true, s.query, row.id
 	case 27, 'h':
-		s.open = false
+		if key == 27 && s.query != "" {
+			s.query = ""
+			s.filter(row.id, false)
+			break
+		}
+		s.stop()
+		if s.parent != nil {
+			s.actionList, s.parent = *s.parent, nil
+			a.refreshRuns(ctx)
+		} else {
+			s.open = false
+		}
 	case 'r':
 		a.refreshRuns(ctx)
 	case 'o', 'y':
-		a.startLink(ctx, key)
+		if selected {
+			a.startLink(ctx, key)
+		}
+	case '\r', '\n', 'l':
+		if !selected || a.poll.limited(time.Now()) {
+			break
+		}
+		s.stop()
+		if s.parent == nil {
+			parent := s.actionList
+			s.parent, s.actionList = &parent, actionList{}
+			a.refreshRuns(ctx)
+		} else {
+			run := s.parent.rows[s.parent.index]
+			a.openRunLog(review.Check{RunID: run.id, JobID: row.id, Name: row.name, Workflow: run.name, State: row.state, Outcome: row.conclusion})
+		}
 	default:
-		s.index = max(0, min(len(s.rows)-1, s.index+scrollOffset(key, max(1, min(30, a.height-7)))))
+		offset := scrollOffset(key, max(1, min(30, a.height-7)))
+		if offset != 0 && len(s.rows) > 0 {
+			if s.missing && offset == 1 {
+				offset = 0
+			}
+			s.index = max(0, min(len(s.rows)-1, s.index+offset))
+			s.missing = false
+		}
 	}
 	return false
 }
 
-func (a *app) drawRuns(c *screen.Canvas) {
-	s := &a.runs
-	w, h := c.Size()
-	width, height := min(100, w-2), min(max(7, len(s.rows)+4), h-3)
-	x, y := a.popupPosition(c, width, height)
-	count := len(s.rows)
-	pos := ""
-	if count > 0 {
-		pos = fmt.Sprintf("%d/%d", s.index+1, count)
-	}
-	drawPopupFrame(c, x, y, width, height, "Actions "+pos, "")
-	if count > 0 {
-		row := s.rows[s.index]
-		outcome := row.Conclusion
-		if outcome == "" {
-			outcome = row.Status
-		}
-		summary := outcome + " · " + row.Event
-		if screen.TextWidth(summary) > width-4 {
-			summary = outcome + " " + row.Event
-			if screen.TextWidth(summary) > width-4 {
-				summary = row.Event
-			}
-		}
-		if row.Branch != "" && screen.TextWidth(summary)+5 <= width-4 {
-			summary += " · " + row.Branch
-		}
-		if id := fmt.Sprintf(" · #%d", row.ID); screen.TextWidth(summary+id) <= width-4 {
-			summary += id
-		}
-		c.Text(x+2, y+height-3, width-4, summary, style(ink, popupBG, true))
-	}
-	room := width - 4
-	page := height - 4
-	start := max(0, min(count-page, s.index-page/2))
-	for i := start; i < min(count, start+page); i++ {
-		row := s.rows[i]
-		line := y + 1 + i - start
-		a.mouse.add(x+1, line, width-2, 1, mouseTarget{run: i + 1})
-		marker, fg := stateMark(row.State()), stateColor(row.State())
-		if row.Conclusion == "skipped" || row.Conclusion == "cancelled" {
-			marker, fg = "−", muted
-		}
-		selected := i == s.index
-		bg := popupBG
-		if selected {
-			bg = selectionBG
-			c.Fill(x+1, line, width-2, 1, style(ink, bg, false))
-			c.Text(x+1, line, 1, "▎", style(link, bg, true))
-		}
-		c.Text(x+2, line, 1, marker, style(fg, bg, true))
-		label := row.Name
-		if label == "" {
-			label = fmt.Sprintf("Run %d", row.ID)
-		}
-		if room >= 60 {
-			c.Text(x+4, line, room-50, label, style(ink, bg, selected))
-			c.Text(x+room-45, line, 16, row.Branch, style(link, bg, false))
-			c.Text(x+room-28, line, 16, row.Event, style(muted, bg, false))
-		} else {
-			if room >= screen.TextWidth(label)+14 && row.Branch != "" {
-				label += " · " + row.Branch
-			}
-			c.Text(x+4, line, room-9, label, style(ink, bg, selected))
-		}
-		stamp := row.Created.Local().Format("15:04")
-		if room >= 60 {
-			stamp = row.Created.Local().Format("01/02 15:04")
-		}
-		c.Text(x+2+room-len(stamp), line, len(stamp), stamp, style(muted, bg, false))
-	}
-	hint := "jk  r  o/y  Esc"
-	if room >= 48 {
-		hint = a.tr("jk 移動  r 更新  o 開く  y コピー  Esc 戻る", "jk Move  r Refresh  o Open  y Copy  Esc Back")
-	}
-	switch {
-	case a.poll.limited(time.Now()):
-		hint = a.limitNotice(room, time.Now())
-	case s.pending != nil:
-		hint = a.tr("取得中…  Esc", "Loading…  Esc")
-	case s.failed:
-		hint = a.tr("取得失敗  r 再試行  Esc", "Failed  r Retry  Esc")
-	case count == 0:
-		hint = a.tr("実行なし  r 更新  Esc", "No runs  r Refresh  Esc")
-	}
-	c.Text(x+2, y+height-2, room, hint, style(link, popupBG, true))
+func (s *runsState) ticking() bool {
+	return s.open && slices.ContainsFunc(s.rows, func(r actionRow) bool { return r.status == "in_progress" })
 }

@@ -144,8 +144,8 @@ func (a *app) mouseKey(e term.Mouse, now time.Time) rune {
 			continue
 		}
 		if a.prompt == commandPrompt || a.helpOpen || a.quota.open || a.runs.open {
-			if t.run > 0 && a.runs.open && t.run <= len(a.runs.rows) {
-				a.runs.index = t.run - 1
+			if t.run > 0 && a.runs.open && !a.helpOpen && !a.runs.editing && t.run <= len(a.runs.rows) {
+				a.runs.index, a.runs.missing = t.run-1, false
 			}
 			if t.command > 0 && a.prompt == commandPrompt {
 				a.commandIndex = t.command - 1

@@ -23,6 +23,9 @@ func (a *app) paletteMatches(query string) []binding {
 	// Only offer commands that can run without leaving the displayed job.
 	var commands []binding
 	for _, key := range []rune{'/', compareLogs, jumpFile, showAPI, sendCI, 'z', 'r', 'o', 'y', toggleLanguage, '?', 'q'} {
+		if a.jobLog.repository && (key == jumpFile || key == compareLogs || key == sendCI) {
+			continue
+		}
 		if key == jumpFile && a.jobLog.original != nil {
 			continue
 		}

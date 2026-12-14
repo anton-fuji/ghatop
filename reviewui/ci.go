@@ -31,7 +31,7 @@ func (opts Options) validateCI() error {
 }
 
 func (a *app) selectedFailures() []review.CIFailure {
-	if a.prReplaced {
+	if a.prReplaced || (a.jobLog != nil && a.jobLog.repository) {
 		return nil
 	}
 	if a.jobLog != nil {
@@ -74,6 +74,10 @@ func (a *app) selectedFailures() []review.CIFailure {
 }
 
 func (a *app) manualCI(ctx context.Context, results chan<- deliveryResult) {
+	if a.jobLog != nil && a.jobLog.repository {
+		a.status = prLogOnly
+		return
+	}
 	a.status = message{}
 	if a.Agent == "" {
 		a.ciStatus = message{"起動時に --agent で宛先を指定", "Set --agent when starting the TUI"}

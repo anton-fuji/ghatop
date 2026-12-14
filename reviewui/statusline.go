@@ -9,10 +9,10 @@ import (
 // Keep mode names stable across locales, like the keys that switch modes.
 func (a *app) mode() (string, int) {
 	switch {
-	case a.runs.open:
-		return "ACTIONS", link
 	case a.helpOpen:
 		return "HELP", link
+	case a.runs.open:
+		return "ACTIONS", link
 	case a.prompt == commandPrompt:
 		return "COMMAND", yellow
 	case a.prompt == searchPrompt || a.prompt == logSearchPrompt:
@@ -21,7 +21,8 @@ func (a *app) mode() (string, int) {
 		if a.jobLog.original != nil {
 			return "LOG DIFF", link
 		}
-		return "LOG", red
+		_, fg := a.jobLog.mark()
+		return "LOG", fg
 	case a.titleOpen:
 		return "TITLE", link
 	case !a.detailFocus:
@@ -93,6 +94,10 @@ func (a *app) drawStatusLine(c *screen.Canvas, keys string) {
 func (a *app) selectionLabel() (string, int) {
 	if a.jobLog != nil {
 		target := a.jobLog.target()
+		if a.jobLog.repository {
+			_, fg := a.jobLog.mark()
+			return fmt.Sprintf("Job %d", target.Check.JobID), fg
+		}
 		return fmt.Sprintf("#%d", target.PRNumber), stateColor(target.Check.State)
 	}
 	if pr, ok := a.selectedPR(); ok {

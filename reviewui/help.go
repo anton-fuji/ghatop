@@ -84,7 +84,13 @@ func (a *app) helpRows(width int) []helpRow {
 	const keyColumn = 20
 	var rows []helpRow
 	query := strings.ToLower(strings.TrimSpace(string(a.helpSearch.query)))
-	for _, group := range helpGroups {
+	groups := helpGroups
+	if a.runs.open {
+		groups = actionsHelp
+	} else if a.jobLog != nil && a.jobLog.repository {
+		groups = actionsLogHelp
+	}
+	for _, group := range groups {
 		first := true
 		for _, binding := range group.bindings {
 			if !binding.matches(query) {
@@ -162,6 +168,9 @@ func (a *app) popupPosition(c *screen.Canvas, width, height int) (int, int) {
 }
 
 func (a *app) drawPopupContext(c *screen.Canvas, y, width int) {
+	if a.jobLog != nil && a.jobLog.repository {
+		return
+	}
 	if !a.detailFocus && !a.titleOpen {
 		if pr, ok := a.selectedPR(); ok {
 			c.Fill(0, y, width, 1, style(ink, base, false))
@@ -215,4 +224,33 @@ func (a *app) drawHelp(c *screen.Canvas) {
 		c.Text(x+2, rowY, keyWidth, row.keys, style(muted, popupBG, true))
 	}
 	c.Text(x+1, y+height-2, width-2, a.helpHint(width-2), style(link, popupBG, false))
+}
+
+var actionsHelp = []helpGroup{
+	{message{"Actions", "Actions"}, []helpBinding{
+		{"Enter / l", message{"実行 → ジョブ → ログ", "Run → jobs → log"}},
+		{"j / k · gg / G", message{"移動・先頭 / 末尾", "Move · first / last"}},
+		{"/", message{"名前・ブランチ・結果で検索", "Filter by name, branch or result"}},
+		{"branch:main", message{"ブランチで絞る", "Match a branch"}},
+		{"workflow:ci", message{"ワークフロー名で絞る", "Match a workflow name"}},
+		{"status:failure", message{"失敗だけ表示。空白で条件を追加", "Failures only. Combine terms with spaces"}},
+		{"~mm:ss", message{"完了した実行の概算時間", "Estimated duration of completed runs"}},
+		{"r", message{"表示中の一覧を更新", "Refresh this list"}},
+		{"o / y", message{"GitHubで開く / URLをコピー", "Open on GitHub / copy URL"}},
+		{"Esc", message{"検索を解除・前の画面に戻る", "Clear filter or go back"}},
+		{"? / q", message{"ヘルプ / 終了", "Help / quit"}},
+	}},
+}
+
+var actionsLogHelp = []helpGroup{
+	{message{"ジョブログ", "Job log"}, []helpBinding{
+		{"j / k · gg / G", message{"移動・先頭 / 末尾", "Scroll · first / last"}},
+		{"/ · n / N", message{"検索・次 / 前の一致", "Find · next / previous match"}},
+		{"[e / ]e", message{"前 / 次のエラー", "Previous / next error"}},
+		{"r", message{"ログを再取得", "Reload log"}},
+		{"o / y", message{"GitHubで開く / URLをコピー", "Open job on GitHub / copy URL"}},
+		{"z", message{"最大化・元に戻す", "Zoom / restore"}},
+		{"Esc", message{"ジョブ一覧へ戻る", "Return to jobs"}},
+		{"? / q", message{"ヘルプ / 終了", "Help / quit"}},
+	}},
 }

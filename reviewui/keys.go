@@ -33,7 +33,7 @@ func (a *app) handleKey(ctx context.Context, key rune, refresh func(bool), deliv
 	if a.helpOpen && a.handleHelpSearch(key) {
 		return false
 	}
-	if a.runs.open {
+	if a.runs.open && !a.helpOpen {
 		return a.runsKey(ctx, key)
 	}
 	if a.quota.open {

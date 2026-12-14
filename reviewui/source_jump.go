@@ -21,6 +21,10 @@ func (a *app) jumpSource(ctx context.Context) {
 		a.status = message{"ログで gf を実行", "Use gf in a job log"}
 		return
 	}
+	if v.repository {
+		a.status = prLogOnly
+		return
+	}
 	data, ok := a.pages[v.key()]
 	line := v.match
 	if v.errorIndex >= 0 && v.errorIndex < len(v.errors) {
