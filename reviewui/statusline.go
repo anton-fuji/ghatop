@@ -9,14 +9,14 @@ import (
 // Keep mode names stable across locales, like the keys that switch modes.
 func (a *app) mode() (string, int) {
 	switch {
+	case a.runs.open:
+		return "ACTIONS", link
 	case a.helpOpen:
 		return "HELP", link
 	case a.prompt == commandPrompt:
 		return "COMMAND", yellow
 	case a.prompt == searchPrompt || a.prompt == logSearchPrompt:
 		return "SEARCH", yellow
-	case a.prompt == editPrompt:
-		return "EDIT", yellow
 	case a.jobLog != nil:
 		if a.jobLog.original != nil {
 			return "LOG DIFF", link

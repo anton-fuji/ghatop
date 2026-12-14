@@ -41,7 +41,7 @@ go run ./cmd/ghatop demo --lang en
 1. On the first PR, press `4` then `Enter` to open the failed job’s log.
 2. Press `Esc` to return to Checks. Use `gw` for the dependency graph or `gr` to replay the run.
 
-Press `?` for help or `q` to quit.
+Press `?` for help and `/` to search by key or description. Press `Esc` to clear the search and again to close help. Press `q` to quit.
 
 ## Connect to GitHub
 
@@ -52,21 +52,23 @@ go install ./cmd/ghatop
 gh auth login
 ```
 
-Switch to the repository you want to review and choose a command. The interface defaults to Japanese. Press `Space` then `l` to switch to English.
+Switch to the repository you want to review and choose a command. Press `Space` then `l` to switch between Japanese and English.
 
 | Command | Pull requests fetched |
 | --- | --- |
 | `ghatop` | All open PRs in the current repository |
-| `ghatop github` | Open PRs that need your review in the current repository |
-| `ghatop github --repo OWNER/REPO --scope all` | All open PRs in the specified repository |
+| `ghatop --scope requested` | Open PRs that need your review in the current repository |
+| `ghatop --repo OWNER/REPO` | All open PRs in the specified repository |
 
-Without `--repo`, ghatop uses the checkout’s GitHub `origin`. It fetches successive pages automatically. Outside a Git checkout, running `ghatop` opens the demo.
+Run `ghatop` anywhere in a Git checkout to use its GitHub `origin`. Outside Git, press `Enter` to exit or `y` to try the demo. ghatop never initializes a repository.
 
-**The first time you open a repository, the list shows only PRs with failed checks.** The list shows how many PRs the filter hides. Press `f` once from this initial view to see all fetched PRs. Subsequent sessions restore the last filter and pane width.
+**Use `:runs` to see the 30 latest GitHub Actions runs**, including pushes and scheduled workflows. This list opens automatically when the repository has no open PRs. Select a run with `j` / `k`, press `o` to open it on GitHub or `y` to copy its URL. Press `Esc` to return to the PR list.
+
+The first launch shows all open PRs. Press `f` to filter by CI status. Later sessions restore your last filter and pane width. The legacy `ghatop github` command defaults to `--scope requested`.
 
 The header counts PRs by CI status. When space permits, a separate meter below the list counts individual checks.
 
-GitHub data refreshes every 30 seconds. Press `r` to refresh now. Use `ghatop github --refresh 10s` to change the interval (minimum 5 seconds) or `--refresh 0` to disable polling.
+GitHub data refreshes every 30 seconds. Press `r` to refresh now. Use `ghatop --refresh 10s` to change the interval (minimum 5 seconds) or `--refresh 0` to disable polling.
 
 The header shows the time since the last successful refresh, e.g. `↻ 12s`. A failed refresh leaves a `!` until the next success. In Overview, Checks and Graph, a `✦` marks jobs whose status changed for three seconds.
 
@@ -91,7 +93,7 @@ When available, ghatop uses GitHub’s retry or reset time. If the CLI reports a
 
 Each poll checks CI for all PRs in scope. For unchanged PRs, ghatop reuses labels, assignees, diff statistics and other details. New or updated PRs may require an extra fetch. Pressing `r` fetches all details, as does the first poll at least five minutes after the last full refresh.
 
-On exit, ghatop saves filter and pane width changes per repository under `$XDG_STATE_HOME/ghatop/views` (default `~/.local/state/ghatop/views`). The `demo` and `open` commands ignore these settings and leave them untouched.
+On exit, ghatop saves filter and pane width changes per repository under `$XDG_STATE_HOME/ghatop/views` (default `~/.local/state/ghatop/views`). The demo ignores these settings.
 
 </details>
 
@@ -113,8 +115,9 @@ If PRs fail to load, follow the on-screen hint and press `r` to retry. A missing
 | `K` | Show the full PR title |
 | `o` / `y` | Open in the browser / copy the URL |
 | `z` / `:zoom` | Expand the current pane. Repeat to restore the previous layout. |
+| `:runs` | See the latest 30 Actions runs across the repository |
 | `:api` | View GitHub API quotas |
-| `:reset` | Clear search, show failing PRs and restore the default pane width |
+| `:reset` | Clear search and reset the filter and pane width |
 | `gw` / `Space b` | Workflow graph / CI Booth |
 | `gd` / `gf` | Compare logs / open the source location from a failed job log |
 | `ga` / `:radar` | Find jobs with inconsistent results |
@@ -199,12 +202,12 @@ You can also click or drag the progress bar. Use `:ci-send` for manual sharing w
 
 Ask Codex to diagnose a failure and suggest a next step. ghatop does not edit or push code.
 
-The example below fetches PRs that need your review. Add `--scope all` for all open PRs.
+The example below fetches PRs that need your review. Use `--scope all` for all open PRs.
 
 Run `hc ls` in Herdr. Replace `SESSION` with the name or terminal address of the Codex session.
 
 ```sh
-ghatop github --repo OWNER/REPO --lang en --agent SESSION
+ghatop --scope requested --repo OWNER/REPO --lang en --agent SESSION
 ```
 
 Press `Space` then `c`, or run `:ci-send`, to send failed job details and available links.
@@ -229,7 +232,7 @@ ghatop retries delivery when a session is busy. Up to four destinations can rece
 Run this in the checkout whose GitHub `origin` you want to monitor.
 
 ```sh
-ghatop github --scope all --agent auto --watch-ci 30s
+ghatop --agent auto --watch-ci 30s
 ```
 
 ghatop matches the PR branch to a local Git worktree and looks for exactly one live Herdr Codex session in that directory or a subdirectory. It skips forks, detached checkouts and ambiguous matches.
@@ -251,17 +254,21 @@ On restart, ghatop checks pending reports against current failures, commit and d
 
 </details>
 
-## Appearance and saved views
+## Language and appearance
 
 The default theme inherits your terminal colors and background, including transparency. Use `--theme dark` for the built-in dark theme, or see the [theme reference](#theme-reference) for YAML configuration.
 
-Press `Space` then `a` and try “add reviewers” in the offline editor. With `--ai codex`, a signed-in Codex CLI receives your request, the focused pane, and the current layout settings. Save the view with `Ctrl+S` or `:w` and reopen it with `ghatop open .tui/review.json`.
+ghatop uses Japanese for Japanese locales and English otherwise. It checks `LC_ALL`, `LC_MESSAGES` and `LANG` in that order. Set `lang` in `config.yaml` to override the locale or use `ghatop --lang ja` for one session.
+
+Use `details` to choose and order fields in the PR overview. The default is `[ci, branches]`.
 
 ## Theme reference
 
 ghatop reads `~/.config/ghatop/config.yaml` by default. If `XDG_CONFIG_HOME` is an absolute path, it reads `ghatop/config.yaml` under that directory. Set just the color roles you want to change.
 
 ```yaml
+lang: en
+details: [ci, author, reviewers, branches, url]
 theme:
   base: terminal
   colors:
@@ -273,7 +280,7 @@ theme:
 
 ### Theme loading
 
-Color changes appear within about a second. Invalid edits leave the last working colors in place until you fix the file. Restart ghatop to apply mouse settings.
+Color changes appear within about a second. Invalid edits leave the last working colors in place until you fix the file. Restart ghatop after changing `mouse`, `lang` or `details`.
 
 - A standalone theme uses top-level `base` and `colors`. Reference it with `theme.file` in `config.yaml`. Relative paths start in the directory containing `config.yaml`, and inline settings override the referenced file.
 - `--theme-file ./theme.yaml` uses the standalone file for that invocation and skips the configured theme. `--theme` overrides the base theme.

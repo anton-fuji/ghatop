@@ -37,7 +37,7 @@ func TestPaletteDoesNotSendOrQuitFromImplicitPartialMatch(t *testing.T) {
 	if action, run := a.commandKey('\r'); !run || action != 'q' {
 		t.Fatalf("existing exact :quit alias did not execute: action=%d run=%t", action, run)
 	}
-	for query, complete := range map[string]string{"wri": "w", "qui": "q"} {
+	for query, complete := range map[string]string{"ci-s": "ci-send", "qui": "q"} {
 		a.openPrompt(commandPrompt, query)
 		a.commandKey(14)
 		a.commandKey(16)

@@ -16,6 +16,12 @@ type Terminal struct {
 	stopEvents func()
 }
 
+// IsTerminal checks for a terminal without entering raw mode.
+func IsTerminal(file *os.File) bool {
+	var attrs syscall.Termios
+	return ioctl(file.Fd(), readTermios, unsafe.Pointer(&attrs)) == nil
+}
+
 func Open(in, out *os.File, mouse bool) (*Terminal, error) {
 	t := &Terminal{in: in, out: out, mouse: mouse}
 	if err := ioctl(in.Fd(), readTermios, unsafe.Pointer(&t.original)); err != nil {

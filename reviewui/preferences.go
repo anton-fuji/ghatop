@@ -11,7 +11,7 @@ import (
 	"github.com/anton-fuji/ghatop/review"
 )
 
-// A saved view is explicit. These implicit preferences never contain the
+// Repository preferences never contain the
 // search query, PR data, session destination or other view settings.
 type preferences struct {
 	Filter    review.Filter `json:"filter"`
@@ -93,10 +93,13 @@ func (p preferences) save(path string) {
 	}
 }
 
-// Reset only navigation preferences. Keep the locale, saved view file,
+// Reset only navigation preferences. Keep the locale,
 // CI delivery state and user-defined detail fields intact.
 func (a *app) resetPreferences() {
 	a.View.Filter = review.DefaultView().Filter
+	if a.View.Source == "github" {
+		a.View.Filter = review.All
+	}
 	a.query = ""
 	a.zoom = zoomState{}
 	a.mouse.preferred = 0

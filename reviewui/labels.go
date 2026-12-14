@@ -84,7 +84,11 @@ func (a *app) sourceLabel() string {
 		return a.tr("ghatop  [デモ]", "ghatop  [Demo]")
 	}
 	if a.View.Source == "github" {
-		return "ghatop / " + a.View.Repo
+		scope := a.tr("全PR", "All PRs")
+		if a.View.Scope == "requested" {
+			scope = a.tr("レビュー依頼", "Review requests")
+		}
+		return "ghatop / " + a.View.Repo + "  [" + scope + "]"
 	}
 	return "ghatop / " + a.View.Source
 }

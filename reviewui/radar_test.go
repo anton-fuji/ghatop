@@ -45,7 +45,7 @@ func TestRadarNavigation(t *testing.T) {
 			a.pages = make(map[pageKey]pageData)
 			press := func(keys string) {
 				for _, key := range keys {
-					a.handleKey(t.Context(), key, nil, nil, nil)
+					a.handleKey(t.Context(), key, nil, nil)
 				}
 			}
 			press("ga")

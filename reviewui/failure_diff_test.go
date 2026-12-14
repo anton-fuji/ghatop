@@ -18,7 +18,7 @@ func TestTriageRoundTrip(t *testing.T) {
 				press := func(keys string) string {
 					t.Helper()
 					for _, k := range keys {
-						a.handleKey(t.Context(), k, nil, nil, nil)
+						a.handleKey(t.Context(), k, nil, nil)
 						if key, load := a.pageRequest(); load != nil {
 							if _, ok := a.pages[key]; !ok {
 								data := load(t.Context())

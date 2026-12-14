@@ -13,7 +13,7 @@ func TestReplayControlsAndRunIsolation(t *testing.T) {
 	a.pages = map[pageKey]pageData{}
 	key := func(k rune) {
 		t.Helper()
-		if a.handleKey(t.Context(), k, nil, nil, nil) {
+		if a.handleKey(t.Context(), k, nil, nil) {
 			t.Fatal("unexpected exit")
 		}
 	}

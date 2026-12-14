@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -112,10 +111,6 @@ func TestEventLoopRequests(t *testing.T) {
 	loop.refresh(ctx, false)
 	if !a.loading || loop.next(ctx, nil, nil) || a.loading || len(calls) != 1 || a.selected != 7 || !strings.Contains(a.status.en, "offline") {
 		t.Fatal("refresh should coalesce and preserve the previous list on error")
-	}
-	loop.edit(ctx, "add reviewers")
-	if !a.editing || loop.next(ctx, nil, nil) || a.editing || !slices.Contains(a.View.Details, review.Reviewers) {
-		t.Fatal("local edit did not reach the active view")
 	}
 }
 

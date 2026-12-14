@@ -1,12 +1,8 @@
 package review
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 )
@@ -34,23 +30,19 @@ var fields = []Field{CI, Author, Reviewers, Branches, URL}
 var filters = []Filter{Failing, All, Passing, Pending}
 
 type View struct {
-	Version int     `json:"version"`
-	Locale  string  `json:"locale"`
-	Source  string  `json:"source"`
-	Repo    string  `json:"repo,omitempty"`
-	Scope   string  `json:"scope,omitempty"`
-	Filter  Filter  `json:"filter"`
-	Details []Field `json:"details"`
+	Locale  string
+	Source  string
+	Repo    string
+	Scope   string
+	Filter  Filter
+	Details []Field
 }
 
 func DefaultView() View {
-	return View{Version: 1, Locale: "ja", Source: "demo", Filter: Failing, Details: []Field{CI, Branches}}
+	return View{Locale: "ja", Source: "demo", Filter: Failing, Details: []Field{CI, Branches}}
 }
 
 func (v View) Validate() error {
-	if v.Version != 1 {
-		return fmt.Errorf("unsupported view version %d", v.Version)
-	}
 	if v.Locale != "ja" && v.Locale != "en" {
 		return fmt.Errorf("unknown locale %q", v.Locale)
 	}
@@ -97,52 +89,4 @@ func validateLayout(filter Filter, details []Field) error {
 		seen[field] = true
 	}
 	return nil
-}
-
-func decode(r io.Reader, value any) error {
-	decoder := json.NewDecoder(io.LimitReader(r, 64<<10))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(value); err != nil {
-		return err
-	}
-	var extra any
-	if err := decoder.Decode(&extra); err != io.EOF {
-		return errors.New("expected a single JSON value")
-	}
-	return nil
-}
-
-func Load(path string) (View, error) {
-	file, err := os.Open(path)
-	if err != nil {
-		return View{}, err
-	}
-	defer file.Close()
-	var view View
-	if err := decode(file, &view); err != nil {
-		return View{}, err
-	}
-	return view, view.Validate()
-}
-
-func Save(path string, view View) error {
-	if err := view.Validate(); err != nil {
-		return err
-	}
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0755); err != nil {
-		return err
-	}
-	file, err := os.CreateTemp(dir, ".view-*.json")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(file.Name())
-	encoder := json.NewEncoder(file)
-	encoder.SetIndent("", "  ")
-	encodeErr := encoder.Encode(view)
-	if err := errors.Join(encodeErr, file.Close()); err != nil {
-		return err
-	}
-	return os.Rename(file.Name(), path)
 }

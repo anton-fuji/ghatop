@@ -16,7 +16,7 @@ func TestZoomRestoresViewport(t *testing.T) {
 				a.mouse.preferred = 42
 				press := func(keys string) {
 					for _, k := range keys {
-						a.handleKey(t.Context(), k, nil, nil, nil)
+						a.handleKey(t.Context(), k, nil, nil)
 						if key, load := a.pageRequest(); load != nil {
 							if _, cached := a.pages[key]; !cached {
 								a.pages[key] = load(t.Context())
@@ -58,13 +58,13 @@ func TestZoomClickAndSearch(t *testing.T) {
 		t.Fatal("zoom shortcut not clickable")
 	}
 	for _, k := range "/z" {
-		a.handleKey(t.Context(), k, nil, nil, nil)
+		a.handleKey(t.Context(), k, nil, nil)
 	}
 	if !a.zoom.active {
 		t.Fatal("search toggled zoom")
 	}
 	for _, k := range "\x1b:reset\r" {
-		a.handleKey(t.Context(), k, nil, nil, nil)
+		a.handleKey(t.Context(), k, nil, nil)
 	}
 	if a.zoom.active {
 		t.Fatal("reset left zoom on")

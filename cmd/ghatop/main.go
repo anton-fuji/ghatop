@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"flag"
@@ -9,24 +10,27 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"syscall"
 	"time"
 
+	"github.com/anton-fuji/ghatop/internal/term"
 	"github.com/anton-fuji/ghatop/review"
 	"github.com/anton-fuji/ghatop/reviewui"
 )
 
 const usage = `Usage:
-  ghatop [--mouse=false] Open the current GitHub repo (demo outside Git)
+  ghatop [--repo OWNER/REPO] [--scope all|requested] [options]
+  ghatop github [options]     Alias with --scope requested by default
+  ghatop demo [display options]
   ghatop doctor [--lang ja|en] [--repo OWNER/REPO] [--mouse=false]
-  ghatop demo [--lang ja|en] [--ai local|codex] [--save FILE]
-  ghatop github [--repo OWNER/REPO] [--scope requested|all] [--lang ja|en] [--ai local|codex] [--save FILE]
-  ghatop open FILE [--lang ja|en] [--ai local|codex] [--save FILE]
+  ghatop --version
 
-GitHub repo: Without --repo, use the checkout's GitHub origin.
-             Bare ghatop uses scope all; ghatop github uses requested.
-             Both remember the filter and pane width per repo on exit.
+GitHub:    Open PR checks for the current checkout's GitHub origin.
+           Defaults to all open PRs. Outside Git, prompts before opening a demo.
+           :runs lists recent Actions runs, including pushes and scheduled runs.
+           Remembers the filter and pane width per repository on exit.
 Refresh:   --refresh 30s (GitHub views by default)
            Use 0 to disable or an interval of at least 5s.
 GitHub CI: --agent SESSION|auto [--watch-ci 30s]
@@ -34,18 +38,18 @@ GitHub CI: --agent SESSION|auto [--watch-ci 30s]
            --watch-ci sets the refresh interval and enables notifications.
            Space+c sends selected failures · :ci-send
 
-Mouse:     --mouse=false or --mouse=true (overrides config.yaml)
-Appearance: --theme terminal|dark [--theme-file FILE]
-Config: $XDG_CONFIG_HOME/ghatop/config.yaml or ~/.config/ghatop/config.yaml
+Display:   --lang ja|en (default: config.yaml, then system locale)
+           --mouse=false or --mouse=true (overrides config.yaml)
+           --theme terminal|dark [--theme-file FILE]
+Config:    $XDG_CONFIG_HOME/ghatop/config.yaml or ~/.config/ghatop/config.yaml
 
-Keys: ? help · : or Ctrl+P command palette · hjkl navigate · gg/G top/end
-      Ctrl+U/D half-page · Ctrl+B/F page
+Keys: ? help (/ to search) · : or Ctrl+P command palette · hjkl navigate
+      gg/G top/end · Ctrl+U/D half-page · Ctrl+B/F page
       gt/gT next/previous tab · 1 Overview · 2 Talk · 3 Diff · 4 Checks
-      / find · n/N matches · Space+a edit · Space+b booth · Space+l language
+      / find · n/N matches · Space+b booth · Space+l language
       gw workflow graph · gr CI replay · [ ] switch file or run · K full PR title
       o open URL · y copy URL · :reset clear search and reset filter and pane width
-      :w save · :q quit
-      Tab switch panes · f filter · r refresh
+      Tab switch panes · f filter · r refresh · :q quit
 `
 
 func main() {
@@ -58,15 +62,44 @@ func main() {
 	}
 }
 
+func version() string {
+	if info, ok := debug.ReadBuildInfo(); ok {
+		if info.Main.Version != "" && info.Main.Version != "(devel)" {
+			return info.Main.Version
+		}
+		for _, setting := range info.Settings {
+			if setting.Key == "vcs.revision" {
+				return fmt.Sprintf("dev (%s)", setting.Value[:min(12, len(setting.Value))])
+			}
+		}
+	}
+	return "dev"
+}
+
 func run(args []string) error {
-	if len(args) > 0 && args[0] == "doctor" {
-		return runDoctor(os.Stdout, args[1:])
+	if len(args) > 0 {
+		switch args[0] {
+		case "doctor":
+			return runDoctor(os.Stdout, args[1:])
+		case "--version", "version":
+			if len(args) != 1 {
+				return errors.New("usage: ghatop --version")
+			}
+			fmt.Println("ghatop", version())
+			return nil
+		}
 	}
 	opts, err := parseArgs(args)
-	if err != nil {
+	if errors.Is(err, errOfferDemo) {
+		if !term.IsTerminal(os.Stdin) || !term.IsTerminal(os.Stdout) {
+			return originError(errNoGitRepository, opts.View.Locale)
+		}
+		if !confirmDemo(os.Stdin, os.Stdout, opts.View.Locale) {
+			return nil
+		}
+	} else if err != nil {
 		return err
 	}
-	opts.ConfigPath = userConfigPath()
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer cancel()
 	return reviewui.Run(ctx, opts)
@@ -83,58 +116,58 @@ func userConfigPath() string {
 	return filepath.Join(home, ".config", "ghatop", "config.yaml")
 }
 
+func systemLanguage() string {
+	for _, key := range []string{"LC_ALL", "LC_MESSAGES", "LANG"} {
+		if value := strings.TrimSpace(os.Getenv(key)); value != "" {
+			lang, _, _ := strings.Cut(strings.ToLower(value), ".")
+			if lang == "ja" || strings.HasPrefix(lang, "ja_") || strings.HasPrefix(lang, "ja-") {
+				return "ja"
+			}
+			break
+		}
+	}
+	return "en"
+}
+
+func configuredView(path string) (review.View, error) {
+	view := review.DefaultView()
+	view.Locale = systemLanguage()
+	err := reviewui.ApplyViewConfig(path, &view)
+	return view, err
+}
+
 func parseArgs(args []string) (reviewui.Options, error) {
-	opts := reviewui.Options{View: review.DefaultView(), Path: ".tui/review.json"}
-	if len(args) == 0 || args[0] == "--mouse" || strings.HasPrefix(args[0], "--mouse=") {
-		repo, err := detectGitHubOrigin()
-		switch {
-		case errors.Is(err, errNoGitRepository):
-			args = append([]string{"demo"}, args...)
-		case err != nil:
-			return opts, originError(err)
+	opts := reviewui.Options{ConfigPath: userConfigPath()}
+	command := "ghatop"
+	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+		command, args = args[0], args[1:]
+		switch command {
+		case "help":
+			return opts, flag.ErrHelp
+		case "github", "demo":
 		default:
-			args = append([]string{"github", "--repo", repo, "--scope", "all"}, args...)
+			return opts, fmt.Errorf("unknown command %q (try ghatop --help)", command)
 		}
 	}
-	command, args := args[0], args[1:]
-	switch command {
-	case "-h", "--help", "help":
-		return opts, flag.ErrHelp
-	case "demo":
-	case "github":
-		opts.View.Source = "github"
-		opts.RememberView = true
-	case "open":
-		if len(args) == 0 || args[0] == "" {
-			return opts, errors.New("open requires a view file")
-		}
-		opts.Path, args = args[0], args[1:]
-		view, err := review.Load(opts.Path)
-		if err != nil {
-			return opts, err
-		}
-		opts.View = view
-	default:
-		return opts, fmt.Errorf("unknown command %q (try ghatop --help)", command)
-	}
+	view, configErr := configuredView(opts.ConfigPath)
+	opts.View = view
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	mouse := flags.Bool("mouse", true, "enable mouse controls")
 	flags.StringVar(&opts.View.Locale, "lang", opts.View.Locale, "display language")
-	flags.StringVar(&opts.AI, "ai", "local", "local demo editor or Codex")
 	flags.StringVar(&opts.Theme, "theme", "", "inherit the terminal theme or use the built-in dark theme")
 	flags.StringVar(&opts.ThemeFile, "theme-file", "", "load color overrides from a YAML file")
-	flags.StringVar(&opts.Path, "save", opts.Path, "view save path")
-	flags.StringVar(&opts.Agent, "agent", "", "Herdr target session or auto for worktree routing")
-	flags.DurationVar(&opts.WatchCI, "watch-ci", 0, "poll CI and report new failures after the first scan")
-	var defaultRefresh time.Duration
-	if opts.View.Source == "github" {
-		defaultRefresh = 30 * time.Second
-	}
-	flags.DurationVar(&opts.RefreshInterval, "refresh", defaultRefresh, "refresh a GitHub view without sending notifications")
+	var repo string
+	scope := "all"
 	if command == "github" {
-		flags.StringVar(&opts.View.Repo, "repo", "", "GitHub owner/repo")
-		flags.StringVar(&opts.View.Scope, "scope", "requested", "requested or all")
+		scope = "requested"
+	}
+	if command != "demo" {
+		flags.StringVar(&repo, "repo", "", "GitHub owner/repo")
+		flags.StringVar(&scope, "scope", scope, "requested or all")
+		flags.StringVar(&opts.Agent, "agent", "", "Herdr target session or auto for worktree routing")
+		flags.DurationVar(&opts.WatchCI, "watch-ci", 0, "poll CI and report new failures after the first scan")
+		flags.DurationVar(&opts.RefreshInterval, "refresh", 30*time.Second, "refresh a GitHub view without sending notifications")
 	}
 	if err := flags.Parse(args); err != nil {
 		return opts, err
@@ -142,27 +175,58 @@ func parseArgs(args []string) (reviewui.Options, error) {
 	if flags.NArg() != 0 {
 		return opts, fmt.Errorf("unexpected argument %q", flags.Arg(0))
 	}
-	if opts.AI != "local" && opts.AI != "codex" {
-		return opts, fmt.Errorf("unknown editor %q", opts.AI)
+	if configErr != nil {
+		return opts, configErr
 	}
-	if opts.Path == "" {
-		return opts, errors.New("save path is empty")
+	if err := opts.View.Validate(); err != nil {
+		return opts, err
 	}
-	repoProvided := false
+	repoProvided, requiresRepo := false, command == "github"
 	flags.Visit(func(f *flag.Flag) {
 		switch f.Name {
 		case "mouse":
 			opts.Mouse = mouse
 		case "repo":
 			repoProvided = true
+		case "scope", "watch-ci", "agent", "refresh":
+			requiresRepo = true
 		}
 	})
-	if command == "github" && !repoProvided {
-		repo, err := detectGitHubOrigin()
-		if err != nil {
-			return opts, originError(err)
-		}
-		opts.View.Repo = repo
+	if command == "demo" {
+		return opts, nil
 	}
+	if !repoProvided {
+		var err error
+		repo, err = detectGitHubOrigin()
+		if errors.Is(err, errNoGitRepository) && !requiresRepo {
+			opts.RefreshInterval = 0
+			return opts, errOfferDemo
+		}
+		if err != nil {
+			return opts, originError(err, opts.View.Locale)
+		}
+	}
+	opts.View.Source, opts.View.Repo, opts.View.Scope = "github", repo, scope
+	opts.View.Filter = review.All
+	opts.RememberView = true
 	return opts, opts.View.Validate()
+}
+
+var errOfferDemo = errors.New("outside Git: offer demo")
+
+func confirmDemo(in io.Reader, out io.Writer, lang string) bool {
+	if lang == "ja" {
+		fmt.Fprint(out, "Gitリポジトリではありません。デモを開きますか？ (y/N): ")
+	} else {
+		fmt.Fprint(out, "Not in a Git repository. Open the demo? (y/N): ")
+	}
+	answer, err := bufio.NewReader(in).ReadString('\n')
+	if err != nil {
+		return false
+	}
+	switch strings.ToLower(strings.TrimSpace(answer)) {
+	case "y", "yes":
+		return true
+	}
+	return false
 }

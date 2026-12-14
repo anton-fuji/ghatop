@@ -19,7 +19,7 @@ func TestQuotaModal(t *testing.T) {
 			a := demoDashboard(t, lang, size[0], size[1])
 			press := func(s string) {
 				for _, k := range s {
-					a.handleKey(t.Context(), k, nil, nil, nil)
+					a.handleKey(t.Context(), k, nil, nil)
 				}
 			}
 			press("j")

@@ -1,22 +1,11 @@
 package main
 
 import (
-	"os"
-	"path/filepath"
 	"testing"
-
-	"github.com/anton-fuji/ghatop/review"
 )
 
 func TestMouseFlags(t *testing.T) {
-	dir := t.TempDir()
-	t.Chdir(dir)
-	t.Setenv("GIT_CEILING_DIRECTORIES", filepath.Dir(dir))
-	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
-	path := filepath.Join(dir, "view.json")
-	if err := review.Save(path, review.DefaultView()); err != nil {
-		t.Fatal(err)
-	}
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	for _, tc := range []struct {
 		args []string
 		want *bool
@@ -25,8 +14,8 @@ func TestMouseFlags(t *testing.T) {
 		{[]string{"demo", "--mouse=false"}, new(false)},
 		{[]string{"demo", "--mouse=true"}, new(true)},
 		{[]string{"github", "--repo", "owner/project", "--mouse=false"}, new(false)},
-		{[]string{"open", path, "--mouse"}, new(true)},
-		{[]string{"--mouse=false"}, new(false)},
+		{[]string{"--repo", "owner/project", "--mouse"}, new(true)},
+		{[]string{"--repo", "owner/project", "--mouse=false"}, new(false)},
 	} {
 		opts, err := parseArgs(tc.args)
 		if err != nil {

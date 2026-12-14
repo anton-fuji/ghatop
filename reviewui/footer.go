@@ -32,25 +32,13 @@ func (a *app) drawFooter(c *screen.Canvas) {
 
 func (a *app) drawPrompt(c *screen.Canvas, y, w int) {
 	c.Fill(0, y, w, 2, style(ink, chrome, false))
-	editor := a.tr("ローカル編集", "Local editor")
-	mark := "›"
-	action := a.tr("Enter 適用 · Esc 閉じる", "Enter apply · Esc close")
-	switch a.prompt {
-	case searchPrompt:
-		editor, mark = a.tr("PRを検索", "Find PRs"), "/"
-		action = a.tr("#番号・タイトル・作成者", "#number, title, author")
-	case logSearchPrompt:
-		editor, mark = a.tr("ログ内検索", "Find in log"), "/"
-		action = a.tr("Enter 検索", "Enter Find")
-	case editPrompt:
-		if a.AI == "codex" {
-			editor = "Codex"
-		}
+	caption := a.tr("PRを検索  #番号・タイトル・作成者", "Find PRs  #number, title, author")
+	if a.prompt == logSearchPrompt {
+		caption = a.tr("ログ内検索  Enter 検索", "Find in log  Enter Find")
 	}
-	caption := editor + "  " + action
 	x := a.drawMode(c, y, w-4-screen.TextWidth(caption))
 	c.Text(x, y, w-x-2, caption, style(link, chrome, true))
-	c.Text(2, y+1, 2, mark, style(link, chrome, true))
+	c.Text(2, y+1, 2, "/", style(link, chrome, true))
 	c.Text(4, y+1, w-5, a.promptDisplay(w-5), style(ink, chrome, false))
 }
 
@@ -68,17 +56,15 @@ func (a *app) footerStatus(w int) string {
 		)
 	case a.prefix == ' ':
 		suffix := func(action rune, ja, en string) message { return hint(keyName(keymap.byAction[action].key), ja, en) }
-		edit, booth := suffix(openEditor, "編集", "edit"), suffix(toggleBooth, "実況", "booth")
+		booth := suffix(toggleBooth, "実況", "booth")
 		send, lang := suffix(sendCI, "CI共有", "send CI"), suffix(toggleLanguage, "言語", "language")
 		if a.Agent != "" {
-			status = "Space + " + a.joinHints("   ", send, edit, booth, lang)
+			status = "Space + " + a.joinHints("   ", send, booth, lang)
 		} else {
-			status = "Space + " + a.joinHints("   ", edit, booth, send, lang, hint("w", "保存", "save"))
+			status = "Space + " + a.joinHints("   ", booth, send, lang)
 		}
 	case a.prefix == 23:
 		status = a.tr("Ctrl+W + h 一覧   l 詳細   w 切替", "Ctrl+W + h list   l details   w switch")
-	case a.editing:
-		status = a.tr("画面を編集中 · 一覧は操作できます", "Editing view · navigation is available")
 	case a.poll.limited(time.Now()):
 		status = a.limitNotice(w, time.Now())
 	case !a.retry.due.IsZero():
@@ -124,8 +110,6 @@ var (
 	findHint         = hint(shortcut('/'), "検索", "Find")
 	shortTitleHint   = hint(shortcut('K'), "題", "Title")
 	titleHint        = hint(shortcut('K'), "タイトル", "Title")
-	editHint         = hint(shortcut(openEditor), "編集", "Edit")
-	saveHint         = hint(commandName(19), "保存", "Save")
 	listHint         = hint(shortcut('h'), "一覧", "List")
 	runsHint         = hint("[ ]", "実行", "Runs")
 	jobsHint         = hint("{}", "ジョブ", "Jobs")
@@ -187,6 +171,18 @@ func (a *app) footerHints(w int) string {
 }
 
 func (a *app) listHints(w int) string {
+	if a.View.Source == "github" {
+		if w < 28 {
+			return "hjkl / K :runs"
+		}
+		if w < 42 {
+			return "hjkl / K gt/gT :runs"
+		}
+		if w < splitAt {
+			return "hjkl  /  K  gt/gT  :runs"
+		}
+		return a.hints(moveHint, findHint, shortTitleHint, hint(":runs", "Actions", "Actions"), tabHint, graphHint, historyHint)
+	}
 	switch {
 	case w < 28:
 		return "hjkl / " + tabKeys + " K"
@@ -195,7 +191,7 @@ func (a *app) listHints(w int) string {
 	case w < splitAt:
 		return a.hints(moveHint, tabHint, findHint, shortTitleHint)
 	default:
-		return a.hints(moveHint, endHint, findHint, shortTitleHint, tabHint, editHint, saveHint)
+		return a.hints(moveHint, endHint, findHint, shortTitleHint, tabHint, graphHint, historyHint)
 	}
 }
 
@@ -246,7 +242,7 @@ func (a *app) detailHints(w int) string {
 		if w < 42 {
 			return "jk " + tabKeys + " " + a.label(listHint) + " " + a.label(shortTitleHint)
 		}
-		return a.hints(scrollHint, tabHint, listHint, editHint)
+		return a.hints(scrollHint, tabHint, listHint, graphHint)
 	}
 }
 

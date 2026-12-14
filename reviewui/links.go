@@ -27,7 +27,15 @@ func (a *app) currentLink() (githubLink, message) {
 	}
 	pr, ok := a.selectedPR()
 	var run, job int64
-	if a.jobLog != nil {
+	if a.runs.open {
+		if a.runs.index >= len(a.runs.rows) {
+			return githubLink{}, unavailable
+		}
+		run = a.runs.rows[a.runs.index].ID
+		if run <= 0 {
+			return githubLink{}, unavailable
+		}
+	} else if a.jobLog != nil {
 		target := a.jobLog.target()
 		pr.Number = target.PRNumber
 		run, job = target.Check.RunID, target.Check.JobID
@@ -63,7 +71,7 @@ func (a *app) currentLink() (githubLink, message) {
 			}
 		}
 	}
-	if pr.Number <= 0 {
+	if pr.Number <= 0 && !a.runs.open {
 		return githubLink{}, unavailable
 	}
 	host := os.Getenv("GH_HOST")

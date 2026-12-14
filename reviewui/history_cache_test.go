@@ -44,7 +44,7 @@ esac`
 	a := &app{Options: Options{View: review.View{Source: "github", Repo: "team/project", Locale: "en"}}, prs: []review.PR{pr}, selected: 1, width: 120, height: 28, pages: map[pageKey]pageData{}}
 	press := func(keys string) {
 		for _, k := range keys {
-			a.handleKey(t.Context(), k, nil, nil, nil)
+			a.handleKey(t.Context(), k, nil, nil)
 		}
 	}
 	load := func() pageData {

@@ -38,7 +38,12 @@ func runDoctor(out io.Writer, args []string) error {
 	const usage = "usage: ghatop doctor [--lang ja|en] [--repo OWNER/REPO] [--mouse=false]"
 	flags := flag.NewFlagSet("doctor", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
-	flags.StringVar(&d.lang, "lang", "ja", "display language")
+	// A broken config must not prevent diagnostics.
+	view, err := configuredView(userConfigPath())
+	if err != nil {
+		view.Locale = systemLanguage()
+	}
+	flags.StringVar(&d.lang, "lang", view.Locale, "display language")
 	repo := flags.String("repo", "", "GitHub owner/repo")
 	mouse := flags.Bool("mouse", true, "enable mouse controls")
 	if err := flags.Parse(args); err != nil {

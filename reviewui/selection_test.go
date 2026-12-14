@@ -25,7 +25,7 @@ func TestRefreshRequiresExplicitPRSelectionBeforeSharing(t *testing.T) {
 			}
 			for _, keys := range []string{" c", ":ci-send\r"} {
 				for _, k := range keys {
-					a.handleKey(t.Context(), k, nil, nil, nil)
+					a.handleKey(t.Context(), k, nil, nil)
 				}
 				if a.ciStatus != (message{}) {
 					t.Fatal("attempted to resolve agent for replacement PR")
@@ -97,7 +97,7 @@ func TestDeferredPRReplacement(t *testing.T) {
 			} else if a.selected != 1 || a.prReplaced {
 				t.Fatal("interrupted the active PR")
 			}
-			a.handleKey(t.Context(), 27, nil, nil, nil)
+			a.handleKey(t.Context(), 27, nil, nil)
 			if a.detailFocus || a.selected != 2 || !a.prReplaced || len(a.selectedFailures()) != 0 {
 				t.Fatal("returning to list implicitly selected another PR for sharing")
 			}
@@ -128,7 +128,7 @@ func TestListSharesWholePRRegardlessOfPreview(t *testing.T) {
 func TestNoDetailWhenNoResults(t *testing.T) {
 	a := mouseApp()
 	for _, k := range "/nobody\r" {
-		a.handleKey(t.Context(), k, nil, nil, nil)
+		a.handleKey(t.Context(), k, nil, nil)
 	}
 	for _, key := range []rune{'l', term.Right, '\r', '\n', '\t', '1', '2', '3', '4', nextPageTab, previousPageTab, toggleGraph, toggleReplay, toggleBooth, 'K'} {
 		a.handleViewKey(key, nil)

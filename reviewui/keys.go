@@ -15,7 +15,6 @@ type promptMode uint8
 
 const (
 	noPrompt promptMode = iota
-	editPrompt
 	searchPrompt
 	commandPrompt
 	logSearchPrompt
@@ -29,17 +28,14 @@ func (a *app) openPrompt(mode promptMode, initial string) {
 	}
 }
 
-func (a *app) saveView() bool {
-	if err := review.Save(a.Path, a.View); err != nil {
-		a.status = message{"保存エラー · " + err.Error(), "Save failed · " + err.Error()}
+// handleKey reports whether the key requested that the application exit.
+func (a *app) handleKey(ctx context.Context, key rune, refresh func(bool), delivered chan<- deliveryResult) bool {
+	if a.helpOpen && a.handleHelpSearch(key) {
 		return false
 	}
-	a.status = message{"保存済み · " + a.Path, "Saved · " + a.Path}
-	return true
-}
-
-// handleKey reports whether the key requested that the application exit.
-func (a *app) handleKey(ctx context.Context, key rune, refresh func(bool), edit func(string), delivered chan<- deliveryResult) bool {
+	if a.runs.open {
+		return a.runsKey(ctx, key)
+	}
 	if a.quota.open {
 		switch key {
 		case 27, 'q':
@@ -70,7 +66,7 @@ func (a *app) handleKey(ctx context.Context, key rune, refresh func(bool), edit 
 			return false
 		}
 	default:
-		a.handlePromptInput(key, edit)
+		a.handlePromptInput(key)
 		return false
 	}
 	switch {
@@ -78,6 +74,13 @@ func (a *app) handleKey(ctx context.Context, key rune, refresh func(bool), edit 
 		a.helpOpen, a.helpTop = !a.helpOpen, 0
 	case a.helpOpen:
 		a.handleHelpKey(key)
+	case key == showRuns:
+		if a.View.Source != "github" {
+			a.status = message{"GitHub表示で利用できます", "Use a GitHub view"}
+			return false
+		}
+		a.runs.open, a.runs.initialized = true, true
+		a.refreshRuns(ctx)
 	case key == showAPI:
 		a.quota.open = true
 		a.requestQuota(ctx, false)
@@ -116,7 +119,7 @@ func (a *app) handleKey(ctx context.Context, key rune, refresh func(bool), edit 
 	return false
 }
 
-func (a *app) handlePromptInput(key rune, edit func(string)) {
+func (a *app) handlePromptInput(key rune) {
 	mode := a.prompt
 	request := a.promptKey(key)
 	if key != '\r' && key != '\n' {
@@ -129,10 +132,6 @@ func (a *app) handlePromptInput(key rune, edit func(string)) {
 		a.reconcile()
 	case logSearchPrompt:
 		a.searchJobLog(request)
-	case editPrompt:
-		if request != "" {
-			edit(request)
-		}
 	}
 }
 
@@ -164,10 +163,6 @@ func (a *app) handleViewKey(key rune, refresh func(bool)) bool {
 	case 'K':
 		if a.selected != 0 {
 			a.titleOpen, a.titleTop = true, 0
-		}
-	case openEditor:
-		if !a.editing {
-			a.openPrompt(editPrompt, "")
 		}
 	case '/', 's':
 		a.openPrompt(searchPrompt, "")
@@ -203,10 +198,6 @@ func (a *app) handleViewKey(key rune, refresh func(bool)) bool {
 		a.query = ""
 		a.View.Filter = order[(slices.Index(order, a.View.Filter)+1)%len(order)]
 		a.reconcile()
-	case 19, writeAndQuit: // Ctrl+S and :write.
-		if a.saveView() && key == writeAndQuit {
-			return true
-		}
 	default:
 		a.handleNavigation(key)
 	}

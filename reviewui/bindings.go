@@ -3,8 +3,7 @@ package reviewui
 import "github.com/anton-fuji/ghatop/internal/term"
 
 const (
-	openEditor rune = -100 - iota
-	toggleBooth
+	toggleBooth rune = -100 - iota
 	toggleLanguage
 	toggleGraph
 	toggleReplay
@@ -14,11 +13,11 @@ const (
 	jumpFile
 	nextPageTab
 	previousPageTab
-	writeAndQuit
 	clearSearch
 	sendCI
 	resetView
 	showAPI
+	showRuns
 )
 
 // A binding describes an action across input, the palette, help and footer.
@@ -49,6 +48,7 @@ var bindings = []binding{
 	{name: "open", action: 'o', explicit: true, description: message{"GitHubで開く", "Open in browser"}},
 	{name: "copy", aliases: []string{"yank"}, action: 'y', explicit: true, description: message{"URLをコピー", "Copy URL"}},
 	{name: "zoom", action: 'z', clickable: true, description: message{"ペインを最大化・元に戻す", "Maximize or restore pane"}},
+	{name: "runs", action: showRuns, description: message{"リポジトリのActions実行一覧", "Recent repository Actions runs"}},
 	{name: "api", action: showAPI, description: message{"GitHub API の残量とリセット時刻", "GitHub API quota and reset times"}},
 	{name: "reset", action: resetView, explicit: true, description: message{"絞り込み・検索・ペイン幅を初期化", "Reset filter, search and pane width"}},
 	{name: "overview", action: '1', description: message{"PR概要を開く", "Open the PR overview"}},
@@ -57,12 +57,9 @@ var bindings = []binding{
 	{name: "filter", action: 'f', description: message{"CIフィルターを切り替え", "Cycle the CI filter"}},
 	{name: "refresh", action: 'r', clickable: true, description: message{"PRを再取得", "Refresh pull requests"}},
 	{name: "noh", aliases: []string{"nohlsearch"}, action: clearSearch, description: message{"PR検索を解除", "Clear the PR search"}},
-	{name: "ai", action: openEditor, prefix: ' ', key: 'a', description: message{"画面の表示項目を編集", "Edit the current view"}},
 	{name: "lang", action: toggleLanguage, prefix: ' ', key: 'l', description: message{"日本語 / 英語の切り替え", "Switch Japanese / English"}},
 	{name: "help", aliases: []string{"h"}, action: '?', description: message{"キー操作のヘルプ", "Open keyboard help"}},
-	{name: "w", aliases: []string{"write"}, action: 19, description: message{"画面設定を保存", "Save the view"}, explicit: true},
 	{name: "q", aliases: []string{"quit"}, action: 'q', description: message{"終了", "Quit"}, explicit: true},
-	{name: "wq", aliases: []string{"x"}, action: writeAndQuit, description: message{"保存して終了", "Save and quit"}, explicit: true},
 
 	// Non-palette actions, including the keys that can be clicked in the footer.
 	{action: term.Home, prefix: 'g', key: 'g'},
@@ -89,8 +86,6 @@ func keyName(key rune) string {
 		return "Enter"
 	case 27:
 		return "Esc"
-	case 19:
-		return "Ctrl+S"
 	default:
 		return string(key)
 	}
@@ -118,8 +113,7 @@ func indexBindings(list []binding) bindingIndex {
 	index := bindingIndex{
 		byAction: make(map[rune]binding),
 		byPrefix: map[rune]map[rune]rune{
-			' ': {'w': 19},                                                                     // Space w also saves.
-			23:  {'h': 'h', 'l': 'l', term.Left: term.Left, term.Right: term.Right, 'w': '\t'}, // Ctrl+W
+			23: {'h': 'h', 'l': 'l', term.Left: term.Left, term.Right: term.Right, 'w': '\t'}, // Ctrl+W
 		},
 		footer: make(map[string]rune),
 	}

@@ -38,7 +38,7 @@ func TestHistoryPaneNavigation(t *testing.T) {
 			a.pages = make(map[pageKey]pageData)
 			press := func(s string) {
 				for _, k := range s {
-					a.handleKey(t.Context(), k, nil, nil, nil)
+					a.handleKey(t.Context(), k, nil, nil)
 				}
 			}
 			press("gh")

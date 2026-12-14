@@ -28,7 +28,7 @@ func mouseApp() *app {
 func pointer(t *testing.T, a *app, kind term.MouseKind, p image.Point, ms int) {
 	t.Helper()
 	key := a.mouseKey(term.Mouse{Kind: kind, X: p.X, Y: p.Y}, time.UnixMilli(int64(ms)))
-	if key != 0 && a.handleKey(t.Context(), key, nil, nil, nil) {
+	if key != 0 && a.handleKey(t.Context(), key, nil, nil) {
 		t.Fatal("unexpected quit")
 	}
 	a.frame()
@@ -180,7 +180,7 @@ func TestMousePreservesMatrixMember(t *testing.T) {
 
 func TestMouseDoesNotTypeIntoPrompts(t *testing.T) {
 	a := mouseApp()
-	for _, mode := range []promptMode{searchPrompt, editPrompt, logSearchPrompt} {
+	for _, mode := range []promptMode{searchPrompt, logSearchPrompt} {
 		a.openPrompt(mode, "既存")
 		a.frame()
 		clickAt(t, a, image.Pt(6, 8), 0)

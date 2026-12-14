@@ -21,7 +21,6 @@ type eventLoop struct {
 	events        <-chan term.Event
 	resizes       <-chan os.Signal
 	fetched       chan fetchResult
-	edited        chan editResult
 	delivered     chan deliveryResult
 	fetchedLocale string
 	lastFullFetch time.Time
@@ -33,7 +32,7 @@ type eventLoop struct {
 func newEventLoop(a *app, source review.Source, events <-chan term.Event, resizes <-chan os.Signal) *eventLoop {
 	return &eventLoop{
 		app: a, source: source, events: events, resizes: resizes,
-		fetched: make(chan fetchResult, 1), edited: make(chan editResult, 1),
+		fetched:   make(chan fetchResult, 1),
 		delivered: make(chan deliveryResult, maxParallelRoutes),
 	}
 }
@@ -118,14 +117,18 @@ func (l *eventLoop) next(ctx context.Context, refreshTick, manualTick <-chan tim
 		l.acceptRefresh(ctx, result)
 		if result.err == nil && a.View.Source == "github" && a.Sources["github"] == nil {
 			a.requestQuota(ctx, false)
+			a.openInitialRuns()
+			if a.runs.open {
+				a.refreshRuns(ctx)
+			}
 		}
+	case result := <-a.runs.pending:
+		a.acceptRuns(result)
 	case result := <-a.quota.pending:
 		a.acceptQuota(result)
 	case notice := <-a.linkResult:
 		a.status = notice
 		a.linkResult = nil
-	case result := <-l.edited:
-		a.applyEdit(result)
 	case data := <-l.page.result:
 		a.finishPage(l.page.pending, data, time.Now())
 		l.page.cancel()
@@ -154,7 +157,11 @@ func (l *eventLoop) input(ctx context.Context, event term.Event) bool {
 	} else {
 		a.cancelPointer()
 	}
-	return a.handleKey(ctx, key, func(auto bool) { l.refresh(ctx, auto) }, func(request string) { l.edit(ctx, request) }, l.delivered)
+	quit := a.handleKey(ctx, key, func(auto bool) { l.refresh(ctx, auto) }, l.delivered)
+	if !quit && a.openInitialRuns() {
+		a.refreshRuns(ctx)
+	}
+	return quit
 }
 
 func (l *eventLoop) stopReplay() {

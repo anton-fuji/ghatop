@@ -13,12 +13,6 @@ import (
 
 // Run opens an interactive view on the current stdin and stdout.
 func Run(ctx context.Context, opts Options) error {
-	if opts.Path == "" {
-		opts.Path = ".tui/review.json"
-	}
-	if opts.AI == "" {
-		opts.AI = "local"
-	}
 	var files themeFiles
 	fixedBase := opts.Theme
 	display, err := files.prepare(opts.ConfigPath, opts.ThemeFile, fixedBase)

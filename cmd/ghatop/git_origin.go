@@ -24,7 +24,7 @@ func detectGitHubOrigin() (string, error) {
 	}
 	output, err := run("remote", "get-url", "origin")
 	if errors.Is(err, exec.ErrNotFound) {
-		return "", errNoGitRepository
+		return "", errors.New("Git is not installed")
 	}
 	if err != nil {
 		_, repoErr := run("rev-parse", "--git-dir")
@@ -47,8 +47,14 @@ func detectGitHubOrigin() (string, error) {
 	return name, nil
 }
 
-func originError(err error) error {
-	return fmt.Errorf("%w (use ghatop github --repo OWNER/REPO or ghatop demo)", err)
+func originError(err error, lang string) error {
+	if lang == "ja" {
+		if errors.Is(err, errNoGitRepository) {
+			return errors.New("Gitリポジトリではありません。ghatop --repo OWNER/REPO または ghatop demo を実行してください")
+		}
+		return fmt.Errorf("%w (ghatop --repo OWNER/REPO または ghatop demo を実行してください)", err)
+	}
+	return fmt.Errorf("%w (use ghatop --repo OWNER/REPO or ghatop demo)", err)
 }
 
 func gitHubRepoFromURL(remote string) string {

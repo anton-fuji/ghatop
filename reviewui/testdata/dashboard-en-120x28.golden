@@ -25,4 +25,4 @@
  │                                                   │ │                                                              │
  ╰───────────────────────────────────────────────────╯ ╰──────────────────────────────────────────────────────────────╯
    NORMAL  │  #128  × failed  │  ×1  ✓2
-  hjkl Move  gg/G Ends  / Find  K Title  gt/gT Tabs  Space+a Edit  :w Save                                      z Zoom
+  hjkl Move  gg/G Ends  / Find  K Title  gt/gT Tabs  gw Graph  gh History                                       z Zoom

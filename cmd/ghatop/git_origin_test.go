@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -45,8 +46,9 @@ func TestCLIOriginAndRefreshDefaults(t *testing.T) {
 	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	t.Chdir(root)
+	t.Setenv("XDG_CONFIG_HOME", root)
 	opts, err := parseArgs(nil)
-	if err != nil || opts.RememberView || opts.View.Source != "demo" || opts.RefreshInterval != 0 {
+	if !errors.Is(err, errOfferDemo) || opts.RememberView || opts.View.Source != "demo" || opts.RefreshInterval != 0 {
 		t.Fatalf("outside Git: view=%+v refresh=%s error=%v", opts.View, opts.RefreshInterval, err)
 	}
 	if _, err := parseArgs([]string{"github"}); err == nil || !strings.Contains(err.Error(), "--repo OWNER/REPO") {
@@ -75,12 +77,15 @@ func TestCLIOriginAndRefreshDefaults(t *testing.T) {
 		refresh time.Duration
 	}{
 		{nil, "owner/example", "all", 30 * time.Second},
+		{[]string{"--theme", "dark", "--lang", "ja"}, "owner/example", "all", 30 * time.Second},
+		{[]string{"--scope", "requested"}, "owner/example", "requested", 30 * time.Second},
+		{[]string{"--repo", "other/explicit", "--refresh", "9s"}, "other/explicit", "all", 9 * time.Second},
 		{[]string{"github"}, "owner/example", "requested", 30 * time.Second},
 		{[]string{"github", "--refresh", "0"}, "owner/example", "requested", 0},
 		{[]string{"github", "--repo", "other/explicit", "--refresh", "9s"}, "other/explicit", "requested", 9 * time.Second},
 	} {
 		opts, err := parseArgs(tc.args)
-		if err != nil || !opts.RememberView || opts.View.Source != "github" || opts.View.Repo != tc.repo || opts.View.Scope != tc.scope ||
+		if err != nil || !opts.RememberView || opts.View.Source != "github" || opts.View.Repo != tc.repo || opts.View.Scope != tc.scope || opts.View.Filter != review.All ||
 			opts.RefreshInterval != tc.refresh {
 			t.Errorf("%v: view=%+v refresh=%s error=%v", tc.args, opts.View, opts.RefreshInterval, err)
 		}
@@ -100,18 +105,5 @@ func TestCLIOriginAndRefreshDefaults(t *testing.T) {
 	opts, err = parseArgs([]string{"demo"})
 	if err != nil || opts.View.Source != "demo" {
 		t.Fatalf("demo with unsupported origin: view=%+v error=%v", opts.View, err)
-	}
-}
-
-func TestCLIOpenGitHubViewRefreshesByDefault(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "view.json")
-	view := review.DefaultView()
-	view.Source, view.Repo, view.Scope = "github", "owner/example", "requested"
-	if err := review.Save(path, view); err != nil {
-		t.Fatal(err)
-	}
-	opts, err := parseArgs([]string{"open", path})
-	if err != nil || opts.RememberView || opts.RefreshInterval != 30*time.Second || opts.View.Repo != view.Repo {
-		t.Fatalf("open GitHub view: view=%+v refresh=%s error=%v", opts.View, opts.RefreshInterval, err)
 	}
 }

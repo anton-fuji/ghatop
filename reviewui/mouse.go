@@ -18,6 +18,7 @@ type mouseTarget struct {
 	pr      int
 	job     string
 	failure string
+	run     int // one-based Actions row
 	command int // one-based palette row
 }
 
@@ -106,6 +107,9 @@ func (a *app) mouseKey(e term.Mouse, now time.Time) rune {
 	if !m.popup.Empty() && !p.In(m.popup) {
 		m.cancel()
 		if e.Kind == term.MousePress {
+			if a.helpOpen {
+				a.helpSearch = helpSearchState{}
+			}
 			return 27
 		}
 		return 0
@@ -139,7 +143,10 @@ func (a *app) mouseKey(e term.Mouse, now time.Time) rune {
 		if !p.In(t.area) {
 			continue
 		}
-		if a.prompt == commandPrompt || a.helpOpen || a.quota.open {
+		if a.prompt == commandPrompt || a.helpOpen || a.quota.open || a.runs.open {
+			if t.run > 0 && a.runs.open && t.run <= len(a.runs.rows) {
+				a.runs.index = t.run - 1
+			}
 			if t.command > 0 && a.prompt == commandPrompt {
 				a.commandIndex = t.command - 1
 			}
@@ -216,7 +223,9 @@ func (m *mouseState) footerTargets(x, y, width int, segment string) {
 		if size > width {
 			break
 		}
-		if word == "{}" {
+		if word == commandName(showRuns) {
+			m.add(x, y, size, 1, mouseTarget{key: showRuns})
+		} else if word == "{}" {
 			for i, brace := range word {
 				m.add(x+i, y, 1, 1, mouseTarget{key: keymap.footer[string(brace)]})
 			}

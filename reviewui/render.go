@@ -155,7 +155,9 @@ func (a *app) frame() *screen.Canvas {
 			a.zoom.clamped = *a.zoom.top
 		}
 	}
-	if a.quota.open {
+	if a.runs.open {
+		a.drawRuns(canvas)
+	} else if a.quota.open {
 		a.drawQuota(canvas)
 	} else if a.helpOpen {
 		a.drawHelp(canvas)

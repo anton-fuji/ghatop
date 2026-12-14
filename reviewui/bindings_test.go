@@ -1,8 +1,6 @@
 package reviewui
 
 import (
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -45,14 +43,14 @@ func TestBindingIndex(t *testing.T) {
 }
 
 func TestFooterNavigationOnly(t *testing.T) {
-	for _, action := range []rune{sendCI, 19, 'q', writeAndQuit} {
+	for _, action := range []rune{sendCI, 'q'} {
 		b := keymap.byAction[action]
 		if !b.explicit || b.clickable {
 			t.Errorf(":%s must require explicit keyboard confirmation", b.name)
 		}
 	}
 	var m mouseState
-	m.footerTargets(0, 0, 100, "Space+c :ci-send :w Ctrl+S :wq q :q")
+	m.footerTargets(0, 0, 100, "Space+c :ci-send q :q")
 	if len(m.targets) != 0 {
 		t.Fatalf("dangerous footer targets: %v", m.targets)
 	}
@@ -71,7 +69,6 @@ func TestFooterNavigationOnly(t *testing.T) {
 func TestModalInputPrecedence(t *testing.T) {
 	a := mouseApp()
 	refreshes := 0
-	var edit string
 	press := func(keys string) {
 		t.Helper()
 		for _, key := range keys {
@@ -80,7 +77,7 @@ func TestModalInputPrecedence(t *testing.T) {
 					t.Fatal("manual refresh flagged automatic")
 				}
 				refreshes++
-			}, func(text string) { edit = text }, nil) {
+			}, nil) {
 				t.Fatalf("unexpected quit with %q", keys)
 			}
 		}
@@ -109,10 +106,6 @@ func TestModalInputPrecedence(t *testing.T) {
 	if a.query != "" || a.selected != 1 {
 		t.Fatal("previous match or clear search")
 	}
-	press(" a  Edit q?  \r")
-	if edit != "Edit q?" || a.helpOpen {
-		t.Fatal("prompt consumed shortcut")
-	}
 	press("r4gw b")
 	if refreshes != 1 || a.checkView != boothPane {
 		t.Fatal("failed to enter booth")
@@ -128,31 +121,6 @@ func TestModalInputPrecedence(t *testing.T) {
 	press("\x1bh")
 	if a.detailFocus || a.checkView != summaryPane {
 		t.Fatal("failed to return from replay")
-	}
-}
-
-func TestSaveAndQuitRequiresCompletion(t *testing.T) {
-	a := mouseApp()
-	a.Path = filepath.Join(t.TempDir(), "review.json")
-	a.openPrompt(commandPrompt, "w")
-	// Select :wq while :w is an exact match only for a different action.
-	for i, match := range commandMatches("w", a.View.Locale) {
-		if match.action == writeAndQuit {
-			a.commandIndex = i
-			break
-		}
-	}
-	if a.handleKey(t.Context(), '\r', nil, nil, nil) || a.prompt != commandPrompt || string(a.input) != "wq" {
-		t.Fatal("first Enter must only complete :wq")
-	}
-	if _, err := os.Stat(a.Path); !os.IsNotExist(err) {
-		t.Fatalf("completion wrote a file: %v", err)
-	}
-	if !a.handleKey(t.Context(), '\r', nil, nil, nil) {
-		t.Fatal("confirmed :wq did not exit")
-	}
-	if _, err := review.Load(a.Path); err != nil {
-		t.Fatal(err)
 	}
 }
 
@@ -180,7 +148,7 @@ func TestNavigationViaBindings(t *testing.T) {
 	press := func(keys string) {
 		t.Helper()
 		for _, k := range keys {
-			if a.handleKey(t.Context(), k, nil, nil, nil) {
+			if a.handleKey(t.Context(), k, nil, nil) {
 				t.Fatalf("unexpected exit on %q", keys)
 			}
 		}

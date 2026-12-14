@@ -16,11 +16,6 @@ type fetchResult struct {
 	fullFetch, fullNext bool
 }
 
-type editResult struct {
-	base, next review.View
-	err        error
-}
-
 func (l *eventLoop) refresh(ctx context.Context, automatic bool) {
 	a := l.app
 	if a.loading || a.poll.limited(time.Now()) {
@@ -53,22 +48,6 @@ func (l *eventLoop) refresh(ctx context.Context, automatic bool) {
 			result.agents, result.routeErr = review.DiscoverAgents(discovery, view.Repo, prs)
 		}
 		l.fetched <- result
-	}()
-}
-
-func (l *eventLoop) edit(ctx context.Context, request string) {
-	a := l.app
-	a.editing = true
-	view, backend := a.View, a.AI
-	target := "list"
-	if a.detailFocus {
-		target = "detail"
-	}
-	go func() {
-		requestCtx, stop := context.WithTimeout(ctx, 90*time.Second)
-		defer stop()
-		next, err := review.Edit(requestCtx, backend, request, view, target)
-		l.edited <- editResult{view, next, err}
 	}()
 }
 

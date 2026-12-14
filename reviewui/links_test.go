@@ -79,7 +79,7 @@ func TestURLCommandsUseSystemHelpers(t *testing.T) {
 	loop := newEventLoop(a, nil, nil, nil)
 	for _, keys := range []string{"o", "y", ":open\r", ":copy\r"} {
 		for _, key := range keys {
-			a.handleKey(ctx, key, nil, nil, nil)
+			a.handleKey(ctx, key, nil, nil)
 		}
 		if a.linkResult == nil {
 			t.Fatalf("no operation for %q", keys)

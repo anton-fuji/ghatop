@@ -81,7 +81,7 @@ func TestJumpSource(t *testing.T) {
 	a.editor = nil
 	t.Setenv("EDITOR", `nvim -c "set number"`)
 	for _, key := range "]egf" {
-		a.handleKey(t.Context(), key, nil, nil, nil)
+		a.handleKey(t.Context(), key, nil, nil)
 	}
 	if a.editor == nil || !slices.Equal(a.editor.Args, []string{"nvim", "-c", "set number", "+7", filepath.Join(root, "b/app.ts")}) {
 		t.Fatalf("wrong TypeScript diagnostic: %v", a.editor)

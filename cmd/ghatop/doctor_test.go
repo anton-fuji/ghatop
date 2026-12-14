@@ -13,6 +13,7 @@ func doctorEnvironment(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
 	t.Setenv("PATH", dir)
+	t.Setenv("LC_ALL", "ja_JP.UTF-8")
 	t.Setenv("XDG_CONFIG_HOME", dir)
 	t.Setenv("TERM", "xterm-256color")
 	t.Setenv("COLORTERM", "truecolor")

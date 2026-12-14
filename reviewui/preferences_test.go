@@ -110,15 +110,15 @@ func TestResetRestoresDefaultsOnNextLaunch(t *testing.T) {
 	b.Agent = "auto"
 	b.prs = mouseApp().prs
 	for _, k := range ":reset\r" {
-		b.handleKey(t.Context(), k, nil, nil, nil)
+		b.handleKey(t.Context(), k, nil, nil)
 	}
-	if b.View.Filter != review.Failing || b.query != "" || b.mouse.preferred != 0 || b.View.Locale != "en" || b.Agent != "auto" || b.selected != 1 || b.detailFocus {
+	if b.View.Filter != review.All || b.query != "" || b.mouse.preferred != 0 || b.View.Locale != "en" || b.Agent != "auto" || b.selected != 1 || b.detailFocus {
 		t.Fatal("reset did not restore only navigation preferences")
 	}
 	save()
 	c := preferenceApp("team/repo")
 	c.restorePreferences()()
-	if c.View.Filter != review.Failing || c.mouse.preferred != 0 {
+	if c.View.Filter != review.All || c.mouse.preferred != 0 {
 		t.Fatal("reset not persisted")
 	}
 }

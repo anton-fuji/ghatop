@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/anton-fuji/ghatop/review"
 	"github.com/anton-fuji/ghatop/screen"
 	"go.yaml.in/yaml/v3"
 )
@@ -52,9 +53,35 @@ func (c uiConfig) mouseEnabled(override *bool) bool {
 	return c.mouse == nil || *c.mouse
 }
 
+type displaySettings struct {
+	Mouse   *bool
+	Lang    *string
+	Details []review.Field
+}
+
+func (s displaySettings) apply(view *review.View) {
+	if s.Lang != nil {
+		view.Locale = *s.Lang
+	}
+	if s.Details != nil {
+		view.Details = s.Details
+	}
+}
+
+// ApplyViewConfig applies startup settings after locale detection and before
+// CLI overrides. Theme validation waits until the theme flags are known.
+func ApplyViewConfig(path string, view *review.View) error {
+	config, err := readConfig(path, true)
+	if err != nil {
+		return err
+	}
+	config.Display.apply(view)
+	return nil
+}
+
 type fileConfig struct {
-	Mouse *bool
-	Theme struct {
+	Display displaySettings `yaml:",inline"`
+	Theme   struct {
 		File   string
 		Base   string
 		Colors map[string]string
@@ -78,15 +105,22 @@ func readConfig(path string, skipTheme bool) (fileConfig, error) {
 		// A standalone theme replaces the entire configured theme, including
 		// any broken file references or mixed-in color overrides.
 		var input struct {
-			Mouse *bool
-			Theme yaml.Node
+			Display displaySettings `yaml:",inline"`
+			Theme   yaml.Node
 		}
 		err = decodeSingleYAML(file, &input)
-		config.Mouse = input.Mouse
+		config.Display = input.Display
 	} else {
 		err = decodeSingleYAML(file, &config)
 	}
 	if err != nil && err != io.EOF {
+		return config, fmt.Errorf("config file %q: %w", path, err)
+	}
+	// Validate the same settings on startup, in doctor and on theme reload,
+	// independently of which repository the caller is opening.
+	view := review.DefaultView()
+	config.Display.apply(&view)
+	if err := view.Validate(); err != nil {
 		return config, fmt.Errorf("config file %q: %w", path, err)
 	}
 	return config, nil
@@ -108,7 +142,7 @@ func (files *themeFiles) load(configPath, overridePath string) (uiConfig, error)
 	if overridePath != "" {
 		files.theme = snapshotThemeFile(overridePath)
 		theme, err := loadThemeFile(overridePath)
-		return uiConfig{themeFile: theme, mouse: config.Mouse}, err
+		return uiConfig{themeFile: theme, mouse: config.Display.Mouse}, err
 	}
 	inline, err := parseTheme(config.Theme.Base, config.Theme.Colors)
 	if err != nil {
@@ -116,7 +150,7 @@ func (files *themeFiles) load(configPath, overridePath string) (uiConfig, error)
 	}
 	path := config.Theme.File
 	if path == "" {
-		return uiConfig{themeFile: inline, mouse: config.Mouse}, nil
+		return uiConfig{themeFile: inline, mouse: config.Display.Mouse}, nil
 	}
 	if !filepath.IsAbs(path) {
 		path = filepath.Join(filepath.Dir(configPath), path)
@@ -130,7 +164,7 @@ func (files *themeFiles) load(configPath, overridePath string) (uiConfig, error)
 		theme.Base = inline.Base
 	}
 	maps.Copy(theme.Colors, inline.Colors)
-	return uiConfig{themeFile: theme, mouse: config.Mouse}, nil
+	return uiConfig{themeFile: theme, mouse: config.Display.Mouse}, nil
 }
 
 func loadThemeFile(path string) (themeFile, error) {

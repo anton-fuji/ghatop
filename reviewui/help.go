@@ -43,18 +43,19 @@ var helpGroups = []helpGroup{
 	}},
 	{message{"差分とCI", "Diffs and CI"}, []helpBinding{
 		{"[ / ]", message{"前 / 次のファイルまたは実行", "Previous / next file or workflow run"}},
+		{commandName(showRuns), keymap.byAction[showRuns].description},
 		{withCommand(toggleHistory), keymap.byAction[toggleHistory].description},
 		{withCommand(toggleRadar), keymap.byAction[toggleRadar].description},
 		{withCommand(compareLogs), keymap.byAction[compareLogs].description},
 		{withCommand(jumpFile), keymap.byAction[jumpFile].description},
 		{withCommand(toggleReplay), message{"CIの実行を再生", "Open the CI timeline"}},
 		{"Space · h / l", message{"再生・一時停止 / 前後に移動", "Play or pause / seek in replay"}},
-		{helpKey(toggleGraph), message{"チェックの依存関係を図で見る", "Toggle the workflow dependency graph"}},
+		{withCommand(toggleGraph), message{"チェックの依存関係を図で見る", "Toggle the workflow dependency graph"}},
 		{"{ / } · Enter", message{"失敗ジョブを選ぶ / ログを開く", "Select failed job / open log"}},
 		{"[e / ]e", message{"ログの前・次のエラーへ", "Previous / next error in log"}},
 		{"/ · n / N", message{"ログを検索 / 次・前の一致", "Find in log / next or previous match"}},
-		{helpKey(toggleBooth), message{"CI実況席を切り替え", "Toggle the CI Booth"}},
-		{helpKey(sendCI), message{"失敗を指定したエージェントに共有", "Send failures to the configured agent"}},
+		{withCommand(toggleBooth), message{"CI実況席を切り替え", "Toggle the CI Booth"}},
+		{withCommand(sendCI), message{"失敗を指定したエージェントに共有", "Send failures to the configured agent"}},
 		{"Esc", message{"ログ・図・実況席から戻る", "Return from the log, graph or booth"}},
 	}},
 	{message{"マウス", "Mouse"}, []helpBinding{
@@ -68,10 +69,9 @@ var helpGroups = []helpGroup{
 		{": · Ctrl+P", message{"コマンドパレット", "Open the command palette"}},
 		{commandName(showAPI), keymap.byAction[showAPI].description},
 		{commandName(resetView), keymap.byAction[resetView].description},
-		{withCommand(openEditor), message{"画面の表示項目を編集", "Edit the view with the configured editor"}},
+		{withCommand('?'), message{"ヘルプを開く・閉じる。/ でキーを検索", "Toggle help. Use / to find shortcuts"}},
 		{withCommand(toggleLanguage), message{"日本語 / 英語を切り替え", "Switch Japanese / English"}},
-		{commandName(19) + " · " + helpKey(19), message{"画面設定を保存", "Save the view"}},
-		{commandName('q') + " · " + commandName(writeAndQuit), message{"終了 / 保存して終了", "Quit / save and quit"}},
+		{withCommand('q'), keymap.byAction['q'].description},
 	}},
 }
 
@@ -83,12 +83,20 @@ type helpRow struct {
 func (a *app) helpRows(width int) []helpRow {
 	const keyColumn = 20
 	var rows []helpRow
-	for i, group := range helpGroups {
-		if i > 0 {
-			rows = append(rows, helpRow{})
-		}
-		rows = append(rows, helpRow{text: group.title.text(a.View.Locale), section: true})
+	query := strings.ToLower(strings.TrimSpace(string(a.helpSearch.query)))
+	for _, group := range helpGroups {
+		first := true
 		for _, binding := range group.bindings {
+			if !binding.matches(query) {
+				continue
+			}
+			if first {
+				if len(rows) > 0 {
+					rows = append(rows, helpRow{})
+				}
+				rows = append(rows, helpRow{text: group.title.text(a.View.Locale), section: true})
+				first = false
+			}
 			room := width - keyColumn
 			gutter := keyColumn
 			if width < 50 {
@@ -96,7 +104,9 @@ func (a *app) helpRows(width int) []helpRow {
 				room = width - gutter
 			}
 			if room < 13 {
-				rows = append(rows, helpRow{keys: binding.keys})
+				for _, keys := range screen.WrapWords(binding.keys, width) {
+					rows = append(rows, helpRow{keys: keys})
+				}
 				for _, text := range screen.WrapWords(binding.description.text(a.View.Locale), width-2) {
 					rows = append(rows, helpRow{text: "  " + text})
 				}
@@ -111,6 +121,9 @@ func (a *app) helpRows(width int) []helpRow {
 				}
 			}
 		}
+	}
+	if len(rows) == 0 {
+		return []helpRow{{text: a.tr("該当なし", "No matches")}}
 	}
 	return rows
 }
@@ -176,13 +189,18 @@ func (a *app) drawHelp(c *screen.Canvas) {
 	width := popupWidth(w)
 	contentWidth := width - 4
 	rows := a.helpRows(contentWidth)
-	visible := min(len(rows), helpPageSize(h))
-	height := visible + 3
+	// Keep the search box still as the result count changes.
+	page := helpPageSize(h)
+	visible := min(len(rows), page)
+	height := page + 3
 	x, y := a.popupPosition(c, width, height)
 	a.helpTop = min(a.helpTop, len(rows)-visible)
 	title := a.tr(" キー操作 ", " Keyboard shortcuts ")
 	if screen.TextWidth(title) > width-6 {
 		title = a.tr(" ヘルプ ", " Help ")
+	}
+	if a.helpSearch.active {
+		title = a.helpSearch.title(width - 6)
 	}
 	drawPopupFrame(c, x, y, width, height, title, scrollIndicator(a.helpTop, len(rows), visible))
 
@@ -196,12 +214,5 @@ func (a *app) drawHelp(c *screen.Canvas) {
 		c.Text(x+2+keyWidth, rowY, contentWidth-keyWidth, row.text, style(ink, popupBG, false))
 		c.Text(x+2, rowY, keyWidth, row.keys, style(muted, popupBG, true))
 	}
-	hint := a.tr("jk 移動  gg/G 先頭/末尾  Esc / ? 閉じる", "jk Scroll  gg/G Ends  Esc / ? Close")
-	if screen.TextWidth(hint) > width-2 {
-		hint = a.tr("jk gg/G  Esc/? 閉じる", "jk gg/G  Esc/? Close")
-	}
-	if screen.TextWidth(hint) > width-2 {
-		hint = "jk gg/G Esc/?"
-	}
-	c.Text(x+1, y+height-2, width-2, hint, style(link, popupBG, false))
+	c.Text(x+1, y+height-2, width-2, a.helpHint(width-2), style(link, popupBG, false))
 }

@@ -86,7 +86,7 @@ func TestLogPaletteKeepsJobUntilCommandExecutes(t *testing.T) {
 	typeKeys := func(keys string) {
 		t.Helper()
 		for _, key := range keys {
-			if a.handleKey(t.Context(), key, nil, nil, nil) || a.jobLog != log {
+			if a.handleKey(t.Context(), key, nil, nil) || a.jobLog != log {
 				t.Fatalf("left log while typing %q", keys)
 			}
 		}
@@ -104,7 +104,7 @@ func TestLogPaletteKeepsJobUntilCommandExecutes(t *testing.T) {
 		t.Fatal("Ctrl+P find did not search the log")
 	}
 	typeKeys("\x1b:quit")
-	if a.prompt != commandPrompt || !a.handleKey(t.Context(), '\r', nil, nil, nil) {
+	if a.prompt != commandPrompt || !a.handleKey(t.Context(), '\r', nil, nil) {
 		t.Fatal("quit should require Enter")
 	}
 }
@@ -149,7 +149,7 @@ func TestLogSourceAndChord(t *testing.T) {
 	}
 	press := func(keys string) {
 		for _, key := range keys {
-			a.handleKey(t.Context(), key, nil, nil, nil)
+			a.handleKey(t.Context(), key, nil, nil)
 		}
 	}
 	press("]e")
