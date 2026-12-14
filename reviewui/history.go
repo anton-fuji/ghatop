@@ -11,17 +11,6 @@ import (
 	"github.com/anton-fuji/ghatop/screen"
 )
 
-func (a *app) historyKey(w review.Workflow) pageKey {
-	k := pageKey{tab: historyTab, pr: a.selected, run: w.RunID}
-	if k.run == 0 {
-		k.job = w.Name
-	}
-	if a.radar {
-		k.job = "radar:" + k.job
-	}
-	return k
-}
-
 type jobTrend struct {
 	name                    string
 	marks                   []rune
@@ -374,4 +363,15 @@ func (a *app) drawRunTimes(c *screen.Canvas, x, y, w int, runs []review.HistoryR
 		c.Text(x+digits+3, row, n, strings.Repeat("━", n), style(link, base, i == len(runs)-1))
 		c.Text(x+w-10, row, 10, replayClock(r.Duration), style(ink, base, true))
 	}
+}
+
+// Retain the run index on compact headers.
+func (a *app) historyStamp(at time.Time, width int) string {
+	if width < 24 {
+		return at.Format("15:04")
+	}
+	if width < 40 {
+		return "↻ " + at.Format("15:04:05")
+	}
+	return a.tr("履歴取得 ", "Fetched ") + at.Format("15:04:05")
 }

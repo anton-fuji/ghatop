@@ -18,6 +18,7 @@ const (
 	clearSearch
 	sendCI
 	resetView
+	showAPI
 )
 
 // A binding describes an action across input, the palette, help and footer.
@@ -48,6 +49,7 @@ var bindings = []binding{
 	{name: "open", action: 'o', explicit: true, description: message{"GitHubで開く", "Open in browser"}},
 	{name: "copy", aliases: []string{"yank"}, action: 'y', explicit: true, description: message{"URLをコピー", "Copy URL"}},
 	{name: "zoom", action: 'z', clickable: true, description: message{"ペインを最大化・元に戻す", "Maximize or restore pane"}},
+	{name: "api", action: showAPI, description: message{"GitHub API の残量とリセット時刻", "GitHub API quota and reset times"}},
 	{name: "reset", action: resetView, explicit: true, description: message{"絞り込み・検索・ペイン幅を初期化", "Reset filter, search and pane width"}},
 	{name: "overview", action: '1', description: message{"PR概要を開く", "Open the PR overview"}},
 	{name: "conversation", aliases: []string{"talk"}, action: '2', description: message{"会話を開く", "Open the conversation"}},

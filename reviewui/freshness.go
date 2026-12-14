@@ -86,12 +86,18 @@ func (a *app) freshnessTick(now time.Time) <-chan time.Time {
 		// Align ticks with the countdown, including a partial last second.
 		delay = (left-time.Nanosecond)%time.Second + time.Nanosecond
 	}
+	if left := a.retry.due.Sub(now); !a.retry.due.IsZero() {
+		tick := max(time.Nanosecond, (left-time.Nanosecond)%time.Second+time.Nanosecond)
+		if delay == 0 || tick < delay {
+			delay = tick
+		}
+	}
 	for _, until := range a.changedChecks {
 		if delay == 0 || until.Sub(now) < delay {
 			delay = max(time.Nanosecond, until.Sub(now))
 		}
 	}
-	if a.motion.active && !a.helpOpen && a.prompt == noPrompt {
+	if a.motion.active && !a.quota.open && !a.helpOpen && a.prompt == noPrompt {
 		tick := motionInterval - time.Duration(now.Nanosecond())%motionInterval
 		if delay == 0 || tick < delay {
 			delay = tick

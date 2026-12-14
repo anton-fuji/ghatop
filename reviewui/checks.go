@@ -107,6 +107,14 @@ func (a *app) drawChecks(c *screen.Canvas, x, y, width, height int) {
 		c.Text(x+2, y, chipWidth, mode, style(link, active, true))
 	}
 	labelWidth := width - 6 - shift
+	if a.checkView == historyPane && height > 1 && labelWidth >= 14 {
+		if at := a.pages[a.historyKey(workflow)].historyAt; !at.IsZero() {
+			stamp := a.historyStamp(at, labelWidth)
+			size := screen.TextWidth(stamp)
+			labelWidth -= size + 1
+			c.Text(x+width-4-size, y, size, stamp, style(muted, base, false))
+		}
+	}
 	if a.detailFocus && a.checkView == graphPane && width >= 46 && a.chosenCheckID(workflow) != "" {
 		hint := a.label(openLogHint)
 		hintWidth := screen.TextWidth(hint)

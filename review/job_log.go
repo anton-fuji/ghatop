@@ -25,6 +25,9 @@ type JobLog struct {
 	FailedLine                   int // Zero-based within Lines, or -1 if no failure could be located.
 	FailedStep                   string
 	Truncated                    bool
+	OmittedBefore, OmittedAfter  int   // Complete lines outside the displayed window in the downloaded data.
+	DownloadLimited              bool  // Additional output beyond the byte limit has unknown length.
+	StepOnly                     bool  // Line numbers are relative to the failed step.
 	BaselineRunID, BaselineJobID int64 // Only set for a log comparison.
 }
 
@@ -72,22 +75,37 @@ func ReadJobLog(ctx context.Context, view View, check Check) (JobLog, error) {
 	}
 	failed := firstFailedStep(job.Steps)
 	log := formatJobLog(string(data), failed, limited)
-	if limited && log.FailedLine < 0 && failed.Number > 0 {
-		// A long transcript can exceed the download limit before reaching the
-		// failure. In that case, request the failed step on its own.
-		stepLog, _, err := readRawJobLog(ctx, fmt.Sprintf("%s/steps/%d/logs", endpoint, failed.Number),
+	if limited && failed.Number > 0 && !log.hasFailureOutput() {
+		// The prefix may contain the step heading but end before its error.
+		stepLog, stepLimited, err := readRawJobLog(ctx, fmt.Sprintf("%s/steps/%d/logs", endpoint, failed.Number),
 			"-H", "X-GitHub-Api-Version: 2026-03-10")
+		if ctx.Err() != nil {
+			return JobLog{}, ctx.Err()
+		}
 		if _, blocked := RateLimitReset(err); blocked {
 			return JobLog{}, err
 		}
 		if err == nil && len(stepLog) != 0 {
-			log = formatJobLog(string(stepLog), failed, true)
+			log = formatJobLog(string(stepLog), failed, stepLimited)
+			log.StepOnly, log.Truncated = true, true
 			if len(log.Lines) > 0 && log.FailedLine < 0 {
 				log.FailedLine = 0
 			}
 		}
 	}
 	return log, nil
+}
+
+func (log JobLog) hasFailureOutput() bool {
+	if log.FailedLine < 0 {
+		return false
+	}
+	for _, line := range log.Lines[log.FailedLine:] {
+		if IsJobLogError(line) {
+			return true
+		}
+	}
+	return false
 }
 
 func readRawJobLog(ctx context.Context, endpoint string, flags ...string) ([]byte, bool, error) {
@@ -140,6 +158,7 @@ func readJobLogEndpoint(ctx context.Context, endpoint string, limit int, rawLog 
 		if limit := githubLimit(ctx, "core", stderr.String(), data); limit != nil {
 			return nil, false, "", limit
 		}
+		waitErr = githubReadError(waitErr, stderr.String())
 	}
 	return data, false, stderr.String(), waitErr
 }
@@ -154,11 +173,21 @@ func firstFailedStep(steps []jobLogStep) jobLogStep {
 	return first
 }
 
+// IsJobLogError recognizes explicit CI runner and test failure markers.
+// Use the same markers for choosing the window and navigating inside it.
+func IsJobLogError(line string) bool {
+	line = strings.TrimLeft(line, " \t")
+	return strings.HasPrefix(line, "##[error]") || strings.HasPrefix(line, "::error::") || strings.HasPrefix(line, "::error ") ||
+		strings.HasPrefix(line, "--- FAIL:") || line == "FAIL" || strings.HasPrefix(line, "FAIL\t") || strings.HasPrefix(line, "FAIL    ") ||
+		strings.HasPrefix(line, "panic:") || strings.HasPrefix(line, "Error:") || strings.HasPrefix(line, "error:") || strings.HasPrefix(line, "fatal:")
+}
+
 func formatJobLog(raw string, failed jobLogStep, truncated bool) JobLog {
 	failedName := strings.TrimSpace(cleanJobLogLine(failed.Name))
 	var n int
 	var hasTimestamps bool
-	group, firstInStep, annotatedError := -1, -1, -1
+	group, firstInStep := -1, -1
+	firstError, lastError, lastLocation := -1, -1, -1
 	for line := range strings.Lines(raw) {
 		at, text := jobLogLine(line)
 		hasTimestamps = hasTimestamps || !at.IsZero()
@@ -167,34 +196,67 @@ func formatJobLog(raw string, failed jobLogStep, truncated bool) JobLog {
 		if group < 0 && failedName != "" && (at.IsZero() || failed.StartedAt.IsZero() || inStep) {
 			if label, ok := strings.CutPrefix(text, "##[group]"); ok && strings.TrimSpace(label) == failedName {
 				group = n
+				firstError, lastError, lastLocation = -1, -1, -1
 			}
 		}
 		if firstInStep < 0 && inStep {
 			firstInStep = n
+			if group < 0 {
+				firstError, lastError, lastLocation = -1, -1, -1
+			}
 		}
-		if annotatedError < 0 && strings.HasPrefix(text, "##[error]") {
-			annotatedError = n
+		if inStep || at.IsZero() || failed.StartedAt.IsZero() {
+			switch {
+			case IsJobLogError(text):
+				if firstError < 0 {
+					firstError = n
+				}
+				lastError = n
+			case firstError < 0 && (group >= 0 || firstInStep >= 0) && JobLogLocation(text) != "":
+				// Some compilers emit a location without an Actions error annotation.
+				lastLocation = n
+			}
 		}
 		n++
 	}
 
+	if firstError < 0 && lastLocation >= 0 {
+		firstError, lastError = lastLocation, lastLocation
+	}
 	failedLine := group
 	if failedLine < 0 {
 		failedLine = firstInStep
 	}
 	if failedLine < 0 && (failed.StartedAt.IsZero() || !hasTimestamps) {
-		failedLine = annotatedError
+		failedLine = firstError
 	}
 	start := max(0, n-maxJobLogLines)
 	if failedLine >= 0 && failedLine < start {
 		start = max(0, failedLine-maxJobLogLines/4)
 	}
+	// Prefer the failing step's diagnostics to a distant heading. Retain
+	// the first and last marker together if they fit, otherwise follow the
+	// last one with generous context for the preceding trace.
+	if lastError >= start+maxJobLogLines {
+		start = min(n-maxJobLogLines, lastError-3*maxJobLogLines/4)
+		if lastError-firstError < maxJobLogLines {
+			start = min(start, firstError)
+		}
+	}
 	end := min(n, start+maxJobLogLines)
 
 	result := JobLog{
 		Lines: make([]string, 0, end-start), FailedLine: -1,
-		FailedStep: trimJobLogLine(failedName),
-		Truncated:  truncated || start > 0 || end < n,
+		FailedStep:      trimJobLogLine(failedName),
+		Truncated:       truncated || start > 0 || end < n,
+		DownloadLimited: truncated,
+		OmittedBefore:   start, OmittedAfter: n - end,
+	}
+	if failedLine < start {
+		failedLine = firstError
+		if failedLine < start {
+			failedLine = lastError
+		}
 	}
 	if failedLine >= start && failedLine < end {
 		result.FailedLine = failedLine - start

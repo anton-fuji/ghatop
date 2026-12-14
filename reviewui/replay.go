@@ -19,7 +19,7 @@ type replayState struct {
 }
 
 func (a *app) inReplay() bool {
-	return a.tab == checksTab && a.checkView == replayPane && a.detailFocus && a.jobLog == nil && !a.titleOpen && !a.helpOpen && a.prompt == noPrompt
+	return a.tab == checksTab && a.checkView == replayPane && a.detailFocus && a.jobLog == nil && !a.titleOpen && !a.helpOpen && !a.quota.open && a.prompt == noPrompt
 }
 
 func (a *app) replayKey(w review.Workflow) pageKey {

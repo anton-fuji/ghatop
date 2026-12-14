@@ -155,7 +155,9 @@ func (a *app) frame() *screen.Canvas {
 			a.zoom.clamped = *a.zoom.top
 		}
 	}
-	if a.helpOpen {
+	if a.quota.open {
+		a.drawQuota(canvas)
+	} else if a.helpOpen {
 		a.drawHelp(canvas)
 	} else if a.prompt == commandPrompt {
 		a.drawCommandPalette(canvas)
@@ -194,6 +196,7 @@ func (a *app) drawHeader(c *screen.Canvas, count int) {
 	}
 	const brand = "ghatop"
 	repoWidth = a.drawSync(c, start, repoWidth, source, time.Now())
+	repoWidth = a.drawQuotaHint(c, start, repoWidth, source)
 	a.headerEnd = repoWidth + 2
 	space := repoWidth - start + 2
 	if a.View.Source == "github" && screen.TextWidth(source) > space {

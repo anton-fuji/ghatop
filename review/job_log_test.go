@@ -68,3 +68,98 @@ func TestWorkflowJobsPreserveConcreteMatrixChecks(t *testing.T) {
 		t.Fatalf("lost concrete job identity: %+v", graph)
 	}
 }
+
+func TestLongJobLogKeepsLateDiagnostic(t *testing.T) {
+	step := jobLogStep{Name: "Run tests", Number: 3}
+	raw := "##[group]Run tests\n" + strings.Repeat("test output\n", 3000) + "file.go:24: want 3\n##[error]exit 1\n"
+	log := formatJobLog(raw, step, false)
+	if len(log.Lines) != maxJobLogLines || !log.Truncated || log.OmittedBefore != 503 || log.OmittedAfter != 0 || log.DownloadLimited || log.StepOnly {
+		t.Fatalf("unexpected window of %d lines, omitted %d before, %d after", len(log.Lines), log.OmittedBefore, log.OmittedAfter)
+	}
+	if log.FailedLine < 1 || log.Lines[log.FailedLine] != "##[error]exit 1" || log.Lines[log.FailedLine-1] != "file.go:24: want 3" {
+		t.Fatalf("diagnostic or context lost at %d", log.FailedLine)
+	}
+}
+
+func TestLongJobLogPrioritizesFailedStepOverCleanup(t *testing.T) {
+	step := jobLogStep{Name: "Run tests", StartedAt: time.Date(2026, 1, 1, 0, 0, 3, 0, time.UTC), CompletedAt: time.Date(2026, 1, 1, 0, 0, 5, 0, time.UTC)}
+	raw := "2026-01-01T00:00:01Z error: earlier\n2026-01-01T00:00:03Z ##[group]Run tests\n" +
+		strings.Repeat("2026-01-01T00:00:04Z test output\n", 3000) +
+		"2026-01-01T00:00:04Z --- FAIL: TestX\n2026-01-01T00:00:05Z ##[error]exit 1\n" +
+		strings.Repeat("2026-01-01T00:00:06Z cleanup\n", 3000) +
+		"2026-01-01T00:00:07Z ##[error]later\n"
+	log := formatJobLog(raw, step, false)
+	if log.FailedLine < 0 || log.Lines[log.FailedLine] != "--- FAIL: TestX" || !slices.Contains(log.Lines, "##[error]exit 1") {
+		t.Fatalf("failed step was not selected at %d", log.FailedLine)
+	}
+	if log.OmittedBefore <= 0 || log.OmittedAfter <= 0 || log.OmittedBefore+len(log.Lines)+log.OmittedAfter != 6005 || log.OmittedBefore+log.FailedLine != 3002 {
+		t.Fatalf("unexpected window and line offset: %d/%d/%d", log.OmittedBefore, log.FailedLine, log.OmittedAfter)
+	}
+}
+
+func TestLongJobLogKeepsLastOfDistantErrors(t *testing.T) {
+	raw := "error: earlier\n" + strings.Repeat("noise\n", 2500) + "fatal: final\n"
+	log := formatJobLog(raw, jobLogStep{}, false)
+	if log.FailedLine < 0 || log.Lines[log.FailedLine] != "fatal: final" || log.OmittedBefore != 2 {
+		t.Fatalf("last failure lost at %d", log.FailedLine)
+	}
+}
+
+func TestLimitedJobLogRetriesAfterStepHeading(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	t.Setenv("LOG", filepath.Join(dir, "job.log"))
+	raw := "##[group]Run tests\n" + strings.Repeat(strings.Repeat("x", 1023)+"\n", maxJobLogBytes/1024) + "##[error]failure\n"
+	if err := os.WriteFile(os.Getenv("LOG"), []byte(raw), 0600); err != nil {
+		t.Fatal(err)
+	}
+	gh := `#!/bin/sh
+case "$2" in
+*/jobs/99) echo '{"id":99,"run_id":42,"steps":[{"number":2,"name":"Run tests","conclusion":"failure"}]}' ;;
+*/jobs/99/logs) exec /bin/cat "$LOG" ;;
+*/jobs/99/steps/2/logs) echo '##[error]failure' ;;
+*) exit 64 ;;
+esac
+`
+	if err := os.WriteFile(filepath.Join(dir, "gh"), []byte(gh), 0700); err != nil {
+		t.Fatal(err)
+	}
+	log, err := ReadJobLog(t.Context(), View{Source: "github", Repo: "team/repo"}, Check{RunID: 42, JobID: 99})
+	if err != nil || !log.Truncated || !log.StepOnly || log.DownloadLimited || log.FailedLine != 0 || !slices.Equal(log.Lines, []string{"##[error]failure"}) {
+		t.Fatalf("step fallback: %v, %d lines, failed=%d, stepOnly=%t, limited=%t", err, len(log.Lines), log.FailedLine, log.StepOnly, log.DownloadLimited)
+	}
+}
+
+func TestRawLogFallbackAndHTTPStatus(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	gh := `#!/bin/sh
+if [ "$3" = "--allow-escape-sequences" ]; then
+ echo 'unknown flag: --allow-escape-sequences' >&2
+ exit 1
+fi
+if [ "$2" = "jobs/success" ]; then
+ echo 'ok'
+ exit 0
+fi
+echo 'gh: HTTP 503 avoid leaking diagnostic' >&2
+exit 1
+`
+	if err := os.WriteFile(filepath.Join(dir, "gh"), []byte(gh), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if data, limited, err := readRawJobLog(t.Context(), "jobs/success"); err != nil || limited || string(data) != "ok\n" {
+		t.Fatalf("fallback: %q %v %v", data, limited, err)
+	}
+	if _, _, err := readRawJobLog(t.Context(), "jobs/fail"); err == nil || err.Error() != "gh: HTTP 503" {
+		t.Fatalf("unexpected HTTP error: %v", err)
+	}
+}
+
+func TestLongJobLogCompilerDiagnosticWithoutAnnotation(t *testing.T) {
+	raw := "##[group]Compile\n" + strings.Repeat("build output\n", 3000) + "src/test.ts(7,15): error TS2345\n"
+	log := formatJobLog(raw, jobLogStep{Name: "Compile"}, false)
+	if log.FailedLine < 0 || JobLogLocation(log.Lines[log.FailedLine]) != "src/test.ts:7" {
+		t.Fatal("lost TypeScript diagnostic")
+	}
+}

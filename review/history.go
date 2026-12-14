@@ -15,6 +15,11 @@ import (
 // oldest first. Job names include matrix labels.
 type History struct {
 	Runs []HistoryRun
+	// Immutable identity of the selected run. History may also contain runs
+	// newer than it, so the newest result cannot serve as its identity.
+	repo  string
+	runID int64
+	demo  bool
 }
 
 // HistoryRun keeps the latest attempt separate from optional rerun evidence.
@@ -43,8 +48,20 @@ type historyRunInfo struct {
 // LoadHistory is an on-demand read. Cache mutable listings briefly and key the
 // longer-lived job cache by attempt so a rerun cannot reuse its predecessor.
 func LoadHistory(ctx context.Context, view View, pr PR, workflow Workflow) (History, error) {
+	return loadHistory(ctx, view, pr, workflow, "1m")
+}
+
+// RefreshHistory bypasses the CLI cache for the run and the mutable list.
+// Completed attempt data remains addressable by the same immutable key.
+func RefreshHistory(ctx context.Context, view View, pr PR, workflow Workflow) (History, error) {
+	return loadHistory(ctx, view, pr, workflow, "")
+}
+
+func loadHistory(ctx context.Context, view View, pr PR, workflow Workflow, ttl string) (History, error) {
 	if view.Source == "demo" {
-		return demoHistory(workflow), nil
+		h := demoHistory(workflow)
+		h.demo, h.runID = true, workflow.RunID
+		return h, nil
 	}
 	owner, repo, ok := strings.Cut(view.Repo, "/")
 	if view.Source != "github" || !ok || !validName(owner) || !validName(repo) || workflow.RunID <= 0 || pr.Head == "" {
@@ -52,7 +69,7 @@ func LoadHistory(ctx context.Context, view View, pr PR, workflow Workflow) (Hist
 	}
 	prefix := "repos/" + view.Repo + "/actions"
 	var selected historyRunInfo
-	if err := historyRead(ctx, fmt.Sprintf("%s/runs/%d", prefix, workflow.RunID), "1m", &selected); err != nil {
+	if err := historyRead(ctx, fmt.Sprintf("%s/runs/%d", prefix, workflow.RunID), ttl, &selected); err != nil {
 		return History{}, err
 	}
 	if selected.ID != workflow.RunID || selected.WorkflowID <= 0 || selected.Head != pr.Head || selected.Repository.ID <= 0 {
@@ -65,7 +82,7 @@ func LoadHistory(ctx context.Context, view View, pr PR, workflow Workflow) (Hist
 		Runs []historyRunInfo `json:"workflow_runs"`
 	}
 	path := fmt.Sprintf("%s/workflows/%d/runs?branch=%s&status=completed&per_page=100", prefix, selected.WorkflowID, url.QueryEscape(pr.Head))
-	if err := historyRead(ctx, path, "1m", &list); err != nil {
+	if err := historyRead(ctx, path, ttl, &list); err != nil {
 		return History{}, err
 	}
 	if list.Runs == nil {
@@ -78,7 +95,7 @@ func LoadHistory(ctx context.Context, view View, pr PR, workflow Workflow) (Hist
 		return cmp.Compare(b.ID, a.ID)
 	})
 
-	var history History
+	history := History{repo: view.Repo, runID: workflow.RunID}
 	seen := make(map[int64]bool)
 	for _, run := range list.Runs {
 		if run.Status != "completed" || run.WorkflowID != selected.WorkflowID || run.Head != pr.Head || run.Repository.ID != selected.Repository.ID || seen[run.ID] {
@@ -108,7 +125,20 @@ func LoadRadar(ctx context.Context, view View, pr PR, workflow Workflow) (Histor
 	if err != nil {
 		return History{}, err
 	}
-	if view.Source == "demo" {
+	return history.WithPreviousAttempts(ctx, workflow)
+}
+
+// WithPreviousAttempts enriches a snapshot without changing the run slice
+// used by the history table or by a comparison in progress.
+func (history History) WithPreviousAttempts(ctx context.Context, workflow Workflow) (History, error) {
+	if history.runID != workflow.RunID || (!history.demo && history.repo == "") {
+		return History{}, fmt.Errorf("unverified history for radar")
+	}
+	history.Runs = slices.Clone(history.Runs)
+	if history.demo {
+		if len(history.Runs) != historySize || len(workflow.Jobs) != len(history.Runs[6].Jobs) {
+			return History{}, fmt.Errorf("invalid demo history")
+		}
 		// The seventh run passed after a failed attempt.
 		run := &history.Runs[6]
 		for i, job := range workflow.Jobs {
@@ -121,7 +151,7 @@ func LoadRadar(ctx context.Context, view View, pr PR, workflow Workflow) (Histor
 		}
 		return history, nil
 	}
-	prefix := "repos/" + view.Repo + "/actions"
+	prefix := "repos/" + history.repo + "/actions"
 	for i := range history.Runs {
 		run := &history.Runs[i]
 		if run.Attempt > 1 {
@@ -136,13 +166,14 @@ func LoadRadar(ctx context.Context, view View, pr PR, workflow Workflow) (Histor
 }
 
 func historyRead(ctx context.Context, path, ttl string, result any) error {
-	raw, limited, diagnostic, err := readJobLogEndpoint(ctx, path, 16<<20, false, "--cache", ttl)
+	var flags []string
+	if ttl != "" {
+		flags = []string{"--cache", ttl}
+	}
+	raw, limited, _, err := readJobLogEndpoint(ctx, path, 16<<20, false, flags...)
 	if err != nil {
 		if ctx.Err() != nil {
 			return ctx.Err()
-		}
-		if _, throttled := RateLimitReset(err); !throttled {
-			err = githubReadError(err, diagnostic)
 		}
 		return fmt.Errorf("read Actions history: %w", err)
 	}

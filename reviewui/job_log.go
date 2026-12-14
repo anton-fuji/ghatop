@@ -133,6 +133,9 @@ func (a *app) handleJobLogKey(key rune) {
 		}
 		a.status = message{}
 	case 'r':
+		if view.original != nil {
+			a.reloadHistory()
+		}
 		delete(a.pages, view.key())
 		view.rows, view.width, view.top, view.match = nil, 0, 0, -1
 		view.errors, view.errorIndex = nil, -1
@@ -210,7 +213,8 @@ func (a *app) nextLogMatch(backward, includeCurrent bool) {
 			}
 			offset -= size
 		}
-		a.status = message{fmt.Sprintf("検索結果 · %d行", line+1), fmt.Sprintf("Match · line %d", line+1)}
+		number := log.OmittedBefore + line + 1
+		a.status = message{fmt.Sprintf("検索結果 · %d行", number), fmt.Sprintf("Match · line %d", number)}
 		return
 	}
 	a.status = message{"ログに一致する行がありません", "No matching log lines"}
@@ -249,20 +253,13 @@ func (v *jobLogView) wrap(log review.JobLog, width int) {
 	v.top = v.rowAt(max(0, line))
 }
 
-// Only flag explicit runner annotations and test failure prefixes. Keep the
-// underlying log and search offsets intact, including wrapped continuations.
-func logErrorLine(line string) bool {
-	line = strings.TrimLeft(line, " \t")
-	return strings.HasPrefix(line, "##[error]") || strings.HasPrefix(line, "::error::") || strings.HasPrefix(line, "::error ") ||
-		strings.HasPrefix(line, "--- FAIL:") || line == "FAIL" || strings.HasPrefix(line, "FAIL\t") ||
-		strings.HasPrefix(line, "panic:") || strings.HasPrefix(line, "Error:")
-}
-
 func (a *app) drawJobLog(c *screen.Canvas) {
 	width, height := c.Size()
 	view := a.jobLog
 	target := view.target()
 	start := a.logStart()
+	data, loaded := a.pages[view.key()]
+	flag := a.logScope(data.log, width-24)
 	left := 2
 	if !a.zoom.active {
 		title := a.tr("ジョブログ", "Job log")
@@ -281,10 +278,16 @@ func (a *app) drawJobLog(c *screen.Canvas) {
 			left = 4
 			c.Text(2, 3, 1, "×", style(red, base, true))
 		}
-		c.Text(left, 2, width-2-left, label, style(link, base, true))
+		available := width - 2 - left
+		if flag != "" {
+			size := min(screen.TextWidth(flag), available-4)
+			c.Text(width-2-size, 2, size, flag, style(yellow, base, true))
+			available -= size + 1
+		}
+		c.Text(left, 2, available, label, style(link, base, true))
 		c.Text(left, 3, width-2-left, screen.TailText(target.Check.Name, width-2-left), style(ink, base, true))
 	}
-	data, loaded := a.pages[view.key()]
+
 	switch {
 	case !loaded:
 		msg := a.tr("ログを読み込み中", "Loading job log")
@@ -299,7 +302,7 @@ func (a *app) drawJobLog(c *screen.Canvas) {
 			msg = a.tr("r 再試行 · 比較できません", "r Retry · Diff unavailable")
 		}
 		c.Text(2, start-1, width-4, msg, style(yellow, base, true))
-		for i, row := range screen.WrapWords(data.err.Error(), width-4) {
+		for i, row := range screen.WrapWords(a.label(describeRefreshIssue(data.err).hint), width-4) {
 			if start+i >= height-2 {
 				break
 			}
@@ -315,12 +318,7 @@ func (a *app) drawJobLog(c *screen.Canvas) {
 	if step == "" {
 		step = a.tr("出力", "Output")
 	}
-	if log.Truncated && !a.zoom.active {
-		flag := a.tr("途中省略", "Truncated")
-		c.Text(width-screen.TextWidth(flag)-2, 2, screen.TextWidth(flag), flag, style(yellow, base, true))
-	}
-
-	digits := len(strconv.Itoa(len(log.Lines)))
+	digits := len(strconv.Itoa(log.OmittedBefore + len(log.Lines)))
 	textX := digits + 6
 	compactDiff := view.original != nil && width < 48
 	if compactDiff {
@@ -342,9 +340,8 @@ func (a *app) drawJobLog(c *screen.Canvas) {
 		view.top = max(0, view.top-min(2, max(0, height-start-3)))
 	}
 	if log.Truncated && a.zoom.active {
-		flag := a.tr("途中省略", "Truncated")
 		c.Text(left, start-1, width-4, flag, style(yellow, base, true))
-		left += screen.TextWidth(flag) + 1
+		left += min(width-6, screen.TextWidth(flag)+1)
 	}
 	space := width - 2 - left
 	if label := view.errorLabel(log); label != "" {
@@ -393,7 +390,7 @@ func (a *app) drawJobLog(c *screen.Canvas) {
 				c.Text(2, y, 1, "↳", style(muted, bg, false))
 			}
 		} else if row.first {
-			c.Text(4, y, digits, fmt.Sprintf("%*d", digits, row.line+1), style(tone, bg, isError))
+			c.Text(4, y, digits, fmt.Sprintf("%*d", digits, log.OmittedBefore+row.line+1), style(tone, bg, isError))
 		} else {
 			c.Text(4, y, 1, "↳", style(muted, bg, false))
 		}
@@ -417,4 +414,38 @@ func (a *app) drawJobLog(c *screen.Canvas) {
 			c.Text(textX, y, width-textX-2, row.text, style(fg, bg, isError || view.match == row.line))
 		}
 	}
+}
+
+// Counts cover complete lines actually received. A '+' marks an unknown tail
+// beyond the byte cap. Step fallback has its own line-number origin.
+func (a *app) logScope(log review.JobLog, room int) string {
+	if !log.Truncated {
+		return ""
+	}
+	var marks []string
+	if log.StepOnly {
+		marks = append(marks, a.tr("ステップ", "Step"))
+	}
+	if log.OmittedBefore > 0 {
+		marks = append(marks, fmt.Sprintf("↑%d", log.OmittedBefore))
+	}
+	if log.OmittedAfter > 0 || log.DownloadLimited {
+		tail := fmt.Sprintf("↓%d", log.OmittedAfter)
+		if log.DownloadLimited {
+			tail += "+"
+			if log.OmittedAfter == 0 {
+				tail = "↓?"
+			}
+		}
+		marks = append(marks, tail)
+	}
+	label := a.tr("途中省略", "Truncated")
+	if len(marks) == 0 {
+		return label
+	}
+	short := strings.Join(marks, " ")
+	if !log.StepOnly && screen.TextWidth(label+" "+short) <= room {
+		return label + " " + short
+	}
+	return short
 }

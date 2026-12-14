@@ -2,7 +2,6 @@ package reviewui
 
 import (
 	"fmt"
-	"regexp"
 	"slices"
 	"strconv"
 	"time"
@@ -43,20 +42,7 @@ func (a *app) finishLogChord() {
 	a.handleJobLogKey(key)
 }
 
-var (
-	sourcePos = regexp.MustCompile(`(?:^|[ (\t])([^():\s]+\.[a-zA-Z0-9_]+):([0-9]+)(?::[0-9]+)?(?:$|[: )\t])`)
-	githubPos = regexp.MustCompile(`(?:^|[ ,])file=([^,]+),[^:]*?line=([0-9]+)`)
-	pythonPos = regexp.MustCompile(`File "([^"]+)", line ([0-9]+)`)
-)
-
-func sourceLocation(line string) string {
-	for _, pattern := range []*regexp.Regexp{sourcePos, githubPos, pythonPos} {
-		if m := pattern.FindStringSubmatch(line); m != nil {
-			return m[1] + ":" + m[2]
-		}
-	}
-	return ""
-}
+func sourceLocation(line string) string { return review.JobLogLocation(line) }
 
 func (v *jobLogView) indexErrors(log review.JobLog) {
 	v.errors = nil
@@ -83,7 +69,7 @@ func (v *jobLogView) errorLabel(log review.JobLog) string {
 	if loc := sourceLocation(log.Lines[line]); loc != "" {
 		return label + "  " + loc
 	}
-	return label + "  L" + strconv.Itoa(line+1)
+	return label + "  L" + strconv.Itoa(log.OmittedBefore+line+1)
 }
 
 func (a *app) jumpError(back bool) {
@@ -116,5 +102,5 @@ func (a *app) jumpError(back bool) {
 }
 
 func logDiagnostic(line string) bool {
-	return logErrorLine(line) || sourcePos.MatchString(line) || pythonPos.MatchString(line) || githubPos.MatchString(line)
+	return review.IsJobLogError(line) || sourceLocation(line) != ""
 }

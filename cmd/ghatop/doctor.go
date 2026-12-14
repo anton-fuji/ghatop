@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -141,21 +140,18 @@ func (d doctorReport) github(repo string) {
 		d.row("○", d.tr("API 残量", "API quota"), skipped)
 		return
 	}
-	data, err := gh("api", "rate_limit").Output()
-	var response struct {
-		Resources map[string]struct {
-			Remaining *int
-			Limit     int
-		}
-	}
-	if err != nil || json.Unmarshal(data, &response) != nil {
+	quota, err := review.ReadAPIQuota(ctx)
+	if err != nil {
 		d.row("!", d.tr("API 残量", "API quota"), d.tr("取得に失敗しました", "unavailable"))
 		return
 	}
-	for _, bucket := range []struct{ name, key string }{{"REST", "core"}, {"GraphQL", "graphql"}} {
-		q := response.Resources[bucket.key]
+	for _, bucket := range []struct {
+		name  string
+		value review.Quota
+	}{{"REST", quota.REST}, {"GraphQL", quota.GraphQL}} {
+		q := bucket.value
 		label := bucket.name + d.tr(" 残量", " quota")
-		if q.Remaining == nil || q.Limit <= 0 || *q.Remaining < 0 || *q.Remaining > q.Limit {
+		if !q.Valid() {
 			d.row("○", label, skipped)
 			continue
 		}

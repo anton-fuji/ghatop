@@ -72,6 +72,7 @@ func (l *eventLoop) run(ctx context.Context, size func() (int, int, error), draw
 			l.refresh(ctx, true)
 		}
 		a.releaseLimit(time.Now())
+		a.checkDetailRetry(time.Now())
 		l.page.sync(ctx, a)
 		if err := l.draw(a.frame()); err != nil {
 			return err
@@ -115,16 +116,18 @@ func (l *eventLoop) next(ctx context.Context, refreshTick, manualTick <-chan tim
 		a.dispatchRoute(ctx, l.delivered)
 	case result := <-l.fetched:
 		l.acceptRefresh(ctx, result)
+		if result.err == nil && a.View.Source == "github" && a.Sources["github"] == nil {
+			a.requestQuota(ctx, false)
+		}
+	case result := <-a.quota.pending:
+		a.acceptQuota(result)
 	case notice := <-a.linkResult:
 		a.status = notice
 		a.linkResult = nil
 	case result := <-l.edited:
 		a.applyEdit(result)
 	case data := <-l.page.result:
-		if data.err != nil && a.View.Source == "github" {
-			a.poll.throttle(time.Now(), data.err)
-		}
-		a.pages[l.page.pending] = data
+		a.finishPage(l.page.pending, data, time.Now())
 		l.page.cancel()
 	case event, ok := <-l.events:
 		return !ok || l.input(ctx, event)

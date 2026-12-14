@@ -1,6 +1,7 @@
 package reviewui
 
 import (
+	"context"
 	"errors"
 	"os/exec"
 	"strings"
@@ -19,6 +20,18 @@ func describeRefreshIssue(err error) refreshIssue {
 	switch {
 	case err == nil:
 		return issue
+	case errors.Is(err, context.DeadlineExceeded):
+		issue.title = message{"応答がありません", "Request timed out"}
+		issue.hint = message{"タイムアウト", "Timeout"}
+	case errors.Is(err, review.ErrGitHubNetwork):
+		issue.title = message{"GitHub に接続できません", "GitHub unreachable"}
+		issue.hint = message{"通信環境を確認", "Check network"}
+	case errors.Is(err, review.ErrGitHubTemporary):
+		cause := err.Error()
+		if i := strings.LastIndex(cause, "HTTP "); i >= 0 {
+			cause = cause[i:]
+		}
+		issue.hint = message{cause, cause}
 	case errors.Is(err, exec.ErrNotFound):
 		issue.title = message{"gh が見つかりません", "gh not found"}
 		issue.hint = message{"GitHub CLI を導入", "Install GitHub CLI"}

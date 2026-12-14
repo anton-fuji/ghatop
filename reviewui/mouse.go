@@ -139,7 +139,7 @@ func (a *app) mouseKey(e term.Mouse, now time.Time) rune {
 		if !p.In(t.area) {
 			continue
 		}
-		if a.prompt == commandPrompt || a.helpOpen {
+		if a.prompt == commandPrompt || a.helpOpen || a.quota.open {
 			if t.command > 0 && a.prompt == commandPrompt {
 				a.commandIndex = t.command - 1
 			}

@@ -8,9 +8,10 @@ import (
 // Each request owns its result channel. Dropping it on cancellation prevents
 // even a late response for the same PR and tab from replacing newer data.
 type pageLoader struct {
-	pending pageKey
-	result  <-chan pageData
-	stop    context.CancelFunc
+	pending       pageKey
+	historyReload pageKey
+	result        <-chan pageData
+	stop          context.CancelFunc
 }
 
 func (p *pageLoader) cancel() {
@@ -30,10 +31,11 @@ func (p *pageLoader) sync(ctx context.Context, a *app) {
 		p.cancel()
 		return
 	}
-	if p.pending == key && p.stop != nil {
+	if p.pending == key && p.stop != nil && p.historyReload == a.historyReload {
 		return
 	}
 	p.start(ctx, key, fetch)
+	p.historyReload = a.historyReload
 }
 
 func (p *pageLoader) start(ctx context.Context, key pageKey, fetch func(context.Context) pageData) {

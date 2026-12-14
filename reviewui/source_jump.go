@@ -54,6 +54,10 @@ func (a *app) jumpSource(ctx context.Context) {
 		return
 	}
 	a.editor = sourceEditor(ctx, path, strconv.FormatUint(number, 10))
+	if a.editor == nil {
+		a.status = message{"$EDITOR の書式が不正です", "Invalid $EDITOR syntax"}
+		return
+	}
 	a.status = message{"手元のファイル · " + location, "Local file · " + location}
 }
 
@@ -125,10 +129,64 @@ func trackedSource(ctx context.Context, repo, name string) (string, message) {
 	return path, message{}
 }
 
+// editorArgs handles quotes and escapes only. No shell, variable expansion,
+// command substitution or globbing. The log's path and line are added later.
+func editorArgs(value string) []string {
+	var args []string
+	var word strings.Builder
+	var quote rune
+	var escaped, started bool
+	for _, r := range value {
+		switch {
+		case r == '\x00' || r == '\n' || r == '\r':
+			return nil
+		case escaped:
+			if quote == '"' && !strings.ContainsRune("\\\"$`", r) {
+				word.WriteRune('\\')
+			}
+			word.WriteRune(r)
+			escaped = false
+		case r == '\\' && quote != '\'':
+			escaped = true
+		case quote != 0:
+			if r == quote {
+				quote = 0
+			} else {
+				word.WriteRune(r)
+			}
+		case r == '"' || r == '\'':
+			quote = r
+		case unicode.IsSpace(r):
+			if started {
+				args = append(args, word.String())
+				word.Reset()
+				started = false
+			}
+			continue
+		default:
+			word.WriteRune(r)
+		}
+		started = true
+	}
+	if escaped || quote != 0 {
+		return nil
+	}
+	if started {
+		args = append(args, word.String())
+	}
+	if len(args) == 0 {
+		return []string{"vi"}
+	}
+	if args[0] == "" {
+		return nil
+	}
+	return args
+}
+
 func sourceEditor(ctx context.Context, path, line string) *exec.Cmd {
-	editor := strings.Fields(os.Getenv("EDITOR"))
-	if len(editor) == 0 {
-		editor = []string{"vi"}
+	editor := editorArgs(os.Getenv("EDITOR"))
+	if editor == nil {
+		return nil
 	}
 	args := editor[1:]
 	switch filepath.Base(editor[0]) {

@@ -28,28 +28,23 @@ func (a *app) toggleFailureDiff() {
 	a.jobLog = &jobLogView{targets: v.targets, index: v.index, match: -1, errorIndex: -1, original: v}
 }
 
-func (v *jobLogView) comparison(view review.View, current review.JobLog) func(context.Context) pageData {
-	original := v.original
-	check := v.target().Check
-	pr, workflow := original.pr, original.workflow
-	return func(ctx context.Context) pageData {
-		log, err := review.LoadFailureDiff(ctx, view, pr, workflow, check, current)
-		// Land on the new diagnostic rather than unchanged context in short windows.
-		first := -1
-		for i, line := range log.Lines {
-			if text, ok := strings.CutPrefix(line, "+ "); ok {
-				if first < 0 {
-					first = i
-				}
-				if logDiagnostic(text) {
-					first = i
-					break
-				}
+func compareJobLog(ctx context.Context, view review.View, check review.Check, current review.JobLog, history review.History) (review.JobLog, error) {
+	log, err := history.FailureDiff(ctx, view, check, current)
+	// Land on the new diagnostic rather than unchanged context in short windows.
+	first := -1
+	for i, line := range log.Lines {
+		if text, ok := strings.CutPrefix(line, "+ "); ok {
+			if first < 0 {
+				first = i
+			}
+			if logDiagnostic(text) {
+				first = i
+				break
 			}
 		}
-		if first >= 0 {
-			log.FailedLine = first
-		}
-		return pageData{log: log, err: err}
 	}
+	if first >= 0 {
+		log.FailedLine = first
+	}
+	return log, err
 }

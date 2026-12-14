@@ -66,6 +66,7 @@ var helpGroups = []helpGroup{
 	}},
 	{message{"画面設定", "View settings"}, []helpBinding{
 		{": · Ctrl+P", message{"コマンドパレット", "Open the command palette"}},
+		{commandName(showAPI), keymap.byAction[showAPI].description},
 		{commandName(resetView), keymap.byAction[resetView].description},
 		{withCommand(openEditor), message{"画面の表示項目を編集", "Edit the view with the configured editor"}},
 		{withCommand(toggleLanguage), message{"日本語 / 英語を切り替え", "Switch Japanese / English"}},

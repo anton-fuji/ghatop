@@ -2,6 +2,7 @@ package reviewui
 
 import (
 	"context"
+	"time"
 
 	"github.com/anton-fuji/ghatop/review"
 )
@@ -30,13 +31,16 @@ const (
 )
 
 type pageKey struct {
-	tab pageTab
-	pr  int
-	run int64
-	job string
+	radar bool
+	tab   pageTab
+	pr    int
+	run   int64
+	job   string
 }
 
 type pageData struct {
+	historyBase  pageKey
+	historyAt    time.Time
 	workflow     review.Workflow
 	replay       review.Replay
 	history      review.History
@@ -92,7 +96,7 @@ func (a *app) pageRequest() (pageKey, func(context.Context) pageData) {
 	if a.jobLog != nil {
 		target, view := a.jobLog.target(), a.View
 		if v := a.jobLog; v.original != nil {
-			return v.key(), v.comparison(view, a.pages[v.original.key()].log)
+			return v.key(), a.historyRequest(v.original.pr, v.original.workflow, false, v)
 		}
 		return a.jobLog.key(), func(ctx context.Context) pageData {
 			log, err := review.ReadJobLog(ctx, view, target.Check)
@@ -112,14 +116,7 @@ func (a *app) pageRequest() (pageKey, func(context.Context) pageData) {
 			if !a.detailFocus || count == 0 || a.runReplaced || (view.Source != "demo" && workflow.RunID == 0) {
 				return pageKey{}, nil
 			}
-			load := review.LoadHistory
-			if a.radar {
-				load = review.LoadRadar
-			}
-			return a.historyKey(workflow), func(ctx context.Context) pageData {
-				data, err := load(ctx, view, pr, workflow)
-				return pageData{history: data, err: err}
-			}
+			return a.historyKey(workflow), a.historyRequest(pr, workflow, a.radar, nil)
 		}
 		if a.checkView == replayPane {
 			if count == 0 || a.runReplaced {

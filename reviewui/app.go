@@ -26,11 +26,14 @@ type Options struct {
 }
 
 type app struct {
-	editor     *exec.Cmd
-	zoom       zoomState
-	linkResult <-chan message
-	mouse      mouseState
-	replay     replayState
+	retry         detailRetry
+	quota         quotaState
+	historyReload pageKey
+	editor        *exec.Cmd
+	zoom          zoomState
+	linkResult    <-chan message
+	mouse         mouseState
+	replay        replayState
 	Options
 	prs                    []review.PR
 	selected               int

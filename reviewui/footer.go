@@ -81,6 +81,9 @@ func (a *app) footerStatus(w int) string {
 		status = a.tr("画面を編集中 · 一覧は操作できます", "Editing view · navigation is available")
 	case a.poll.limited(time.Now()):
 		status = a.limitNotice(w, time.Now())
+	case !a.retry.due.IsZero():
+		wait := countdown(time.Until(a.retry.due))
+		status = a.tr("再試行まで ", "Retry in ") + wait + a.tr(" · r 今すぐ", " · r now")
 	case a.loading:
 		status = a.refreshStatus(w)
 	case a.prReplaced && a.jobLog != nil:

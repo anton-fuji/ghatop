@@ -40,6 +40,15 @@ func (a *app) saveView() bool {
 
 // handleKey reports whether the key requested that the application exit.
 func (a *app) handleKey(ctx context.Context, key rune, refresh func(bool), edit func(string), delivered chan<- deliveryResult) bool {
+	if a.quota.open {
+		switch key {
+		case 27, 'q':
+			a.quota.open = false
+		case 'r':
+			a.requestQuota(ctx, true)
+		}
+		return false
+	}
 	if a.logChord(key) {
 		return false
 	}
@@ -69,6 +78,9 @@ func (a *app) handleKey(ctx context.Context, key rune, refresh func(bool), edit 
 		a.helpOpen, a.helpTop = !a.helpOpen, 0
 	case a.helpOpen:
 		a.handleHelpKey(key)
+	case key == showAPI:
+		a.quota.open = true
+		a.requestQuota(ctx, false)
 	case key == 'o' || key == 'y':
 		a.startLink(ctx, key)
 	case a.titleOpen:
@@ -174,10 +186,16 @@ func (a *app) handleViewKey(key rune, refresh func(bool)) bool {
 		}
 	case 'r':
 		if a.detailFocus && a.tab == checksTab && a.checkView == historyPane && !a.runReplaced {
-			w, _, _ := a.currentWorkflow()
-			delete(a.pages, a.historyKey(w))
+			a.reloadHistory()
 			a.status = message{}
 			return false
+		}
+		if a.detailFocus {
+			if key, load := a.pageRequest(); load != nil && a.pages[key].err != nil {
+				delete(a.pages, key)
+				a.status = message{}
+				return false
+			}
 		}
 		refresh(false)
 	case 'f':

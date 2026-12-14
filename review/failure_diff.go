@@ -9,6 +9,20 @@ import (
 // LoadFailureDiff compares a loaded failure with the nearest earlier success
 // in this workflow's history. FailedStep carries the two run IDs for display.
 func LoadFailureDiff(ctx context.Context, view View, pr PR, workflow Workflow, check Check, current JobLog) (JobLog, error) {
+	return compareFailure(ctx, view, workflow.RunID, check, current, func() (History, error) { return LoadHistory(ctx, view, pr, workflow) })
+}
+
+// FailureDiff compares the selected job using an already verified snapshot.
+func (h History) FailureDiff(ctx context.Context, view View, check Check, current JobLog) (JobLog, error) {
+	return compareFailure(ctx, view, h.runID, check, current, func() (History, error) {
+		if h.demo && view.Source == "demo" || h.repo != "" && view.Source == "github" && h.repo == view.Repo {
+			return h, nil
+		}
+		return History{}, errors.New("history belongs to a different source")
+	})
+}
+
+func compareFailure(ctx context.Context, view View, runID int64, check Check, current JobLog, load func() (History, error)) (JobLog, error) {
 	local := func(ja, en string) string {
 		if view.Locale == "ja" {
 			return ja
@@ -19,13 +33,13 @@ func LoadFailureDiff(ctx context.Context, view View, pr PR, workflow Workflow, c
 		return JobLog{}, err
 	}
 	demo := view.Source == "demo"
-	if check.State != Failing || check.Name == "" || check.RunID != workflow.RunID || (!demo && check.JobID <= 0) {
+	if check.State != Failing || check.Name == "" || check.RunID != runID || (!demo && check.JobID <= 0) {
 		return JobLog{}, errors.New(local("失敗したジョブを選択してください", "Select a failed Actions job"))
 	}
 	if len(current.Lines) == 0 || len(current.Lines) > maxJobLogLines {
 		return JobLog{}, errors.New(local("失敗ログを比較できません", "The failure log is empty or too large"))
 	}
-	history, err := LoadHistory(ctx, view, pr, workflow)
+	history, err := load()
 	if err != nil {
 		return JobLog{}, fmt.Errorf("%s: %w", local("履歴の取得に失敗", "Cannot load history"), err)
 	}

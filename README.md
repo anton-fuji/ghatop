@@ -72,6 +72,8 @@ The header shows the time since the last successful refresh, e.g. `↻ 12s`. A f
 
 During automatic refresh, `● LIVE` indicates that the last GitHub update succeeded. A spinner marks running jobs.
 
+Enter `:api` to see remaining REST and GraphQL quotas, local reset times and the sample time. On wide screens the header shows the lower remaining percentage, with `!` at 10% or less. ghatop samples quotas after a successful PR fetch at most once every five minutes. In the popup, press `r` for a fresh sample or `Esc` to return. The demo uses sample values.
+
 <details>
 <summary>Polling, rate limits and saved display settings</summary>
 
@@ -82,6 +84,8 @@ The header shows the current polling state. On wide terminals, the `SYNC` bar co
 | `FETCH` | ghatop is fetching PRs. You can browse the last successful results. |
 | `RETRY` | After a failed poll, the interval doubles up to five minutes. Longer configured intervals stay unchanged. Press `r` to retry immediately. A successful refresh restores your interval. |
 | `LIMIT` | GitHub has throttled requests. Automatic refreshes, manual refreshes and new detail requests pause until the displayed countdown ends. |
+
+If a detail request times out or encounters a temporary connection or server error, ghatop retries once after three seconds while the page remains visible. Press `r` to retry immediately. This retry excludes authentication and permission failures.
 
 When available, ghatop uses GitHub’s retry or reset time. If the CLI reports an exhausted primary quota without a reset time, ghatop checks the quota once. If the deadline is still unknown, the pause starts at one minute and doubles on repeated limits, up to 15 minutes. With polling disabled, press `r` after the pause.
 
@@ -109,6 +113,7 @@ If PRs fail to load, follow the on-screen hint and press `r` to retry. A missing
 | `K` | Show the full PR title |
 | `o` / `y` | Open in the browser / copy the URL |
 | `z` / `:zoom` | Expand the current pane. Repeat to restore the previous layout. |
+| `:api` | View GitHub API quotas |
 | `:reset` | Clear search, show failing PRs and restore the default pane width |
 | `gw` / `Space b` | Workflow graph / CI Booth |
 | `gd` / `gf` | Compare logs / open the source location from a failed job log |
@@ -134,6 +139,8 @@ Press `4` to open Checks. The first visit prioritizes a run with failed jobs. Sw
 3. Search with `/` and jump between matches with `n` / `N`. For matrix jobs, press `[` or `]` alone to switch between failed instances.
 4. Press `Esc` to return.
 
+For long logs, ghatop keeps up to 2,500 lines around the failure. `↑503` means 503 lines were omitted above and `↓70` means 70 below. At the 8 MiB download limit, `↓?` or `↓70+` indicates an unknown tail. If the failure is missing and the failed step is known, ghatop requests that step separately. The **Step** label indicates step-relative line numbers.
+
 ### Compare a failure with the last success
 
 In a failed job log, press `gd` (`:failure-diff`). Among the last eight completed runs of the same workflow on the same branch and head repository, ghatop finds the most recent success before the selected run. The job name must match uniquely, including matrix labels.
@@ -143,6 +150,8 @@ The comparison ignores leading timestamps. Lines marked `-` appeared only in the
 ### Open the source location
 
 In the original log, press `gf` (`:source`) to open the file and line from the selected diagnostic or search match in `$EDITOR` (default `vi`). The demo only displays the location.
+
+Supported diagnostics include TypeScript’s `src/test.ts(7,15)` and Java’s `Foo.java:42`. Quoted arguments such as `EDITOR='nvim -c "set number"'` are supported. There is no shell expansion or command substitution.
 
 The checkout’s `origin` must match the repository being viewed. ghatop opens only a unique Git-tracked regular file and rejects symlinks. Line numbers may differ if your local code has changed since the CI run.
 
@@ -163,7 +172,7 @@ Press `gh` or enter `:history` to compare up to eight completed runs of the same
 - The duration chart shows the latest run time and its percentage change from the previous run when available.
 - With at least four runs and enough space, the table compares each job’s pass rate in the first and second halves of the history.
 
-History loads on demand. Press `r` to refresh. GitHub CLI caches run listings for one minute and completed job data for 24 hours per attempt.
+History, Flaky Radar and log comparisons share the run list for the same PR and workflow run. The timestamp shows when ghatop read the list from GitHub CLI, which may cache it for one minute. Press `r` in any of these views to bypass the list cache and update all three views. Completed job data stays cached for 24 hours per attempt.
 
 ### Spot inconsistent jobs with Flaky Radar
 

@@ -4,13 +4,18 @@ import (
 	"bytes"
 	"context"
 	"os/exec"
+	"time"
 )
 
 func runGitHubRead(ctx context.Context, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, "gh", args...)
 	var stderr ghDiagnostic
 	cmd.Stderr = &stderr
+	cmd.WaitDelay = time.Second
 	out, err := cmd.Output()
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
 	bucket := "graphql"
 	if args[0] == "api" {
 		bucket = "core"

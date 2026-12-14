@@ -25,7 +25,7 @@ func TestJumpSource(t *testing.T) {
 	}
 	git("init", "-q")
 	git("remote", "add", "origin", "git@github.com:Team/repo.git")
-	for _, name := range []string{"a/filter_test.go", "a/common.go", "b/common.go", "b/file with spaces.go", "b/moved.go"} {
+	for _, name := range []string{"a/filter_test.go", "a/common.go", "b/common.go", "b/file with spaces.go", "b/moved.go", "b/app.ts"} {
 		if err := os.MkdirAll(filepath.Dir(name), 0755); err != nil {
 			t.Fatal(err)
 		}
@@ -59,7 +59,7 @@ func TestJumpSource(t *testing.T) {
 	}
 	t.Setenv("EDITOR", "nvim -u NONE")
 	v := &jobLogView{targets: []review.CIFailure{{}}, match: -1}
-	log := review.JobLog{Lines: []string{"start", "filter_test.go:24: error", `File "file with spaces.go", line 9`}, FailedLine: 1}
+	log := review.JobLog{Lines: []string{"start", "filter_test.go:24: error", `File "file with spaces.go", line 9`, "b/app.ts(7,15): error TS2345"}, FailedLine: 1}
 	v.wrap(log, 40)
 	a := app{jobLog: v, pages: map[pageKey]pageData{v.key(): {log: log}}}
 	a.View = review.DefaultView()
@@ -78,6 +78,20 @@ func TestJumpSource(t *testing.T) {
 	if a.editor == nil || !slices.Equal(a.editor.Args, []string{"nvim", "-u", "NONE", "+9", filepath.Join(root, "b/file with spaces.go")}) {
 		t.Fatalf("wrong search match: %v", a.editor)
 	}
+	a.editor = nil
+	t.Setenv("EDITOR", `nvim -c "set number"`)
+	for _, key := range "]egf" {
+		a.handleKey(t.Context(), key, nil, nil, nil)
+	}
+	if a.editor == nil || !slices.Equal(a.editor.Args, []string{"nvim", "-c", "set number", "+7", filepath.Join(root, "b/app.ts")}) {
+		t.Fatalf("wrong TypeScript diagnostic: %v", a.editor)
+	}
+	a.editor = nil
+	t.Setenv("EDITOR", `nvim -c "bad quote`)
+	a.jumpSource(t.Context())
+	if a.editor != nil || !strings.Contains(a.label(a.status), "$EDITOR") {
+		t.Fatalf("invalid EDITOR should not run: %v %v", a.editor, a.status)
+	}
 }
 
 func TestSourceEditorArgv(t *testing.T) {
@@ -86,10 +100,61 @@ func TestSourceEditorArgv(t *testing.T) {
 		"":            {"vi", "+20", path},
 		"code --wait": {"code", "--wait", "--goto", path + ":20"},
 		"hx":          {"hx", path + ":20"},
+		`"/Applications/My Editor/bin/code" --wait`:          {"/Applications/My Editor/bin/code", "--wait", "--goto", path + ":20"},
+		`my\ editor -c 'set number' -t="" ''`:                {"my editor", "-c", "set number", "-t=", "", "+20", path},
+		`nvim -c "say \"hello\" \s" -- "$HOME" '$(false)' ;`: {"nvim", "-c", `say "hello" \s`, "--", "$HOME", "$(false)", ";", "+20", path},
+		`vim -c set\ number -c 'a'\''b'`:                     {"vim", "-c", "set number", "-c", "a'b", "+20", path},
 	} {
 		t.Setenv("EDITOR", editor)
 		if got := sourceEditor(t.Context(), path, "20").Args; !slices.Equal(got, want) {
 			t.Errorf("unexpected argv %q", got)
 		}
+	}
+}
+
+func TestInvalidSourceEditor(t *testing.T) {
+	for _, value := range []string{`""`, `'' arg`, `vim "unfinished`, `vim '\`, `vim \`, "vi\nrm"} {
+		t.Setenv("EDITOR", value)
+		if got := sourceEditor(t.Context(), "/tmp/test.go", "3"); got != nil {
+			t.Errorf("editor %q should have been rejected: %v", value, got.Args)
+		}
+	}
+}
+
+func TestSourceDiagnostics(t *testing.T) {
+	for line, want := range map[string]string{
+		"src/app.ts(7,15): error TS2345":                              "src/app.ts:7",
+		"##[error]src/注文.tsx(33,7): error TS123":                      "src/注文.tsx:33",
+		"  --> src/lib.rs:72:13":                                      "src/lib.rs:72",
+		"at service (/home/runner/work/repo/repo/src/ui.js:11:3)":     "/home/runner/work/repo/repo/src/ui.js:11",
+		"at org.example.Foo.run(Foo.java:15)":                         "Foo.java:15",
+		"[ERROR] src/main/Foo.java:[33,2] syntax error":               "src/main/Foo.java:33",
+		"e: src/app.kt: (1, 6): Unresolved reference":                 "src/app.kt:1",
+		"tests/Foo.cs(12, 15, 12, 19): error CS123":                   "tests/Foo.cs:12",
+		"at Test.Foo() in src/Task.cs:line 35":                        "src/Task.cs:35",
+		"::error file=src/test.ts,col=4,line=3::see also other.ts:42": "src/test.ts:3",
+		`File "py tests/a.py", line 27, in test`:                      "py tests/a.py:27",
+		"  filter_test.go:24: mismatch":                               "filter_test.go:24",
+		"2026-11-11T11:12:13.42Z":                                     "",
+		"call(12,3)":                                                  "",
+		"src/app.ts(7,broken)":                                        "",
+		"https://docs.example.org:443":                                "",
+	} {
+		if got := sourceLocation(line); got != want || logDiagnostic(line) != (want != "") {
+			t.Errorf("%q: got %q diagnostic=%v, want %q", line, got, logDiagnostic(line), want)
+		}
+	}
+}
+
+func TestDiagnosticLineAfterOmission(t *testing.T) {
+	v := jobLogView{}
+	log := review.JobLog{Lines: []string{"setup", "##[error]failed", "test.go:7: mismatch"}, OmittedBefore: 3000}
+	v.indexErrors(log)
+	if got := v.errorLabel(log); got != "! 1/2  L3002" {
+		t.Fatalf("unexpected original log number: %q", got)
+	}
+	v.errorIndex = 1
+	if got := v.errorLabel(log); got != "! 2/2  test.go:7" {
+		t.Fatalf("source location offset incorrectly: %q", got)
 	}
 }
