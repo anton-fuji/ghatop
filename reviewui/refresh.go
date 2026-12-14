@@ -34,7 +34,7 @@ func (a *app) applyRefresh(result fetchResult, pending pageKey) bool {
 		// A PR refresh can finish after a log was opened. Preserve its
 		// contents and row offsets until the reader explicitly reloads it.
 		for key := range a.pages {
-			if a.jobLog == nil || key != a.jobLog.key() {
+			if v := a.jobLog; v == nil || key != v.key() && (v.original == nil || key != v.original.key()) {
 				delete(a.pages, key)
 			}
 		}
@@ -67,7 +67,7 @@ func (a *app) invalidateChangedPages(next []review.PR, pending pageKey) bool {
 		after[pr.Number] = pr
 	}
 	changed := func(key pageKey) bool {
-		if key.pr == 0 || key.tab == jobLogTab {
+		if key.pr == 0 || key.tab == jobLogTab || key.tab == failureDiffTab {
 			return false
 		}
 		old, oldOK := before[key.pr]

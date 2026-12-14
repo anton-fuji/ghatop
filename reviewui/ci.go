@@ -40,6 +40,14 @@ func (a *app) selectedFailures() []review.CIFailure {
 			return nil
 		}
 		target := a.jobLog.target()
+		if orig := a.jobLog.original; orig != nil {
+			raw, ok := a.pages[orig.key()]
+			if !ok || raw.err != nil {
+				return nil
+			}
+			target.BaselineRunID, target.BaselineJobID = data.log.BaselineRunID, data.log.BaselineJobID
+			data = raw
+		}
 		target.FailedStep = data.log.FailedStep
 		return []review.CIFailure{target}
 	}

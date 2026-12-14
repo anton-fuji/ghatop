@@ -62,6 +62,7 @@ func TestRestartManualBusyAndInterrupted(t *testing.T) {
 			a.NewlyFailed(nil)
 			failures := review.CIFailures(a.prs[:1])
 			failures[0].FailedStep = "Run tests"
+			failures[0].BaselineRunID, failures[0].BaselineJobID = 17, 18
 			a.Queue(failures, true)
 			tasks := a.takeRoutes()
 			if len(tasks) != 1 {
@@ -73,7 +74,7 @@ func TestRestartManualBusyAndInterrupted(t *testing.T) {
 			b.ResumeManual(b.prs)
 			b.Queue(b.NewlyFailed(b.prs[:1]), false)
 			tasks = b.takeRoutes()
-			if len(tasks) != 1 || !tasks[0].manual || tasks[0].failures[0].FailedStep != "Run tests" {
+			if len(tasks) != 1 || !tasks[0].manual || tasks[0].failures[0].FailedStep != "Run tests" || tasks[0].failures[0].BaselineRunID != 17 || tasks[0].failures[0].BaselineJobID != 18 {
 				t.Fatal("busy reports were lost or duplicated")
 			}
 			saveWatcher(t, b) // Exit after dispatch, before the result arrives.

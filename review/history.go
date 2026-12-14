@@ -17,11 +17,14 @@ type History struct {
 	Runs []HistoryRun
 }
 
-// HistoryRun represents the latest attempt, excluding jobs from earlier attempts.
+// HistoryRun keeps the latest attempt separate from optional rerun evidence.
 type HistoryRun struct {
-	ID       int64
-	Duration time.Duration // First job creation to final completion, or zero if unknown.
-	Jobs     []Check
+	ID           int64
+	HeadSHA      string
+	Attempt      int
+	Duration     time.Duration // First job creation to final completion, or zero if unknown.
+	Jobs         []Check
+	PreviousJobs []Check // Only Radar loads the immediately preceding attempt.
 }
 
 const historySize = 8
@@ -30,6 +33,7 @@ type historyRunInfo struct {
 	ID         int64
 	WorkflowID int64              `json:"workflow_id"`
 	Attempt    int                `json:"run_attempt"`
+	HeadSHA    string             `json:"head_sha"`
 	Head       string             `json:"head_branch"`
 	Repository struct{ ID int64 } `json:"head_repository"`
 	Created    time.Time          `json:"created_at"`
@@ -97,6 +101,40 @@ func LoadHistory(ctx context.Context, view View, pr PR, workflow Workflow) (Hist
 	return history, nil
 }
 
+// LoadRadar only fetches the previous attempt for runs that were retried.
+// Counting retries as independent samples would skew the pass rates.
+func LoadRadar(ctx context.Context, view View, pr PR, workflow Workflow) (History, error) {
+	history, err := LoadHistory(ctx, view, pr, workflow)
+	if err != nil {
+		return History{}, err
+	}
+	if view.Source == "demo" {
+		// The seventh run passed after a failed attempt.
+		run := &history.Runs[6]
+		for i, job := range workflow.Jobs {
+			if job.ID == "check-1" {
+				run.Attempt = 2
+				previous := run.Jobs[i]
+				previous.State, previous.Outcome = Failing, "failure"
+				run.PreviousJobs = []Check{previous}
+			}
+		}
+		return history, nil
+	}
+	prefix := "repos/" + view.Repo + "/actions"
+	for i := range history.Runs {
+		run := &history.Runs[i]
+		if run.Attempt > 1 {
+			previous, err := historyAttempt(ctx, prefix, historyRunInfo{ID: run.ID, Attempt: run.Attempt - 1})
+			if err != nil {
+				return History{}, err
+			}
+			run.PreviousJobs = previous.Jobs
+		}
+	}
+	return history, nil
+}
+
 func historyRead(ctx context.Context, path, ttl string, result any) error {
 	raw, limited, diagnostic, err := readJobLogEndpoint(ctx, path, 16<<20, false, "--cache", ttl)
 	if err != nil {
@@ -118,7 +156,7 @@ func historyRead(ctx context.Context, path, ttl string, result any) error {
 }
 
 func historyAttempt(ctx context.Context, prefix string, run historyRunInfo) (HistoryRun, error) {
-	item := HistoryRun{ID: run.ID}
+	item := HistoryRun{ID: run.ID, HeadSHA: run.HeadSHA, Attempt: run.Attempt}
 	seen := make(map[int64]bool)
 	var start, end time.Time
 	for page := 1; ; page++ {
@@ -174,7 +212,7 @@ func demoHistory(workflow Workflow) History {
 	var h History
 	seconds := [historySize]int{23, 26, 32, 22, 24, 29, 31, 37}
 	for i, s := range seconds {
-		item := HistoryRun{ID: int64(i + 1), Duration: time.Duration(s) * time.Second}
+		item := HistoryRun{ID: int64(i + 1), Attempt: 1, Duration: time.Duration(s) * time.Second}
 		failed := false
 		for _, job := range workflow.Jobs {
 			outcome := "success"

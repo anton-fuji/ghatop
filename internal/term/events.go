@@ -5,9 +5,13 @@ package term
 import (
 	"bufio"
 	"context"
+	"io"
+	"os"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
+	"unsafe"
 )
 
 type Event struct {
@@ -42,11 +46,57 @@ const (
 	Delete
 )
 
-func (t *Terminal) Events(ctx context.Context) <-chan Event {
+// An editor must have exclusive use of stdin. Closing the writer wakes select
+// even when no key is pressed, without changing stdin's blocking mode.
+type terminalInput struct {
+	input, wake *os.File
+}
+
+func (r terminalInput) Read(buf []byte) (int, error) {
+	var ready syscall.FdSet
+	wordBits := int(unsafe.Sizeof(ready.Bits[0])) * 8
+	fd, wake := int(r.input.Fd()), int(r.wake.Fd())
+	for {
+		ready = syscall.FdSet{}
+		ready.Bits[fd/wordBits] |= 1 << (fd % wordBits)
+		ready.Bits[wake/wordBits] |= 1 << (wake % wordBits)
+		if err := selectInput(max(fd, wake)+1, &ready); err != nil {
+			if err == syscall.EINTR {
+				continue
+			}
+			return 0, err
+		}
+		if ready.Bits[wake/wordBits]&(1<<(wake%wordBits)) != 0 {
+			return 0, io.EOF
+		}
+		return r.input.Read(buf)
+	}
+}
+
+func (t *Terminal) Events(ctx context.Context) (<-chan Event, error) {
+	wake, writer, err := os.Pipe()
+	if err != nil {
+		return nil, err
+	}
+	if max(t.in.Fd(), wake.Fd()) >= unsafe.Sizeof(syscall.FdSet{})*8 {
+		wake.Close()
+		writer.Close()
+		return nil, syscall.EMFILE
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	t.stopEvents = func() {
+		cancel()
+		writer.Close()
+		<-done
+	}
+
 	in := make(chan rune)
 	go func() {
+		defer close(done)
+		defer wake.Close()
 		defer close(in)
-		reader := bufio.NewReader(t.in)
+		reader := bufio.NewReader(terminalInput{t.in, wake})
 		for {
 			key, _, err := reader.ReadRune()
 			if err != nil {
@@ -61,7 +111,7 @@ func (t *Terminal) Events(ctx context.Context) <-chan Event {
 	}()
 	out := make(chan Event)
 	go decodeEvents(ctx, in, out, t.mouse)
-	return out
+	return out, nil
 }
 
 func parseMouse(seq string) (Mouse, bool) {

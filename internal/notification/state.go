@@ -18,9 +18,11 @@ import (
 // Persist identifiers, not PR bodies, logs or complete messages. Pending
 // manual reports are rebuilt from a new successful GitHub snapshot.
 type savedReport struct {
-	ID    string
-	Agent string
-	Step  string `json:",omitempty"`
+	ID            string
+	Agent         string
+	Step          string `json:",omitempty"`
+	BaselineRunID int64  `json:",omitempty"`
+	BaselineJobID int64  `json:",omitempty"`
 }
 
 // Status retains the localized descriptions stored in v1 snapshots.
@@ -171,6 +173,7 @@ func (e *Engine) ResumeManual(prs []review.PR) (interrupted, canceled bool) {
 			continue
 		}
 		f.FailedStep = entry.Step
+		f.BaselineRunID, f.BaselineJobID = entry.BaselineRunID, entry.BaselineJobID
 		reports = append(reports, f)
 	}
 	e.Queue(reports, true)
@@ -206,7 +209,8 @@ func (e *Engine) checkpoint() bool {
 				continue
 			}
 			for _, f := range b.failures {
-				saved.Manual = append(saved.Manual, savedReport{ID: deliveryID(f), Agent: b.agent, Step: f.FailedStep})
+				saved.Manual = append(saved.Manual, savedReport{ID: deliveryID(f), Agent: b.agent, Step: f.FailedStep,
+					BaselineRunID: f.BaselineRunID, BaselineJobID: f.BaselineJobID})
 			}
 		}
 	}

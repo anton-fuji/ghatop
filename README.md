@@ -111,6 +111,8 @@ If PRs fail to load, follow the on-screen hint and press `r` to retry. A missing
 | `z` / `:zoom` | Expand the current pane. Repeat to restore the previous layout. |
 | `:reset` | Clear search, show failing PRs and restore the default pane width |
 | `gw` / `Space b` | Workflow graph / CI Booth |
+| `gd` / `gf` | Compare logs / open the source location from a failed job log |
+| `ga` / `:radar` | Find jobs with inconsistent results |
 | `gh` / `gr` | Compare CI history / replay the selected run |
 | `/`, `n` / `N` | Find a PR and move between matches |
 | `:` / `Ctrl+P` | Command palette |
@@ -132,6 +134,18 @@ Press `4` to open Checks. The first visit prioritizes a run with failed jobs. Sw
 3. Search with `/` and jump between matches with `n` / `N`. For matrix jobs, press `[` or `]` alone to switch between failed instances.
 4. Press `Esc` to return.
 
+### Compare a failure with the last success
+
+In a failed job log, press `gd` (`:failure-diff`). Among the last eight completed runs of the same workflow on the same branch and head repository, ghatop finds the most recent success before the selected run. The job name must match uniquely, including matrix labels.
+
+The comparison ignores leading timestamps. Lines marked `-` appeared only in the successful log and `+` only in the failed log. A **Truncated** label means the comparison covers only the available lines. Search with `/` and press `Esc` to return to the same place in the original log.
+
+### Open the source location
+
+In the original log, press `gf` (`:source`) to open the file and line from the selected diagnostic or search match in `$EDITOR` (default `vi`). The demo only displays the location.
+
+The checkout’s `origin` must match the repository being viewed. ghatop opens only a unique Git-tracked regular file and rejects symlinks. Line numbers may differ if your local code has changed since the CI run.
+
 ### Mouse controls
 
 In terminals with SGR mouse support, click a PR to select it or double-click to open its details. Click a tab to switch views. Double-click a failed job in Overview, Checks, or the workflow graph to open its log.
@@ -150,6 +164,12 @@ Press `gh` or enter `:history` to compare up to eight completed runs of the same
 - With at least four runs and enough space, the table compares each job’s pass rate in the first and second halves of the history.
 
 History loads on demand. Press `r` to refresh. GitHub CLI caches run listings for one minute and completed job data for 24 hours per attempt.
+
+### Spot inconsistent jobs with Flaky Radar
+
+Press `ga` (`:radar`) to rank jobs by changes between passing and failing. A retry that differs from the previous attempt takes priority, followed by different outcomes on the same commit. These signals can also reflect changes in the environment.
+
+Only Radar fetches the previous attempt of retried runs. Pass rates and flip counts still use the latest attempt of each run. Press `gh` for the history chart.
 
 ## Replay a workflow
 
@@ -183,8 +203,9 @@ Press `Space` then `c`, or run `:ci-send`, to send failed job details and availa
 | View | What gets sent |
 | --- | --- |
 | List, Overview, Conversation, Files | Failed jobs on the selected PR |
-| Checks, Graph, History, Replay, CI Booth | Failed jobs in the selected run |
+| Checks, Graph, History, Radar, Replay, CI Booth | Failed jobs in the selected run |
 | Log | Only the open job, including the failed step name when available |
+| Log comparison | The failed job and the successful run and job IDs. Log text stays local. |
 
 If a refresh moves the selection to another PR, manual sharing pauses. Press `Enter` to select the highlighted PR or click the intended row before sending. Automatic reporting continues independently.
 

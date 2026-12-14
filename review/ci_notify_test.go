@@ -98,3 +98,16 @@ esac
 		t.Fatalf("failed attempt is ambiguous: %v", err)
 	}
 }
+
+func TestReportComparisonIDs(t *testing.T) {
+	f := CIFailure{PRNumber: 7, Check: Check{Name: "test", RunID: 9, JobID: 99}, BaselineRunID: 8, BaselineJobID: 88}
+	report, err := ciReport("team/project", []CIFailure{f})
+	if err != nil || !strings.Contains(report, `"baseline_run_id":8`) || !strings.Contains(report, `"baseline_job_id":88`) {
+		t.Fatal(report, err)
+	}
+	f.BaselineJobID = 0
+	report, err = ciReport("team/project", []CIFailure{f})
+	if err != nil || strings.Contains(report, "baseline_run_id") {
+		t.Fatal("incomplete comparison", report, err)
+	}
+}

@@ -116,5 +116,5 @@ func (a *app) jumpError(back bool) {
 }
 
 func logDiagnostic(line string) bool {
-	return logErrorLine(line) || sourcePos.MatchString(line) || pythonPos.MatchString(line)
+	return logErrorLine(line) || sourcePos.MatchString(line) || pythonPos.MatchString(line) || githubPos.MatchString(line)
 }

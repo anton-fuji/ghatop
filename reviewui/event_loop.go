@@ -13,6 +13,7 @@ import (
 // Only the event loop mutates app state. Workers receive snapshots and return
 // results through channels sized for the maximum number of in-flight requests.
 type eventLoop struct {
+	terminal      *term.Terminal
 	themes        <-chan themeUpdate
 	draw          func(*screen.Canvas) error
 	app           *app
@@ -53,6 +54,11 @@ func (l *eventLoop) run(ctx context.Context, size func() (int, int, error), draw
 	defer l.stopReplay()
 	l.refresh(ctx, false)
 	for {
+		if a.editor != nil {
+			if err := l.runEditor(ctx); err != nil {
+				return err
+			}
+		}
 		if err := a.notifications.Err(); err != nil {
 			return err
 		}

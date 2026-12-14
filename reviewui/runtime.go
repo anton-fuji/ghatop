@@ -52,12 +52,16 @@ func Run(ctx context.Context, opts Options) error {
 	defer a.restorePreferences()()
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	events := terminal.Events(ctx)
+	events, err := terminal.Events(ctx)
+	if err != nil {
+		return err
+	}
 	resizes := make(chan os.Signal, 1)
 	signal.Notify(resizes, syscall.SIGWINCH)
 	defer signal.Stop(resizes)
 
 	loop := newEventLoop(&a, source, events, resizes)
+	loop.terminal = terminal
 	loop.themes = files.watch(ctx, fixedBase, opts.ThemeFile)
 	return loop.run(ctx, terminal.Size, display.renderer.Draw)
 }

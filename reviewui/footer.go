@@ -201,10 +201,19 @@ func (a *app) detailHints(w int) string {
 	case checksTab:
 		switch a.checkView {
 		case historyPane:
-			if w < 62 {
-				return "jk gg/G [ ] r Esc"
+			other := hint(shortcut(toggleRadar), "レーダー", "Radar")
+			if a.radar {
+				other = historyHint
 			}
-			return a.hints(scrollHint, runsHint, hint("r", "再取得", "Refresh"), backToChecksHint)
+			keys := a.hints(scrollHint, runsHint, other, hint("r", "再取得", "Refresh"), backToChecksHint)
+			if screen.TextWidth(keys) > w-4 {
+				next := shortcut(toggleRadar)
+				if a.radar {
+					next = shortcut(toggleHistory)
+				}
+				return "jk gg/G [ ] " + next + " r Esc"
+			}
+			return keys
 		case replayPane:
 			keys := a.hints(
 				hint(shortcut(' '), "再生/停止", "Play/Pause"), hint("h/l", "前後", "Seek"), scrollHint,

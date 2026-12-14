@@ -123,3 +123,48 @@ func TestHistoryDemoAndInvalidSource(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadRadarRequestsOnePreviousAttemptOnlyOnDemand(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	calls := filepath.Join(dir, "calls")
+	t.Setenv("CALLS", calls)
+	fake := `#!/bin/sh
+echo "$2" >> "$CALLS"
+case "$2" in
+ */actions/runs/90)
+ echo '{"id":90,"head_branch":"a","head_repository":{"id":23},"workflow_id":11}' ;;
+ */workflows/11/runs\?*)
+ echo '{"workflow_runs":[
+ {"id":90,"head_branch":"a","head_repository":{"id":23},"workflow_id":11,"status":"completed","run_attempt":3,"head_sha":"abcdef"},
+ {"id":89,"head_branch":"a","head_repository":{"id":23},"workflow_id":11,"status":"completed","run_attempt":1,"head_sha":"abcdef"}]}' ;;
+ */runs/90/attempts/3/jobs\?*)
+ echo '{"total_count":1,"jobs":[{"id":3,"run_id":90,"run_attempt":3,"name":"tests","status":"completed","conclusion":"success"}]}' ;;
+ */runs/90/attempts/2/jobs\?*)
+ echo '{"total_count":1,"jobs":[{"id":2,"run_id":90,"run_attempt":2,"name":"tests","status":"completed","conclusion":"failure"}]}' ;;
+ */runs/89/attempts/1/jobs\?*)
+ echo '{"total_count":1,"jobs":[{"id":1,"run_id":89,"run_attempt":1,"name":"tests","status":"completed","conclusion":"failure"}]}' ;;
+ *) exit 64 ;;
+esac
+`
+	if err := os.WriteFile(filepath.Join(dir, "gh"), []byte(fake), 0700); err != nil {
+		t.Fatal(err)
+	}
+	view, pr, workflow := View{Source: "github", Repo: "team/project"}, PR{Head: "a"}, Workflow{RunID: 90}
+	h, err := LoadHistory(t.Context(), view, pr, workflow)
+	if err != nil || len(h.Runs) != 2 || h.Runs[1].PreviousJobs != nil {
+		t.Fatalf("history: %+v %v", h, err)
+	}
+	r, err := LoadRadar(t.Context(), view, pr, workflow)
+	if err != nil || len(r.Runs) != 2 || r.Runs[0].PreviousJobs != nil {
+		t.Fatalf("radar: %+v %v", r, err)
+	}
+	run := r.Runs[1]
+	if run.HeadSHA != "abcdef" || run.Attempt != 3 || len(run.Jobs) != 1 || run.Jobs[0].State != Passing || len(run.PreviousJobs) != 1 || run.PreviousJobs[0].State != Failing {
+		t.Fatalf("bad attempts: %+v", run)
+	}
+	list, err := os.ReadFile(calls)
+	if err != nil || strings.Count(string(list), "/attempts/2/") != 1 {
+		t.Fatalf("unexpected attempts: %s %v", list, err)
+	}
+}

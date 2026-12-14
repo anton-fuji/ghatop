@@ -10,9 +10,10 @@ import (
 )
 
 type Terminal struct {
-	in, out  *os.File
-	original syscall.Termios
-	mouse    bool
+	in, out    *os.File
+	original   syscall.Termios
+	mouse      bool
+	stopEvents func()
 }
 
 func Open(in, out *os.File, mouse bool) (*Terminal, error) {
@@ -23,32 +24,44 @@ func Open(in, out *os.File, mouse bool) (*Terminal, error) {
 	if _, _, err := t.Size(); err != nil {
 		return nil, fmt.Errorf("terminal output required: %w", err)
 	}
-	raw := t.original
-	raw.Iflag &^= syscall.ICRNL | syscall.IXON | syscall.ISTRIP
-	raw.Lflag &^= syscall.ICANON | syscall.ECHO | syscall.ISIG | syscall.IEXTEN
-	raw.Cc[syscall.VMIN] = 1
-	raw.Cc[syscall.VTIME] = 0
-	if err := ioctl(in.Fd(), writeTermios, unsafe.Pointer(&raw)); err != nil {
-		return nil, err
-	}
-	enter := "\x1b[?1049h\x1b[?25l\x1b[?7l"
-	if mouse {
-		// Request SGR coordinates before enabling button and drag reports.
-		enter += "\x1b[?1006h\x1b[?1002h"
-	}
-	if _, err := fmt.Fprint(out, enter); err != nil {
-		t.Close()
+	if err := t.Resume(); err != nil {
 		return nil, err
 	}
 	return t, nil
 }
 
+// Resume re-enters raw mode using the original settings, even after a failed editor.
+func (t *Terminal) Resume() error {
+	raw := t.original
+	raw.Iflag &^= syscall.ICRNL | syscall.IXON | syscall.ISTRIP
+	raw.Lflag &^= syscall.ICANON | syscall.ECHO | syscall.ISIG | syscall.IEXTEN
+	raw.Cc[syscall.VMIN] = 1
+	raw.Cc[syscall.VTIME] = 0
+	if err := ioctl(t.in.Fd(), writeTermios, unsafe.Pointer(&raw)); err != nil {
+		return err
+	}
+	enter := "\x1b[?1049h\x1b[?25l\x1b[?7l"
+	if t.mouse {
+		// Request SGR coordinates before enabling button and drag reports.
+		enter += "\x1b[?1006h\x1b[?1002h"
+	}
+	if _, err := fmt.Fprint(t.out, enter); err != nil {
+		t.Close()
+		return err
+	}
+	return nil
+}
+
 func (t *Terminal) Close() {
+	if t.stopEvents != nil {
+		t.stopEvents()
+		t.stopEvents = nil
+	}
 	if t.mouse {
 		fmt.Fprint(t.out, "\x1b[?1002l\x1b[?1006l")
 	}
 	fmt.Fprint(t.out, "\x1b[0m\x1b[?7h\x1b[?25h\x1b[?1049l")
-	ioctl(t.in.Fd(), writeTermios, unsafe.Pointer(&t.original))
+	restore(t.in.Fd(), &t.original)
 }
 
 func (t *Terminal) Size() (int, int, error) {

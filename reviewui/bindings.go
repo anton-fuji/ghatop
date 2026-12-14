@@ -9,6 +9,9 @@ const (
 	toggleGraph
 	toggleReplay
 	toggleHistory
+	toggleRadar
+	compareLogs
+	jumpFile
 	nextPageTab
 	previousPageTab
 	writeAndQuit
@@ -37,6 +40,9 @@ var bindings = []binding{
 	{name: "graph", action: toggleGraph, clickable: true, prefix: 'g', key: 'w', description: message{"依存関係の図を切り替え", "Toggle the workflow graph"}},
 	{name: "replay", action: toggleReplay, clickable: true, prefix: 'g', key: 'r', description: message{"CIの実行を再生", "Replay the CI timeline"}},
 	{name: "history", action: toggleHistory, clickable: true, prefix: 'g', key: 'h', description: message{"CIの実行履歴と成功率", "CI history and pass rates"}},
+	{name: "radar", action: toggleRadar, clickable: true, prefix: 'g', key: 'a', description: message{"ジョブの不安定さを調べる", "Inspect flaky jobs"}},
+	{name: "failure-diff", action: compareLogs, clickable: true, prefix: 'g', key: 'd', description: message{"ログで前回成功時と比較", "Compare job log with previous success"}},
+	{name: "source", action: jumpFile, explicit: true, prefix: 'g', key: 'f', description: message{"ログの該当行をエディタで開く", "Open log location in editor"}},
 	{name: "booth", action: toggleBooth, clickable: true, prefix: ' ', key: 'b', description: message{"CI実況席を切り替え", "Toggle the CI Booth"}},
 	{name: "ci-send", action: sendCI, prefix: ' ', key: 'c', description: message{"CI失敗をエージェントへ送る", "Send CI failures to the agent"}, explicit: true},
 	{name: "open", action: 'o', explicit: true, description: message{"GitHubで開く", "Open in browser"}},

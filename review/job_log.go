@@ -21,10 +21,11 @@ const (
 
 // JobLog holds displayable lines and the best available location of the first failed step.
 type JobLog struct {
-	Lines      []string
-	FailedLine int // Zero-based within Lines, or -1 if no failure could be located.
-	FailedStep string
-	Truncated  bool
+	Lines                        []string
+	FailedLine                   int // Zero-based within Lines, or -1 if no failure could be located.
+	FailedStep                   string
+	Truncated                    bool
+	BaselineRunID, BaselineJobID int64 // Only set for a log comparison.
 }
 
 type jobLogStep struct {

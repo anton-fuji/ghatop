@@ -86,6 +86,16 @@ func (a *app) handleKey(ctx context.Context, key rune, refresh func(bool), edit 
 	case key == 'r' && a.poll.limited(time.Now()):
 		// Keep a cached job log visible while requests are paused.
 		return false
+	case key == jumpFile || key == compareLogs:
+		if a.jobLog == nil {
+			a.status = message{"失敗ログで使用 · 4 → Enter", "Open a log first · 4 → Enter"}
+		} else if key == compareLogs {
+			a.toggleFailureDiff()
+		} else if a.jobLog.original == nil {
+			a.jumpSource(ctx)
+		} else {
+			a.status = message{"Esc でログへ戻って gf", "Esc to log, then gf"}
+		}
 	case a.jobLog != nil:
 		a.handleJobLogKey(key)
 	default:
@@ -193,8 +203,17 @@ func (a *app) handleNavigation(key rune) {
 		a.openTab((a.tab + 1) % 4)
 	case previousPageTab:
 		a.openTab((a.tab + 3) % 4)
-	case toggleHistory:
-		a.toggleChecksView(historyPane)
+	case toggleHistory, toggleRadar:
+		radar := key == toggleRadar
+		if a.tab == checksTab && a.checkView == historyPane && a.detailFocus && a.radar == radar {
+			a.showChecks(summaryPane)
+		} else {
+			if a.radar != radar {
+				a.historyTop = 0
+			}
+			a.radar = radar
+			a.showChecks(historyPane)
+		}
 	case toggleReplay:
 		a.toggleChecksView(replayPane)
 	case toggleGraph:

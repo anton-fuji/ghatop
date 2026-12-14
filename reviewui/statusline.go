@@ -18,6 +18,9 @@ func (a *app) mode() (string, int) {
 	case a.prompt == editPrompt:
 		return "EDIT", yellow
 	case a.jobLog != nil:
+		if a.jobLog.original != nil {
+			return "LOG DIFF", link
+		}
 		return "LOG", red
 	case a.titleOpen:
 		return "TITLE", link
@@ -34,6 +37,9 @@ func (a *app) mode() (string, int) {
 		case boothPane:
 			return "BOOTH", yellow
 		case historyPane:
+			if a.radar {
+				return "RADAR", yellow
+			}
 			return "HISTORY", link
 		case replayPane:
 			return "REPLAY", yellow

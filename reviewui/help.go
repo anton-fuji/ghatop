@@ -44,6 +44,9 @@ var helpGroups = []helpGroup{
 	{message{"差分とCI", "Diffs and CI"}, []helpBinding{
 		{"[ / ]", message{"前 / 次のファイルまたは実行", "Previous / next file or workflow run"}},
 		{withCommand(toggleHistory), keymap.byAction[toggleHistory].description},
+		{withCommand(toggleRadar), keymap.byAction[toggleRadar].description},
+		{withCommand(compareLogs), keymap.byAction[compareLogs].description},
+		{withCommand(jumpFile), keymap.byAction[jumpFile].description},
 		{withCommand(toggleReplay), message{"CIの実行を再生", "Open the CI timeline"}},
 		{"Space · h / l", message{"再生・一時停止 / 前後に移動", "Play or pause / seek in replay"}},
 		{helpKey(toggleGraph), message{"チェックの依存関係を図で見る", "Toggle the workflow dependency graph"}},

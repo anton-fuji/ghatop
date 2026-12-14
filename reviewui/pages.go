@@ -16,6 +16,7 @@ const (
 	jobLogTab // cache key only
 	replayTab
 	historyTab
+	failureDiffTab
 )
 
 type checkPane uint8
@@ -82,6 +83,7 @@ func (a *app) resetPagePositions() {
 	a.runReplaced = false
 	a.workflowChosen = false
 	a.historyTop = 0
+	a.radar = false
 	a.checkChoice, a.revealCheck = "", false
 	a.fileIndex, a.fileTop, a.talkTop = 0, 0, 0
 }
@@ -89,6 +91,9 @@ func (a *app) resetPagePositions() {
 func (a *app) pageRequest() (pageKey, func(context.Context) pageData) {
 	if a.jobLog != nil {
 		target, view := a.jobLog.target(), a.View
+		if v := a.jobLog; v.original != nil {
+			return v.key(), v.comparison(view, a.pages[v.original.key()].log)
+		}
 		return a.jobLog.key(), func(ctx context.Context) pageData {
 			log, err := review.ReadJobLog(ctx, view, target.Check)
 			return pageData{log: log, err: err}
@@ -107,8 +112,12 @@ func (a *app) pageRequest() (pageKey, func(context.Context) pageData) {
 			if !a.detailFocus || count == 0 || a.runReplaced || (view.Source != "demo" && workflow.RunID == 0) {
 				return pageKey{}, nil
 			}
+			load := review.LoadHistory
+			if a.radar {
+				load = review.LoadRadar
+			}
 			return a.historyKey(workflow), func(ctx context.Context) pageData {
-				data, err := review.LoadHistory(ctx, view, pr, workflow)
+				data, err := load(ctx, view, pr, workflow)
 				return pageData{history: data, err: err}
 			}
 		}

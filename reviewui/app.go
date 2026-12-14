@@ -1,6 +1,7 @@
 package reviewui
 
 import (
+	"os/exec"
 	"slices"
 	"time"
 
@@ -25,6 +26,7 @@ type Options struct {
 }
 
 type app struct {
+	editor     *exec.Cmd
 	zoom       zoomState
 	linkResult <-chan message
 	mouse      mouseState
@@ -59,6 +61,7 @@ type app struct {
 	workflowIndex          int
 	workflowChosen         bool
 	historyTop             int
+	radar                  bool
 	runReplaced            bool
 	graphTop               int
 	checkChoice            string

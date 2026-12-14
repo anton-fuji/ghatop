@@ -38,7 +38,12 @@ func (p *pageLoader) sync(ctx context.Context, a *app) {
 
 func (p *pageLoader) start(ctx context.Context, key pageKey, fetch func(context.Context) pageData) {
 	p.cancel()
-	request, stop := context.WithTimeout(ctx, 15*time.Second)
+	timeout := 15 * time.Second
+	// Comparisons and history may span multiple runs and attempts.
+	if key.tab == historyTab || key.tab == failureDiffTab {
+		timeout = 45 * time.Second
+	}
+	request, stop := context.WithTimeout(ctx, timeout)
 	result := make(chan pageData, 1)
 	*p = pageLoader{pending: key, result: result, stop: stop}
 	go func() {

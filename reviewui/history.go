@@ -16,6 +16,9 @@ func (a *app) historyKey(w review.Workflow) pageKey {
 	if k.run == 0 {
 		k.job = w.Name
 	}
+	if a.radar {
+		k.job = "radar:" + k.job
+	}
 	return k
 }
 
@@ -23,6 +26,19 @@ type jobTrend struct {
 	name                    string
 	marks                   []rune
 	passed, failed, changes int
+}
+
+func historyMark(previous rune, outcome string) rune {
+	if previous != 0 {
+		return '?'
+	}
+	switch strings.ToLower(outcome) {
+	case "success":
+		return '✓'
+	case "failure", "timed_out":
+		return '×'
+	}
+	return '−'
 }
 
 // Compare one result per name per run. An ambiguous duplicate, skipped,
@@ -36,17 +52,7 @@ func historyTrends(runs []review.HistoryRun) []jobTrend {
 				row = &jobTrend{name: job.Name, marks: make([]rune, len(runs))}
 				byName[job.Name] = row
 			}
-			mark := '−'
-			switch strings.ToLower(job.Outcome) {
-			case "success":
-				mark = '✓'
-			case "failure", "timed_out":
-				mark = '×'
-			}
-			if row.marks[i] != 0 {
-				mark = '?'
-			}
-			row.marks[i] = mark
+			row.marks[i] = historyMark(row.marks[i], job.Outcome)
 		}
 	}
 	rows := make([]jobTrend, 0, len(byName))
@@ -200,6 +206,10 @@ func (a *app) drawHistory(c *screen.Canvas, x, y, w, h int, run review.Workflow)
 		c.Text(x, y, w, a.tr("ジョブの記録なし", "No jobs recorded"), style(muted, base, false))
 		return
 	}
+	if a.radar {
+		a.drawRadar(c, x, y, w, h, radarRows(rows, runs))
+		return
+	}
 	wide := w >= 54 && h >= 6
 	if wide {
 		pr, _ := a.selectedPR()
@@ -291,17 +301,8 @@ func (a *app) drawHistory(c *screen.Canvas, x, y, w, h int, run review.Workflow)
 		rowY := y + i*stride
 		c.Text(x, rowY, nameWidth, name, style(ink, base, row.failed > 0))
 		rowY += stride - 1
-		for j, mark := range row.marks {
-			if !showMarks {
-				break
-			}
-			fg := muted
-			if mark == '✓' {
-				fg = green
-			} else if mark == '×' {
-				fg = red
-			}
-			c.Text(chartX+j*gap, rowY, 1, string(mark), style(fg, base, true))
+		if showMarks {
+			drawMarks(c, chartX, rowY, gap, row.marks)
 		}
 		n := row.passed + row.failed
 		rate := passRate(row.passed, n)
@@ -336,6 +337,18 @@ func (a *app) drawHistory(c *screen.Canvas, x, y, w, h int, run review.Workflow)
 	}
 	if legend {
 		c.Text(x, y+h, w, key, style(muted, base, false))
+	}
+}
+
+func drawMarks(c *screen.Canvas, x, y, gap int, marks []rune) {
+	for j, mark := range marks {
+		fg := muted
+		if mark == '✓' {
+			fg = green
+		} else if mark == '×' {
+			fg = red
+		}
+		c.Text(x+j*gap, y, 1, string(mark), style(fg, base, true))
 	}
 }
 
