@@ -21,8 +21,14 @@ func (opts Options) validateCI() error {
 	if opts.WatchCI < 0 || opts.WatchCI > 0 && opts.WatchCI < minCIInterval {
 		return fmt.Errorf("--watch-ci must be at least %s", minCIInterval)
 	}
-	if opts.WatchCI > 0 && opts.Agent == "" {
-		return errors.New("--watch-ci requires --agent")
+	if opts.AgentCommand != "" && opts.Agent != "" {
+		return errors.New("choose either --agent or --agent-command")
+	}
+	if opts.AgentCommand != "" && opts.View.Source != "github" {
+		return errors.New("--agent-command requires a GitHub view")
+	}
+	if opts.WatchCI > 0 && opts.Agent == "" && opts.AgentCommand == "" {
+		return errors.New("--watch-ci requires --agent or --agent-command")
 	}
 	if opts.Agent != "" && opts.View.Source != "github" {
 		return errors.New("--agent requires a GitHub view")
@@ -80,7 +86,7 @@ func (a *app) manualCI(ctx context.Context, results chan<- deliveryResult) {
 	}
 	a.status = message{}
 	if a.Agent == "" {
-		a.ciStatus = message{"起動時に --agent で宛先を指定", "Set --agent when starting the TUI"}
+		a.ciStatus = message{"--agent または --agent-command で起動", "Start with --agent or --agent-command"}
 		return
 	}
 	if a.prReplaced {

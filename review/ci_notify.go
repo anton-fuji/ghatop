@@ -17,11 +17,11 @@ import (
 // ErrAgentChanged means a routed session no longer matches its worktree.
 var ErrAgentChanged = errors.New("cannot verify Herdr session and worktree")
 
-// ErrAgentBusy indicates that Herdr could not submit the message to an idle agent.
-var ErrAgentBusy = errors.New("Herdr agent is busy")
+// ErrAgentBusy means a destination is busy and did not accept the report.
+var ErrAgentBusy = errors.New("agent is busy")
 
 // ErrDeliveryUnknown indicates that another automatic attempt might repeat a report.
-var ErrDeliveryUnknown = errors.New("Herdr could not confirm delivery")
+var ErrDeliveryUnknown = errors.New("could not confirm delivery")
 
 type CIFailure struct {
 	PRNumber                     int
@@ -99,10 +99,10 @@ type ciReportJob struct {
 	URL           string `json:"url,omitempty"`
 }
 
-func ciReport(repo string, failures []CIFailure) (string, error) {
+func ciReportJSON(repo string, failures []CIFailure) ([]byte, error) {
 	owner, repository, ok := strings.Cut(repo, "/")
 	if !ok || !validName(owner) || !validName(repository) {
-		return "", errors.New("a GitHub owner/repo is required for the CI report")
+		return nil, errors.New("a GitHub owner/repo is required for the CI report")
 	}
 	report := struct {
 		Repo     string        `json:"repo"`
@@ -133,7 +133,11 @@ func ciReport(repo string, failures []CIFailure) (string, error) {
 		}
 		report.Failures = append(report.Failures, job)
 	}
-	data, err := json.Marshal(report)
+	return json.Marshal(report)
+}
+
+func ciReport(repo string, failures []CIFailure) (string, error) {
+	data, err := ciReportJSON(repo, failures)
 	if err != nil {
 		return "", err
 	}

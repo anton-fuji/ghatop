@@ -1,6 +1,14 @@
 package reviewui
 
 func (a *app) openCIState() error {
+	if a.AgentCommand != "" {
+		label, err := a.notifications.OpenCommand(a.View.Repo, a.View.Scope, a.AgentCommand)
+		if err != nil {
+			return err
+		}
+		a.Agent = label
+		return nil
+	}
 	return a.notifications.Open(a.View.Repo, a.View.Scope, a.Agent)
 }
 

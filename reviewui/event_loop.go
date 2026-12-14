@@ -122,6 +122,8 @@ func (l *eventLoop) next(ctx context.Context, refreshTick, manualTick <-chan tim
 				a.refreshRuns(ctx)
 			}
 		}
+	case err := <-a.runs.op.pending:
+		a.finishOperation(ctx, err)
 	case result := <-a.runs.pending:
 		a.acceptRuns(result)
 	case result := <-a.quota.pending:

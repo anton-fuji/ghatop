@@ -9,6 +9,10 @@ import (
 
 func (a *app) drawRuns(c *screen.Canvas) {
 	s := &a.runs
+	if s.op.stage != opClosed {
+		a.drawOperation(c)
+		return
+	}
 	w, h := c.Size()
 	width, height := min(108, w-2), min(max(7, len(s.all)+4), h-3)
 	x, y := a.popupPosition(c, width, height)
@@ -88,20 +92,20 @@ func (a *app) actionHints(room int) string {
 	if a.runs.parent != nil {
 		target = a.tr("ログ", "Log")
 	}
-	hint := "jk  Enter " + target + a.tr("  / 検索  r 更新  o 開く  y コピー  ? ヘルプ  Esc 戻る", "  / Find  r Refresh  o Open  y Copy  ? Help  Esc Back")
+	hint := "a " + a.tr("操作", "Manage") + "  jk  Enter " + target + a.tr("  / 検索  r 更新  o 開く  y コピー  ? ヘルプ  Esc 戻る", "  / Find  r Refresh  o Open  y Copy  ? Help  Esc Back")
 	if screen.TextWidth(hint) <= room {
 		return hint
 	}
 	if room >= 36 {
-		return "jk  Enter " + target + "  /  r  o/y  ?  Esc"
+		return "jk  Enter " + target + "  / a r o/y ? Esc"
 	}
-	if short := "jk Enter " + target + " / r ? Esc"; screen.TextWidth(short) <= room {
+	if short := "jk Enter " + target + " / a ? Esc"; screen.TextWidth(short) <= room {
 		return short
 	}
 	if room >= 22 {
-		return "jk Enter / r o/y ? Esc"
+		return "jk Enter / a r ? Esc"
 	}
-	return "jk Enter / ? Esc"
+	return "jk Enter a ? Esc"
 }
 
 func (s *runsState) summary(room int) string {

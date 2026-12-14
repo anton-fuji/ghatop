@@ -41,6 +41,7 @@ func (a *app) applyRefresh(result fetchResult, pending pageKey) bool {
 		cancel = true
 	}
 	a.lastRefresh = time.Now()
+	a.activity.observe(a.prs, result.prs)
 	a.trackChanges(result.prs, a.lastRefresh)
 	a.prs = result.prs
 	a.status = message{}

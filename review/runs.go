@@ -10,6 +10,9 @@ import (
 
 // RepositoryRun is a workflow execution, including events with no associated PR.
 type RepositoryRun struct {
+	WorkflowID                      int64  `json:"workflow_id"`
+	Attempt                         int    `json:"run_attempt"`
+	HeadSHA                         string `json:"head_sha"`
 	ID                              int64
 	Name, Event, Status, Conclusion string
 	Branch                          string    `json:"head_branch"`

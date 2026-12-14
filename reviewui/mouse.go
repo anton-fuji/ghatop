@@ -133,6 +133,9 @@ func (a *app) mouseKey(e term.Mouse, now time.Time) rune {
 	if e.Kind != term.MousePress {
 		return 0
 	}
+	if a.panel.kind != 0 || a.runs.op.stage != opClosed {
+		return 0
+	}
 	if m.popup.Empty() && m.divider != 0 && e.X >= m.divider-2 && e.X <= m.divider && e.Y >= bodyTop-2 && e.Y < a.height-2 {
 		m.cancel()
 		m.dragging, m.grab = true, m.divider-e.X

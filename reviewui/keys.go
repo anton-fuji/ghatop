@@ -30,6 +30,10 @@ func (a *app) openPrompt(mode promptMode, initial string) {
 
 // handleKey reports whether the key requested that the application exit.
 func (a *app) handleKey(ctx context.Context, key rune, refresh func(bool), delivered chan<- deliveryResult) bool {
+	if a.panel.kind != 0 {
+		a.activityKey(ctx, key)
+		return false
+	}
 	if a.helpOpen && a.handleHelpSearch(key) {
 		return false
 	}
@@ -81,6 +85,11 @@ func (a *app) handleKey(ctx context.Context, key rune, refresh func(bool), deliv
 		}
 		a.runs.open, a.runs.initialized = true, true
 		a.refreshRuns(ctx)
+	case key == showTimeline || key == showContext:
+		a.panel = activityPanel{kind: key}
+		if key == showContext {
+			a.panel.snapshot = a.failureSnapshot()
+		}
 	case key == showAPI:
 		a.quota.open = true
 		a.requestQuota(ctx, false)

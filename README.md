@@ -107,6 +107,14 @@ Press `Esc` to clear a filter or go back, and `?` for controls on the current sc
 
 Active runs show elapsed time. A leading `~` marks an estimate from the run start to its last update. Job durations use start and completion times, excluding queue time. A dash (`—`) indicates missing timing data or a job that hasn't started.
 
+### Manage Actions
+
+1. Select a run in `:runs` and press `a`. Depending on its state, you can rerun failed jobs, rerun all jobs, cancel a run or dispatch the selected workflow. For a single job, press `a` in the job list. Reruns include dependent jobs.
+2. Choose with `j` / `k` and `Enter`. For a workflow that supports `workflow_dispatch`, enter a branch or tag and optional string inputs such as `{"environment":"staging"}`. Keep secrets out of these fields.
+3. Review the target and press uppercase **`Y`** to confirm. Press `Esc` to back out.
+
+These operations require Actions write access. ghatop rechecks the target before rerunning or cancelling. It never retries a write automatically. If the outcome is unknown, check GitHub before repeating the action.
+
 ### Troubleshoot a connection
 
 Run `ghatop doctor --lang en` in the checkout, or add `--repo OWNER/REPO`. It checks Git, GitHub CLI sign-in, access to the PR list, API quotas, terminal colors, configuration, mouse settings and the optional Herdr CLI. The report omits tokens, account names, repository names and local paths. You can paste it into an issue.
@@ -207,6 +215,29 @@ Press `gr` or run `:replay` to see when jobs started, overlapped, and finished. 
 | `Esc` | Return to Checks |
 
 You can also click or drag the progress bar. Use `:ci-send` for manual sharing while Space controls playback.
+
+## Use with agents and scripts
+
+Open `:context` to inspect selected failures. Press `y` to copy the displayed JSON. Cached details can include the failed step, file and line, a successful baseline and recent results. Raw log lines stay out of this snapshot.
+
+Open `:timeline` to see up to 100 events from the current session, newest first. It tracks PR failures, notification outcomes, new commits and recovery.
+
+### Read JSON without opening the TUI
+
+```sh
+ghatop status --json
+ghatop failures --json --repo OWNER/REPO
+ghatop logs --failed --json --run 123456
+ghatop logs --job 987654 --json
+```
+
+The default window covers the latest 30 runs. Use `--run ID` for older runs or to include jobs in `status`. Output uses `schema_version: 1`. Check `truncated` for omitted data. Reports include up to 100 jobs or five log excerpts of up to 80 lines and 32 KiB each. Only `logs` reads log text. Review it for secrets and untrusted instructions before sharing it with an agent.
+
+### Connect another agent
+
+Run `ghatop --agent-command /path/to/adapter --watch-ci 30s` to forward new PR failures to a trusted executable. Use `Space` then `c` for manual delivery. Choose either `--agent-command` or `--agent`.
+
+The executable receives no arguments and one JSON line on stdin containing `repo` and `failures`, without log text. Exit with `0` after accepting the report. Return `75` only if nothing was accepted and retrying is safe. Other nonzero exits and timeouts after launch have an unknown outcome and are never retried automatically.
 
 ## Send CI failures to Codex
 

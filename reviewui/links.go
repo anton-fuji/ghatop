@@ -107,6 +107,10 @@ func (a *app) startLink(ctx context.Context, key rune) {
 		a.status = notice
 		return
 	}
+	a.launchLink(ctx, key, target)
+}
+
+func (a *app) launchLink(ctx context.Context, key rune, target githubLink) {
 	result := make(chan message, 1)
 	a.linkResult = result
 	go func() {
@@ -140,6 +144,9 @@ func performLink(ctx context.Context, key rune, target githubLink, platform stri
 		if cmd.Run() == nil {
 			return message{"コピー済み · " + target.label, "Copied · " + target.label}
 		}
+	}
+	if target.label == "JSON" {
+		return message{"JSONのコピーに失敗しました", "JSON copy failed"}
 	}
 	return message{"コピー失敗 · o で開く", "Copy failed · o to open"}
 }

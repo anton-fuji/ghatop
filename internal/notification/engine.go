@@ -12,6 +12,7 @@ import (
 
 type Engine struct {
 	repo, agent     string
+	command         string
 	store           *stateFile
 	seen            map[string]struct{}
 	baseline        bool

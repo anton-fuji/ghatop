@@ -18,6 +18,7 @@ type runsResult struct {
 
 // The run list stays pinned while drilling into a job and its log.
 type runsState struct {
+	op                operation
 	open, initialized bool
 	actionList
 	parent  *actionList
@@ -26,6 +27,8 @@ type runsState struct {
 }
 
 type actionRow struct {
+	workflowID                              int64
+	attempt                                 int
 	id                                      int64
 	name, branch, event, status, conclusion string
 	created                                 time.Time
@@ -125,7 +128,7 @@ func (a *app) openInitialRuns() bool {
 		a.runs.initialized = true
 		return false
 	}
-	if a.prompt != noPrompt || a.helpOpen || a.quota.open {
+	if a.prompt != noPrompt || a.helpOpen || a.quota.open || a.panel.kind != 0 {
 		return false
 	}
 	a.runs.initialized, a.runs.open = true, true
@@ -142,7 +145,7 @@ func (s *runsState) stop() {
 
 func (a *app) refreshRuns(ctx context.Context) {
 	s := &a.runs
-	if a.View.Source != "github" || a.Sources["github"] != nil || s.pending != nil || a.poll.limited(time.Now()) {
+	if (s.op.stage != opClosed && s.op.stage != opResult) || a.View.Source != "github" || a.Sources["github"] != nil || s.pending != nil || a.poll.limited(time.Now()) {
 		return
 	}
 	var runID int64
@@ -176,7 +179,7 @@ func (a *app) acceptRuns(result runsResult) {
 	old, _ := s.selected()
 	s.all = s.all[:0]
 	for _, r := range result.rows {
-		s.all = append(s.all, actionRow{id: r.ID, name: r.Name, branch: r.Branch, event: r.Event, status: r.Status, conclusion: r.Conclusion, created: r.Created, duration: r.Duration, state: r.State()})
+		s.all = append(s.all, actionRow{id: r.ID, workflowID: r.WorkflowID, attempt: r.Attempt, name: r.Name, branch: r.Branch, event: r.Event, status: r.Status, conclusion: r.Conclusion, created: r.Created, duration: r.Duration, state: r.State()})
 	}
 	for _, j := range result.jobs {
 		s.all = append(s.all, actionRow{id: j.ID, name: j.Name, status: j.Status, conclusion: j.Conclusion, created: j.Created, duration: j.Duration, state: j.State()})
@@ -212,6 +215,10 @@ func (l *actionList) searchKey(key rune) {
 
 func (a *app) runsKey(ctx context.Context, key rune) bool {
 	s := &a.runs
+	if s.op.stage != opClosed {
+		a.operationKey(ctx, key)
+		return false
+	}
 	if s.editing {
 		s.searchKey(key)
 		return false
@@ -223,6 +230,8 @@ func (a *app) runsKey(ctx context.Context, key rune) bool {
 	}
 	row, selected := s.selected()
 	switch key {
+	case 'a':
+		a.beginOperation()
 	case '?':
 		a.helpOpen, a.helpTop = true, 0
 	case 'q':

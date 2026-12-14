@@ -25,6 +25,7 @@ const usage = `Usage:
   ghatop github [options]     Alias with --scope requested by default
   ghatop demo [display options]
   ghatop doctor [--lang ja|en] [--repo OWNER/REPO] [--mouse=false]
+  ghatop status|failures|logs --json [options]
   ghatop --version
 
 GitHub:    Open PR checks for the current checkout's GitHub origin.
@@ -33,7 +34,8 @@ GitHub:    Open PR checks for the current checkout's GitHub origin.
            Remembers the filter and pane width per repository on exit.
 Refresh:   --refresh 30s (GitHub views by default)
            Use 0 to disable or an interval of at least 5s.
-GitHub CI: --agent SESSION|auto [--watch-ci 30s]
+GitHub CI: --agent SESSION|auto OR --agent-command EXE [--watch-ci 30s]
+           EXE reads one failure report as JSON on stdin. Exit 75 if busy.
            auto matches a unique local Herdr Codex session by Git worktree.
            --watch-ci sets the refresh interval and enables notifications.
            Space+c sends selected failures · :ci-send
@@ -79,6 +81,8 @@ func version() string {
 func run(args []string) error {
 	if len(args) > 0 {
 		switch args[0] {
+		case "status", "failures", "logs":
+			return runJSON(os.Stdout, args[0], args[1:])
 		case "doctor":
 			return runDoctor(os.Stdout, args[1:])
 		case "--version", "version":
@@ -166,6 +170,7 @@ func parseArgs(args []string) (reviewui.Options, error) {
 		flags.StringVar(&repo, "repo", "", "GitHub owner/repo")
 		flags.StringVar(&scope, "scope", scope, "requested or all")
 		flags.StringVar(&opts.Agent, "agent", "", "Herdr target session or auto for worktree routing")
+		flags.StringVar(&opts.AgentCommand, "agent-command", "", "executable receiving a JSON report on stdin")
 		flags.DurationVar(&opts.WatchCI, "watch-ci", 0, "poll CI and report new failures after the first scan")
 		flags.DurationVar(&opts.RefreshInterval, "refresh", 30*time.Second, "refresh a GitHub view without sending notifications")
 	}
@@ -182,18 +187,29 @@ func parseArgs(args []string) (reviewui.Options, error) {
 		return opts, err
 	}
 	repoProvided, requiresRepo := false, command == "github"
+	var agentSet, commandSet bool
 	flags.Visit(func(f *flag.Flag) {
 		switch f.Name {
 		case "mouse":
 			opts.Mouse = mouse
 		case "repo":
 			repoProvided = true
-		case "scope", "watch-ci", "agent", "refresh":
+		case "agent":
+			agentSet, requiresRepo = true, true
+		case "agent-command":
+			commandSet, requiresRepo = true, true
+		case "scope", "watch-ci", "refresh":
 			requiresRepo = true
 		}
 	})
 	if command == "demo" {
 		return opts, nil
+	}
+	if agentSet && commandSet {
+		return opts, errors.New("choose either --agent or --agent-command")
+	}
+	if commandSet && strings.TrimSpace(opts.AgentCommand) == "" {
+		return opts, errors.New("--agent-command requires an executable")
 	}
 	if !repoProvided {
 		var err error

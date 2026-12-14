@@ -16,10 +16,11 @@ type Result struct {
 }
 
 type Report struct {
-	PR     int
-	Count  int
-	Manual bool
-	Status Status
+	Failures []review.CIFailure
+	PR       int
+	Count    int
+	Manual   bool
+	Status   Status
 }
 
 func (e *Engine) Dispatch(ctx context.Context, prs []review.PR, results chan<- Result) (string, Skip) {
@@ -27,6 +28,9 @@ func (e *Engine) Dispatch(ctx context.Context, prs []review.PR, results chan<- R
 }
 
 func (e *Engine) send(ctx context.Context, t task) error {
+	if e.command != "" {
+		return review.SendCommandFailures(ctx, e.command, e.repo, t.failures)
+	}
 	if e.agent == "auto" {
 		return review.SendRoutedFailures(ctx, t.agent, e.repo, t.pr, t.failures)
 	}
@@ -87,5 +91,5 @@ func (e *Engine) Finish(result Result) (Report, bool) {
 		h.Status = status
 		e.history[b.number] = h
 	}
-	return Report{PR: b.number, Count: len(b.failures), Manual: b.manual, Status: status}, true
+	return Report{Failures: b.failures, PR: b.number, Count: len(b.failures), Manual: b.manual, Status: status}, true
 }

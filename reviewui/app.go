@@ -17,12 +17,15 @@ type Options struct {
 	ConfigPath      string
 	Mouse           *bool // nil follows config.yaml (default enabled)
 	Agent           string
+	AgentCommand    string // Executable accepting one CI failure report on stdin.
 	WatchCI         time.Duration
 	RefreshInterval time.Duration // Poll for display updates. WatchCI takes precedence.
 	Sources         map[string]review.Source
 }
 
 type app struct {
+	activity      ciActivity
+	panel         activityPanel
 	retry         detailRetry
 	quota         quotaState
 	runs          runsState

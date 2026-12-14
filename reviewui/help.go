@@ -67,6 +67,8 @@ var helpGroups = []helpGroup{
 	}},
 	{message{"画面設定", "View settings"}, []helpBinding{
 		{": · Ctrl+P", message{"コマンドパレット", "Open the command palette"}},
+		{commandName(showTimeline), keymap.byAction[showTimeline].description},
+		{commandName(showContext), keymap.byAction[showContext].description},
 		{commandName(showAPI), keymap.byAction[showAPI].description},
 		{commandName(resetView), keymap.byAction[resetView].description},
 		{withCommand('?'), message{"ヘルプを開く・閉じる。/ でキーを検索", "Toggle help. Use / to find shortcuts"}},
@@ -228,6 +230,7 @@ func (a *app) drawHelp(c *screen.Canvas) {
 
 var actionsHelp = []helpGroup{
 	{message{"Actions", "Actions"}, []helpBinding{
+		{"a", message{"再実行・キャンセル・手動実行", "Re-run, cancel or dispatch"}},
 		{"Enter / l", message{"実行 → ジョブ → ログ", "Run → jobs → log"}},
 		{"j / k · gg / G", message{"移動・先頭 / 末尾", "Move · first / last"}},
 		{"/", message{"名前・ブランチ・結果で検索", "Filter by name, branch or result"}},
@@ -247,6 +250,7 @@ var actionsLogHelp = []helpGroup{
 		{"j / k · gg / G", message{"移動・先頭 / 末尾", "Scroll · first / last"}},
 		{"/ · n / N", message{"検索・次 / 前の一致", "Find · next / previous match"}},
 		{"[e / ]e", message{"前 / 次のエラー", "Previous / next error"}},
+		{commandName(showContext), keymap.byAction[showContext].description},
 		{"r", message{"ログを再取得", "Reload log"}},
 		{"o / y", message{"GitHubで開く / URLをコピー", "Open job on GitHub / copy URL"}},
 		{"z", message{"最大化・元に戻す", "Zoom / restore"}},

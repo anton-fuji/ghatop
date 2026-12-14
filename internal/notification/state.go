@@ -83,6 +83,10 @@ func (e *Engine) Close() error {
 
 // Open acquires the unique writer lock for the requested delivery scope.
 func (e *Engine) Open(repo, scope, agent string) error {
+	return e.open(repo, scope, agent, "")
+}
+
+func (e *Engine) open(repo, scope, agent, command string) error {
 	root := os.Getenv("XDG_STATE_HOME")
 	if !filepath.IsAbs(root) {
 		home, err := os.UserHomeDir()
@@ -95,7 +99,13 @@ func (e *Engine) Open(repo, scope, agent string) error {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
-	key := strings.ToLower(repo) + "\x00" + scope + "\x00" + agent
+	destination := agent
+	if command != "" {
+		// Keep command destinations separate from Herdr sessions, even when
+		// their display names match. Do not store executable paths in snapshots.
+		destination = "command\x00" + command
+	}
+	key := strings.ToLower(repo) + "\x00" + scope + "\x00" + destination
 	path := filepath.Join(dir, fmt.Sprintf("%x.json", sha256.Sum256([]byte(key))))
 	lock, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR, 0600)
 	if err != nil {
@@ -106,7 +116,7 @@ func (e *Engine) Open(repo, scope, agent string) error {
 		return fmt.Errorf("cannot lock CI state for %s (another watcher may be running): %w", repo, err)
 	}
 	file := &stateFile{lock: lock, path: path}
-	next := Engine{agent: agent, repo: repo, store: file}
+	next := Engine{agent: agent, command: command, repo: repo, store: file}
 	if err := file.load(&next); err != nil {
 		lock.Close()
 		return fmt.Errorf("read CI state %s: %w", path, err)

@@ -67,6 +67,11 @@ func (a *app) finishRoute(result deliveryResult) {
 		return
 	}
 	status := message{report.Status.JA, report.Status.EN}
+	receipt := status
+	if result.Err == nil {
+		receipt = message{"通知を受理", "Agent notified"}
+	}
+	a.activity.delivery(report.Failures, receipt)
 	if a.Agent != "auto" {
 		count := report.Count
 		if result.Err == nil {
