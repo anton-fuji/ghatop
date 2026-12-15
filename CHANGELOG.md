@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.1.1
 
 - Start on repository Actions runs. Switch to PRs with Tab or `:prs`, or launch `ghatop prs`.
 - Open the command palette in run and job lists with `:` or Ctrl+P.
