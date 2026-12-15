@@ -6,19 +6,20 @@
 
 GitHub CLI（`gh`）を用意し、`gh auth login` でログインします。Homebrew 版では `gh` もインストールされます。
 
-確認したいリポジトリのディレクトリで `ghatop` を起動すると、PR の一覧や差分を確認できます。`:runs` と入力して `Enter` を押すと、Actions の実行一覧が開きます。`Space` → `l` で日本語と英語を切り替えられます。
+起動すると Actions の一覧が開き、push や定期実行を含む直近30件を確認できます。`Tab` または `:prs` で PR 画面に切り替え、`:runs` で Actions に戻れます。PR から始めるには `ghatop prs` を実行します。
 
-| コマンド | 取得するプルリクエスト（PR） |
+| コマンド | 起動時の画面 |
 | --- | --- |
-| `ghatop` | 現在のリポジトリのオープンな PR すべて |
+| `ghatop` | Actions の実行一覧 |
+| `ghatop prs` | オープンな PR の一覧 |
 | `ghatop --scope requested` | 現在のリポジトリで自分にレビューを依頼された PR |
-| `ghatop --repo OWNER/REPO` | 指定したリポジトリのオープンな PR すべて |
+| `ghatop --repo OWNER/REPO` | 指定したリポジトリの Actions 実行一覧 |
 
 通常は `ghatop` だけで、現在の Git リポジトリの `origin` から GitHub の接続先を判定します。Git 管理外ではデモを開くか確認します。`Enter` で終了し、`y` でデモを開きます。Git リポジトリは作成しません。
 
-Actions の一覧には、push や定期実行を含むリポジトリ全体の直近30件の実行が表示されます。オープンな PR がない場合は、起動時にこの一覧が開きます。
+実行一覧やジョブ一覧で `:` または `Ctrl+P` を押すとコマンドパレットが開きます。`:find` で検索、`:noh` で検索解除、`:refresh` で更新、`:manage` で操作メニューを開けます。`Space` → `l` で表示言語を切り替えられます。
 
-初回はすべてのオープンな PR を表示します。`f` で CI の状態を絞り込めます。次回からは前回のフィルターとペイン幅で開きます。従来の `ghatop github` は `ghatop --scope requested` と同じ動作です。
+PR 画面では `f` で CI の状態を絞り込めます。次回からは前回のフィルターとペイン幅で開きます。従来の `ghatop github` は既定で `--scope requested` を使います。
 
 画面上部の「PR CI」は PR ごとの集計です。一覧の下に余白があるときは、個々のチェックの内訳も表示します。
 

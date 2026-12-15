@@ -178,3 +178,27 @@ func TestLateDeliveryDoesNotOverwriteNewCommit(t *testing.T) {
 		t.Fatal("old delivery result was lost")
 	}
 }
+
+func TestRepositoryFailuresRequireManualExplicitDelivery(t *testing.T) {
+	f := review.CIFailure{Check: review.Check{State: review.Failing, Outcome: "failure", RunID: 7, JobID: 8}}
+	a := fixture()
+	a.Queue([]review.CIFailure{f}, true)
+	a.agent = "explicit"
+	a.Queue([]review.CIFailure{f}, false)
+	invalid := f
+	invalid.Check.Outcome = "cancelled"
+	a.Queue([]review.CIFailure{invalid}, true)
+	if len(a.queue) != 0 {
+		t.Fatal(a.queue)
+	}
+	a.Queue([]review.CIFailure{f}, true)
+	a.Queue([]review.CIFailure{f}, true)
+	if jobs := a.takeRoutes(); len(jobs) != 1 || jobs[0].failures[0] != f {
+		t.Fatal(jobs)
+	}
+	a.Finish(Result{Agent: "explicit", Err: review.ErrAgentBusy})
+	a.Retry()
+	if jobs, _ := a.take(nil); len(jobs) != 1 || jobs[0].failures[0] != f {
+		t.Fatal(jobs)
+	}
+}

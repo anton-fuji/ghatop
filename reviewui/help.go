@@ -156,6 +156,10 @@ func popupWidth(w int) int {
 func (a *app) popupPosition(c *screen.Canvas, width, height int) (int, int) {
 	w, h := c.Size()
 	x, y := (w-width)/2, max(3, (h-height)/2)
+	if a.runs.open {
+		a.mouse.popup = image.Rect(x, y, x+width, y+height)
+		return x, y
+	}
 	if a.dashboard() && y <= bodyTop-1 {
 		if pr, ok := a.selectedPR(); ok {
 			caption := fmt.Sprintf(" #%d  %s ", pr.Number, pr.Title)
@@ -230,6 +234,8 @@ func (a *app) drawHelp(c *screen.Canvas) {
 
 var actionsHelp = []helpGroup{
 	{message{"Actions", "Actions"}, []helpBinding{
+		{"Tab / :prs", message{"PR 画面へ移動", "Switch to pull requests"}},
+		{": / Ctrl+P", message{"コマンドパレット", "Command palette"}},
 		{"a", message{"再実行・キャンセル・手動実行", "Re-run, cancel or dispatch"}},
 		{"Enter / l", message{"実行 → ジョブ → ログ", "Run → jobs → log"}},
 		{"j / k · gg / G", message{"移動・先頭 / 末尾", "Move · first / last"}},
@@ -247,6 +253,8 @@ var actionsHelp = []helpGroup{
 
 var actionsLogHelp = []helpGroup{
 	{message{"ジョブログ", "Job log"}, []helpBinding{
+		{": / Ctrl+P", message{"コマンドパレット", "Command palette"}},
+		{withCommand(sendCI), message{"失敗ログを指定先へ共有（auto 不可）", "Share failure with an explicit target (no auto)"}},
 		{"j / k · gg / G", message{"移動・先頭 / 末尾", "Scroll · first / last"}},
 		{"/ · n / N", message{"検索・次 / 前の一致", "Find · next / previous match"}},
 		{"[e / ]e", message{"前 / 次のエラー", "Previous / next error"}},

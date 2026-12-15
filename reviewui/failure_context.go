@@ -26,9 +26,6 @@ type failureSummary struct {
 // merely because the user opened it.
 func (a *app) failureSnapshot() string {
 	failures := a.selectedFailures()
-	if v := a.jobLog; v != nil && v.repository && v.target().Check.State == review.Failing {
-		failures = []review.CIFailure{v.target()}
-	}
 	report := struct {
 		Repo     string           `json:"repo"`
 		Failures []failureSummary `json:"failures"`

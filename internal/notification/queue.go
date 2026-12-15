@@ -76,6 +76,12 @@ func (e *Engine) Queue(failures []review.CIFailure, manual bool) (skip Skip) {
 	queued := e.queuedIDs()
 	byPR := make(map[int]int)
 	for _, f := range failures {
+		// Repository logs are immutable, single job snapshots. Never infer a
+		// worktree or deliver them through automatic PR monitoring.
+		if f.PRNumber == 0 && (!manual || e.agent == "auto" || len(failures) != 1 ||
+			f.Check.RunID <= 0 || f.Check.JobID <= 0 || !f.Check.ReportableFailure()) {
+			return Skip{NoAgent, 0}
+		}
 		id := deliveryID(f)
 		if queued[id] {
 			continue
@@ -132,6 +138,13 @@ func (e *Engine) take(prs []review.PR) (ready []task, skip Skip) {
 		}
 		if e.destination(b.number) != b.agent {
 			skip = Skip{DestinationChanged, b.number}
+			continue
+		}
+		if b.number == 0 {
+			// Explicit manual delivery was validated against the job endpoint.
+			// There is no PR to look up, even if unrelated PRs are visible.
+			e.active[b.agent] = b
+			ready = append(ready, task{batch: b})
 			continue
 		}
 		i := slices.IndexFunc(prs, func(pr review.PR) bool { return pr.Number == b.number })

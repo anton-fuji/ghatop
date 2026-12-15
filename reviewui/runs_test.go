@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/anton-fuji/ghatop/internal/actionsview"
-	"github.com/anton-fuji/ghatop/internal/term"
 	"github.com/anton-fuji/ghatop/review"
 )
 
@@ -31,17 +30,12 @@ esac`), 0755); err != nil {
 			a := demoDashboard(t, lang, size[0], size[1])
 			a.View.Source, a.View.Scope, a.View.Repo = "github", "all", "team/project"
 			l := newEventLoop(a, nil, nil, nil)
-			a.helpOpen = lang == "ja"
-			l.fetched <- fetchResult{}
-			l.next(t.Context(), nil, nil)
-			if a.helpOpen {
-				if a.runs.open {
-					t.Fatal("actions covered help")
-				}
-				l.input(t.Context(), term.Event{Key: 27})
+			if lang == "ja" {
+				a.prs = nil
 			}
+			a.startRuns(t.Context())
 			if !a.runs.open || a.runs.pending == nil {
-				t.Fatal("empty repository must show runs")
+				t.Fatal("must show runs before PR fetch")
 			}
 			for a.runs.pending != nil {
 				l.next(t.Context(), nil, nil)
@@ -160,7 +154,7 @@ func TestActionsSelectionAndSearch(t *testing.T) {
 		if a.jobLog != nil || a.linkResult != nil {
 			t.Fatal("replacement job opened")
 		}
-		clickAt(t, a, a.mouse.popup.Min.Add(image.Pt(3, 1)), 100)
+		clickAt(t, a, image.Pt(4, 2), 100)
 		step("\r")
 		if a.jobLog == nil || a.jobLog.target().Check.JobID != 302 {
 			t.Fatal("job mismatch")
@@ -272,5 +266,90 @@ esac`), 0700); err != nil {
 	press('a')
 	if a.runs.op.request.Attempt != 2 || a.runs.op.request.JobID != 32 {
 		t.Fatal("old attempt reused")
+	}
+}
+
+func TestActionsPaletteAndPRSwitch(t *testing.T) {
+	for _, lang := range []string{"ja", "en"} {
+		for _, size := range [][2]int{{32, 12}, {120, 28}} {
+			a := demoDashboard(t, lang, size[0], size[1])
+			a.View.Source = "github"
+			a.Sources = map[string]review.Source{"github": func(context.Context, review.View) ([]review.PR, error) { panic("unexpected request") }}
+			a.runs.open = true
+			a.acceptRuns(actionsview.Result{Runs: []review.RepositoryRun{{ID: 1, Name: "Linux"}, {ID: 2, Name: "macOS"}}})
+			press := func(keys string) {
+				t.Helper()
+				for _, k := range keys {
+					if a.handleKey(t.Context(), k, nil, nil) {
+						t.Fatalf("unexpected exit: %q", keys)
+					}
+				}
+			}
+			press("j")
+			before := dashboardText(t, a)
+			if !strings.Contains(before, "Tab PRs") || strings.Contains(before, "#128") {
+				t.Fatal(before)
+			}
+			press(":qui\r")
+			if a.prompt != commandPrompt || string(a.input) != "q" {
+				t.Fatal("partial quit not completed")
+			}
+			press("\x1b")
+			if dashboardText(t, a) != before {
+				t.Fatal("palette did not restore runs")
+			}
+			press("\x10find\rmac\r")
+			if len(a.runs.Rows) != 1 || a.runs.Rows[0].ID != 2 {
+				t.Fatal(a.runs.Rows)
+			}
+			press(":help\r")
+			if !a.helpOpen {
+				t.Fatal("no help")
+			}
+			press("\x1b:prs\r")
+			if a.runs.open || a.runs.pending != nil {
+				t.Fatal("PR switch failed")
+			}
+			press(":runs\r\r")
+			if a.runs.Parent() == nil || a.runs.Parent().ID != 2 {
+				t.Fatal("lost run selection")
+			}
+			a.acceptRuns(actionsview.Result{Jobs: []review.RepositoryJob{{ID: 3, RunID: 2, Name: "build"}}})
+			press(":")
+			dashboardText(t, a)
+			if a.prompt != commandPrompt {
+				t.Fatal("missing jobs palette")
+			}
+			press("\x1b\t:runs\r")
+			if !a.runs.open || a.runs.Parent() != nil || a.runs.Query != "mac" || len(a.runs.Rows) != 1 {
+				t.Fatal("lost filtered run")
+			}
+			dashboardText(t, a)
+			clickAt(t, a, image.Pt(a.width-6, a.height-1), 100)
+			if a.runs.open {
+				t.Fatal("PR click failed")
+			}
+		}
+	}
+}
+
+func TestActionsStartExclusions(t *testing.T) {
+	a := demoDashboard(t, "en", 120, 28)
+	a.View.Scope = "all"
+	a.startRuns(t.Context())
+	if a.runs.open {
+		t.Fatal("demo should open PRs")
+	}
+	a.View.Source = "github"
+	a.StartOnPRs = true
+	a.startRuns(t.Context())
+	if a.runs.open {
+		t.Fatal("explicit PR view ignored")
+	}
+	a.StartOnPRs = false
+	a.View.Scope = "requested"
+	a.startRuns(t.Context())
+	if a.runs.open {
+		t.Fatal("requested scope should open PRs")
 	}
 }

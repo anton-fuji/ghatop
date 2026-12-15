@@ -19,13 +19,6 @@ func (a *app) drawFooter(c *screen.Canvas) {
 		horizontal(c, 0, y, w, rule, base)
 	}
 	status := a.footerStatus(w)
-	if a.runs.open {
-		if status != "" {
-			c.Text(2, y, w-4, status, style(link, base, false))
-		}
-		a.drawActionsContext(c)
-		return
-	}
 	if w >= splitAt && h >= 15 && screen.TextWidth(status) <= w-20 {
 		a.drawStatusRows(c, status, a.footerHints(w))
 		return
@@ -59,6 +52,9 @@ func (a *app) footerStatus(w int) string {
 		status = a.label(hint(shortcut(term.Home), "先頭", "top"))
 	case a.jobLog != nil && a.jobLog.repository && a.prefix == ' ':
 		status = a.label(hint(shortcut(toggleLanguage), "言語", "language"))
+		if a.canSendRunLog() {
+			status = a.label(hint(shortcut(sendCI), "CI共有", "send CI")) + "  " + status
+		}
 	case a.prefix == 'g':
 		status = a.joinHints("   ",
 			hint(shortcut(term.Home), "先頭", "top"),

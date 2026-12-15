@@ -51,6 +51,8 @@ func (l *eventLoop) run(ctx context.Context, size func() (int, int, error), draw
 	}
 	defer l.page.cancel()
 	defer l.stopReplay()
+	a.startRuns(ctx)
+	defer a.runs.stop()
 	l.refresh(ctx, false)
 	for {
 		if a.editor != nil {
@@ -107,6 +109,9 @@ func (l *eventLoop) next(ctx context.Context, refreshTick, manualTick <-chan tim
 		a.tickReplay(now)
 	case <-refreshTick:
 		l.refresh(ctx, true)
+		if a.runs.open {
+			a.refreshRuns(ctx)
+		}
 	case <-manualTick:
 		a.notifications.Retry()
 		a.dispatchRoute(ctx, l.delivered)
@@ -117,10 +122,6 @@ func (l *eventLoop) next(ctx context.Context, refreshTick, manualTick <-chan tim
 		l.acceptRefresh(ctx, result)
 		if result.err == nil && a.View.Source == "github" && a.Sources["github"] == nil {
 			a.requestQuota(ctx, false)
-			a.openInitialRuns()
-			if a.runs.open {
-				a.refreshRuns(ctx)
-			}
 		}
 	case err := <-a.runs.op.pending:
 		a.finishOperation(ctx, err)
@@ -164,11 +165,7 @@ func (l *eventLoop) input(ctx context.Context, event term.Event) bool {
 	} else {
 		a.cancelPointer()
 	}
-	quit := a.handleKey(ctx, key, func(auto bool) { l.refresh(ctx, auto) }, l.delivered)
-	if !quit && a.openInitialRuns() {
-		a.refreshRuns(ctx)
-	}
-	return quit
+	return a.handleKey(ctx, key, func(auto bool) { l.refresh(ctx, auto) }, l.delivered)
 }
 
 func (l *eventLoop) stopReplay() {

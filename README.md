@@ -92,7 +92,7 @@ ghatop detects the GitHub repository from your `origin` remote.
 
 ### Manage Actions
 
-ghatop opens the PR list by default. Type `:runs` and press `Enter` to see the latest 30 workflow runs, including pushes and scheduled runs. This view opens automatically when there are no open PRs.
+ghatop opens Actions with the latest 30 runs, including pushes and scheduled workflows. Press `Tab` or enter `:prs` to switch to pull requests. Enter `:runs` to return to Actions. To start on pull requests, run `ghatop prs`.
 
 1. Press `/`, enter `branch:main status:failure`, and press `Enter` to find failures on main.
 2. Select a run with `j` or `k`. Press `Enter` to see its jobs, then select a job and press `Enter` again to read its log.
@@ -119,6 +119,7 @@ ghatop demo --lang en
 | Keys | Action |
 | --- | --- |
 | `j` / `k` · `gg` / `G` | Move down or up · jump to the first or last row |
+| `:` / `Ctrl+P` | Open the command palette for the current view |
 | `1` / `2` / `3` / `4` | PR overview, conversation, diff, checks |
 | `gw` / `gr` | Open the dependency graph or replay a run |
 | `gh` / `ga` | Compare CI history or open Flaky Radar |

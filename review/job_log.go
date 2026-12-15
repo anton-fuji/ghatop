@@ -58,15 +58,21 @@ func ReadJobLog(ctx context.Context, view View, check Check) (JobLog, error) {
 		return JobLog{}, fmt.Errorf("Actions job metadata exceeds the size limit")
 	}
 	var job struct {
-		ID    int64
-		RunID int64 `json:"run_id"`
-		Steps []jobLogStep
+		ID         int64
+		RunID      int64 `json:"run_id"`
+		Conclusion string
+		Steps      []jobLogStep
 	}
 	if err := json.Unmarshal(metadata, &job); err != nil {
 		return JobLog{}, fmt.Errorf("decode Actions job: %w", err)
 	}
 	if job.ID != check.JobID || job.RunID != check.RunID {
 		return JobLog{}, fmt.Errorf("Actions job no longer matches the selected run")
+	}
+
+	actual := Check{State: checkState(job.Conclusion), Outcome: job.Conclusion}
+	if check.ReportableFailure() && job.Conclusion != "" && !actual.ReportableFailure() {
+		return JobLog{}, fmt.Errorf("Actions job no longer matches the selected failure")
 	}
 
 	data, limited, err := readRawJobLog(ctx, endpoint+"/logs")

@@ -2,21 +2,29 @@ package reviewui
 
 import (
 	"fmt"
+	"image"
 	"time"
 
 	"github.com/anton-fuji/ghatop/internal/actionsview"
 	"github.com/anton-fuji/ghatop/screen"
 )
 
+// Column offsets from the right edge of the row, including the duration.
+const (
+	actionDateOffset   = 22
+	actionEventOffset  = 43
+	actionBranchOffset = 60
+	actionWide         = 76
+)
+
 func (a *app) drawRuns(c *screen.Canvas) {
 	s := &a.runs
-	if s.op.stage != opClosed {
-		a.drawOperation(c)
-		return
-	}
 	w, h := c.Size()
-	width, height := min(108, w-2), min(max(7, s.Total()+4), h-3)
-	x, y := a.popupPosition(c, width, height)
+	width, height := w-2, h-2
+	x, y := 1, 1
+	room, page := width-4, height-4
+	// The run list is the main view, not a popup over a selected PR.
+	a.mouse.popup = image.Rect(0, 0, w, h)
 	count := len(s.Rows)
 	title := "Actions"
 	if s.Parent() != nil {
@@ -42,7 +50,15 @@ func (a *app) drawRuns(c *screen.Canvas) {
 		size := screen.TextWidth(clock)
 		c.Text(x+width-size-1, y, size, clock, style(muted, popupBG, false))
 	}
-	room, page := width-4, height-4
+	if room >= actionWide && s.Parent() == nil {
+		right := x + 2 + room
+		caption := func(offset int, label string) {
+			c.Text(right-offset-1, y, screen.TextWidth(label), label, style(muted, popupBG, false))
+		}
+		caption(actionBranchOffset, a.tr(" ブランチ ", " Branch "))
+		caption(actionEventOffset, a.tr(" イベント ", " Event "))
+		caption(actionDateOffset, a.tr(" 作成日時 ", " Created "))
+	}
 	start := max(0, min(count-page, s.Index-page/2))
 	now := time.Now()
 	for i := start; i < min(count, start+page); i++ {
@@ -86,6 +102,9 @@ func (a *app) drawRuns(c *screen.Canvas) {
 		hint = a.tr("データなし r Esc", "Empty  r Esc")
 	}
 	c.Text(x+2, y+height-2, room, hint, style(fg, popupBG, true))
+	if s.op.stage != opClosed {
+		a.drawOperation(c)
+	}
 }
 
 func (a *app) actionHints(room int) string {
@@ -174,20 +193,20 @@ func drawActionRow(row actionsview.Row, c *screen.Canvas, x, y, room, bg int, se
 		if !row.Created.IsZero() {
 			stamp = row.Created.Local().Format("01/02 15:04")
 		}
-		c.Text(x+room-22, y, 11, stamp, style(muted, bg, false))
-		available = room - 26
+		c.Text(x+room-actionDateOffset, y, 11, stamp, style(muted, bg, false))
+		available = room - actionDateOffset - 4
 	}
-	if room >= 76 && row.Event != "" {
-		available -= 38
-		c.Text(x+4+available, y, 16, row.Branch, style(link, bg, false))
-		c.Text(x+21+available, y, 17, row.Event, style(muted, bg, false))
+	if room >= actionWide && row.Event != "" {
+		available = room - actionBranchOffset - 4
+		c.Text(x+room-actionBranchOffset, y, 16, row.Branch, style(link, bg, false))
+		c.Text(x+room-actionEventOffset, y, 17, row.Event, style(muted, bg, false))
 	} else if row.Branch != "" && available >= screen.TextWidth(name)+6 {
 		name += " · " + row.Branch
 	}
 	c.Text(x+2, y, available, name, style(ink, bg, selected))
 }
 
-// The PR under the popup may have no relation to this workflow.
+// Keep the PR switch visible even when no runs were returned.
 func (a *app) drawActionsContext(c *screen.Canvas) {
 	w, h := c.Size()
 	c.Fill(0, h-1, w, 1, style(muted, chrome, false))
@@ -204,6 +223,25 @@ func (a *app) drawActionsContext(c *screen.Canvas) {
 	}
 	if a.helpOpen {
 		text = a.tr("ヘルプ · Esc で戻る", "Help · Esc Back")
+	}
+	if a.runs.op.stage != opClosed {
+		return
+	}
+	if !a.helpOpen && !a.runs.Editing && a.prompt == noPrompt && !a.quota.open && a.panel.kind == 0 {
+		hint := "Tab PRs"
+		if w >= 48 {
+			hint = "Tab PRs  ·  :prs"
+		}
+		size := screen.TextWidth(hint)
+		x := w - 2 - size
+		c.Text(x, h-1, size, hint, style(link, chrome, true))
+		a.mouse.add(x, h-1, size, 1, mouseTarget{key: '\t'})
+		w = x
+		if a.status != (message{}) {
+			text = a.label(a.status)
+		} else if notice := a.deliveryNotice(); notice != "" {
+			text = notice
+		}
 	}
 	c.Text(2, h-1, w-4, text, style(link, chrome, true))
 }

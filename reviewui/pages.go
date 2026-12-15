@@ -93,6 +93,9 @@ func (a *app) resetPagePositions() {
 }
 
 func (a *app) pageRequest() (pageKey, func(context.Context) pageData) {
+	if a.runs.open {
+		return pageKey{}, nil
+	}
 	if a.jobLog != nil {
 		target, view := a.jobLog.target(), a.View
 		if v := a.jobLog; v.original != nil {

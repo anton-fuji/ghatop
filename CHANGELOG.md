@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Start on repository Actions runs. Switch to PRs with Tab or `:prs`, or launch `ghatop prs`.
+- Open the command palette in run and job lists with `:` or Ctrl+P.
+- Send a verified failed Actions job to an explicit agent or adapter without a PR number.
+- Reduce the cost of wrapping large ASCII logs.
+
 ## v0.1.0
 
 ### Added

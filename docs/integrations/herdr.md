@@ -23,7 +23,7 @@ Press `Space` then `c`, or run `:ci-send`, to send failed job details and availa
 Run this in the checkout whose GitHub `origin` you want to monitor.
 
 ```sh
-ghatop --agent auto --watch-ci 30s
+ghatop prs --agent auto --watch-ci 30s
 ```
 
 ghatop matches the PR branch to a local Git worktree and looks for exactly one live Herdr Codex session in that directory or a subdirectory. It skips forks, detached checkouts and ambiguous matches.

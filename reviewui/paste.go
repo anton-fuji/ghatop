@@ -21,7 +21,7 @@ func (a *app) paste(event term.Event) {
 			a.helpSearch.query = append(a.helpSearch.query, []rune(text)...)
 			a.helpTop = 0
 		}
-	case a.runs.open:
+	case a.runs.open && a.prompt != commandPrompt:
 		s := &a.runs
 		o := &s.op
 		switch o.stage {

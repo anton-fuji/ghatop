@@ -23,7 +23,7 @@ ghatop --scope requested --repo OWNER/REPO --lang ja --agent SESSION
 監視したい GitHub リポジトリを `origin` に設定した作業ディレクトリで起動します。
 
 ```sh
-ghatop --agent auto --watch-ci 30s
+ghatop prs --agent auto --watch-ci 30s
 ```
 
 ghatop は PR のブランチに対応する Git worktree を探します。この worktree 内で実行中の Herdr の Codex セッションが1つだけなら、そこに通知します。サブディレクトリも検索対象です。フォークからの PR やブランチをチェックアウトしていない worktree、候補が複数ある場合は対象外です。

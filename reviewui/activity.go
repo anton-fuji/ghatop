@@ -121,7 +121,11 @@ func (a *app) drawActivity(c *screen.Canvas) {
 		for i := len(a.activity.events) - 1; i >= 0; i-- {
 			e := a.activity.events[i]
 			sha := fmt.Sprintf("%.7s", e.sha)
-			line := fmt.Sprintf("%s #%d %s %s", e.at.Format("15:04:05"), e.pr, a.label(e.label), sha)
+			source := fmt.Sprintf("#%d", e.pr)
+			if e.pr == 0 {
+				source = "Actions"
+			}
+			line := fmt.Sprintf("%s %s %s %s", e.at.Format("15:04:05"), source, a.label(e.label), sha)
 			rows = append(rows, screen.WrapWords(line, width-4)...)
 		}
 		if len(rows) == 0 {

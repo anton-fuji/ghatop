@@ -107,3 +107,21 @@ func TestCLIOriginAndRefreshDefaults(t *testing.T) {
 		t.Fatalf("demo with unsupported origin: view=%+v error=%v", opts.View, err)
 	}
 }
+
+func TestStartupScreen(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	for _, tc := range []struct {
+		args   []string
+		wantPR bool
+	}{
+		{nil, false},
+		{[]string{"prs"}, true},
+		{[]string{"--scope", "requested"}, true},
+		{[]string{"github", "--scope", "all"}, true},
+	} {
+		opts, err := parseArgs(append(tc.args, "--repo", "owner/repo"))
+		if err != nil || opts.StartOnPRs != tc.wantPR {
+			t.Fatalf("%v: start on PRs=%v err=%v", tc.args, opts.StartOnPRs, err)
+		}
+	}
+}

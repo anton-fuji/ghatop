@@ -236,7 +236,11 @@ func TestRepositoryLogNavigation(t *testing.T) {
 			for _, keys := range []string{"gd", "gf", " c"} {
 				a.status = message{}
 				press(keys)
-				if a.status != prLogOnly || a.editor != nil || a.jobLog != v || len(a.selectedFailures()) != 0 {
+				want := prLogOnly
+				if keys == " c" {
+					want = a.failureSelectionIssue()
+				}
+				if a.status != want || a.editor != nil || a.jobLog != v || len(a.selectedFailures()) != 0 {
 					t.Fatalf("PR action %q escaped the repository context", keys)
 				}
 			}

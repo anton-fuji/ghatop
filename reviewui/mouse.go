@@ -147,8 +147,13 @@ func (a *app) mouseKey(e term.Mouse, now time.Time) rune {
 			continue
 		}
 		if a.prompt == commandPrompt || a.helpOpen || a.quota.open || a.runs.open {
-			if t.run > 0 && a.runs.open && !a.helpOpen && !a.runs.Editing {
-				a.runs.Select(t.run - 1)
+			if a.runs.open && a.prompt == noPrompt && !a.quota.open && !a.helpOpen && !a.runs.Editing {
+				if t.key == ':' || t.key == '?' || t.key == '\t' {
+					return t.key
+				}
+				if t.run > 0 {
+					a.runs.Select(t.run - 1)
+				}
 			}
 			if t.command > 0 && a.prompt == commandPrompt {
 				a.commandIndex = t.command - 1

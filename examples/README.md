@@ -27,7 +27,7 @@ The [fixture](agent-command/failure.json) describes PR #128 in a fictional repos
 After reviewing the adapter, run this in a GitHub checkout with `ghatop` installed. Use the absolute path to your trusted copy of the script.
 
 ```sh
-ghatop --agent-command /absolute/path/to/ghatop/examples/agent-command/inbox
+ghatop prs --agent-command /absolute/path/to/ghatop/examples/agent-command/inbox
 ```
 
 Select a PR with failed checks and press `Space` then `c`. Look under `$XDG_STATE_HOME/ghatop/example-inbox` (default `~/.local/state/ghatop/example-inbox`). Each delivery creates a file. Delete old reports when you no longer need them. Add `--watch-ci 30s` to collect new failures automatically.

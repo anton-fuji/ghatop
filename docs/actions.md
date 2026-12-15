@@ -6,19 +6,20 @@
 
 Install the GitHub CLI (`gh`) and sign in with `gh auth login`. Homebrew includes `gh` as a dependency.
 
-In the repository you want to review, run `ghatop` to see open PRs and their diffs. Type `:runs` and press `Enter` to open Actions. Press `Space` then `l` to switch between Japanese and English.
+ghatop opens Actions with the latest 30 runs, including pushes and scheduled workflows. Press `Tab` or enter `:prs` to switch to pull requests. Enter `:runs` to return to Actions. To start on pull requests, run `ghatop prs`.
 
-| Command | Pull requests fetched |
+| Command | Initial view |
 | --- | --- |
-| `ghatop` | All open PRs in the current repository |
+| `ghatop` | Recent Actions runs |
+| `ghatop prs` | All open PRs |
 | `ghatop --scope requested` | Open PRs that need your review in the current repository |
-| `ghatop --repo OWNER/REPO` | All open PRs in the specified repository |
+| `ghatop --repo OWNER/REPO` | Actions runs in the specified repository |
 
 Run `ghatop` anywhere in a Git checkout to use its GitHub `origin`. Outside Git, press `Enter` to exit or `y` to try the demo. ghatop never initializes a repository.
 
-Actions lists the latest 30 runs across the repository, including pushes and scheduled workflows. This list opens automatically when there are no open PRs.
+Press `:` or `Ctrl+P` on the run or job list to open the command palette. Try `:find`, `:noh`, `:refresh` or `:manage`. Press `Space` then `l` to switch languages.
 
-The first launch shows all open PRs. Press `f` to filter by CI status. Later sessions restore your last filter and pane width. The legacy `ghatop github` command defaults to `--scope requested`.
+In the PR view, press `f` to filter by CI status. Later sessions restore your last filter and pane width. The legacy `ghatop github` command defaults to `--scope requested`.
 
 The header counts PRs by CI status. When space permits, a separate meter below the list counts individual checks.
 

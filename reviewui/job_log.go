@@ -61,6 +61,14 @@ func (v *jobLogView) key() pageKey {
 	return key
 }
 
+func (a *app) canSendRunLog() bool {
+	if a.jobLog == nil || !a.jobLog.repository || a.Agent == "auto" || a.failureSelectionIssue() != (message{}) {
+		return false
+	}
+	data, ok := a.pages[a.jobLog.key()]
+	return ok && data.err == nil
+}
+
 func (a *app) jobLogHints(width int) string {
 	keys := a.tr("jk スクロール  / 検索  n/N 次/前  Esc 戻る", "jk Scroll  / Find  n/N Match  Esc Back")
 	if width < 65 {
@@ -82,6 +90,15 @@ func (a *app) jobLogHints(width int) string {
 		keys = a.tr("r 再取得  Esc 戻る", "r Reload  Esc Back")
 	}
 	if a.jobLog.repository {
+		if a.Agent != "" && a.canSendRunLog() {
+			share := "  " + a.sendHint()
+			if screen.TextWidth(keys+share) > width-4 {
+				share = "  " + shortcut(sendCI)
+			}
+			if screen.TextWidth(keys+share) <= width-4 {
+				keys += share
+			}
+		}
 		if loaded && data.err == nil && len(data.log.Lines) > 0 && screen.TextWidth(keys)+10 <= width {
 			keys += "  o/y"
 		}

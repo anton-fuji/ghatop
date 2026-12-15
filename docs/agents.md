@@ -4,6 +4,16 @@
 
 You can use ghatop on its own or share JSON with your preferred AI agent. No agent or plugin is required to generate a report.
 
+## Share a failed Actions job
+
+Select a run, press `Enter`, select a failed job and press `Enter` again. Once the log loads, use `:context` and `y` to copy a report. With `--agent-command` or an explicit `--agent SESSION`, press `Space` then `c` or enter `:ci-send` to send just that job.
+
+The report includes the run and job IDs and the failed step when available. It omits the PR number and raw logs. Worktree routing (`--agent auto`) only supports PRs. Busy retries for repository jobs last only for the current session. Automatic monitoring still covers PRs only.
+
+## Share a PR failure
+
+Press `Tab` from the Actions list to switch to PRs.
+
 1. Select a PR and press `4` then `Enter` to inspect a failed job.
 2. Type `:context` and press `Enter`. Review the JSON and press `y` to copy it.
 3. Remove sensitive details before pasting the report into your agent. Try asking, “Which step failed, and what evidence should I check next?”
@@ -77,7 +87,7 @@ ghatop retries delivery when a session is busy. Up to four destinations can rece
 
 After a report, ghatop watches for a new commit and passing checks while the PR remains in the loaded set. Press `f` to see recovered PRs.
 
-## Restarting ghatop
+## PR notifications after restart
 
 With `--agent` or `--agent-command`, ghatop saves delivery history and queued manual reports under `$XDG_STATE_HOME/ghatop/ci` (default `~/.local/state/ghatop/ci`). State is private to the current user and scoped by repository, PR scope and destination. Only one instance can use the same state at a time. To open another view, omit the destination flag and `--watch-ci`.
 

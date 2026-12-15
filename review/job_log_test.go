@@ -163,3 +163,31 @@ func TestLongJobLogCompilerDiagnosticWithoutAnnotation(t *testing.T) {
 		t.Fatal("lost TypeScript diagnostic")
 	}
 }
+
+func TestReadJobLogRejectsStaleFailure(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	const gh = `#!/bin/sh
+case "$2" in
+repos/owner/repo/actions/jobs/500) printf '%s\n' "$METADATA" ;;
+*) exit 64 ;;
+esac
+`
+	if err := os.WriteFile(filepath.Join(dir, "gh"), []byte(gh), 0700); err != nil {
+		t.Fatal(err)
+	}
+	view := View{Source: "github", Repo: "owner/repo"}
+	check := Check{RunID: 42, JobID: 500, State: Failing, Outcome: "failure"}
+	for _, data := range []string{
+		`{"id":501,"run_id":42,"conclusion":"failure"}`,
+		`{"id":500,"run_id":41,"conclusion":"failure"}`,
+		`{"id":500,"run_id":42,"conclusion":"success"}`,
+		`{"id":500,"run_id":42,"conclusion":"cancelled"}`,
+		`{"id":500,"run_id":42,"conclusion":"skipped"}`,
+	} {
+		t.Setenv("METADATA", data)
+		if _, err := ReadJobLog(t.Context(), view, check); err == nil || !strings.Contains(err.Error(), "no longer matches") {
+			t.Fatal(data, err)
+		}
+	}
+}

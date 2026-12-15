@@ -215,7 +215,8 @@ func (e *Engine) checkpoint() bool {
 	}
 	for _, batches := range [][]batch{e.queue, e.retry} {
 		for _, b := range batches {
-			if !b.manual {
+			// Repository jobs cannot be revalidated against PRs at startup.
+			if !b.manual || b.number == 0 {
 				continue
 			}
 			for _, f := range b.failures {

@@ -37,7 +37,7 @@ func (a *app) handleKey(ctx context.Context, key rune, refresh func(bool), deliv
 	if a.helpOpen && a.handleHelpSearch(key) {
 		return false
 	}
-	if a.runs.open && !a.helpOpen {
+	if a.runs.open && !a.helpOpen && !a.quota.open {
 		return a.runsKey(ctx, key)
 	}
 	if a.quota.open {
@@ -83,7 +83,7 @@ func (a *app) handleKey(ctx context.Context, key rune, refresh func(bool), deliv
 			a.status = message{"GitHub表示で利用できます", "Use a GitHub view"}
 			return false
 		}
-		a.runs.open, a.runs.initialized = true, true
+		a.runs.open = true
 		a.refreshRuns(ctx)
 	case key == showTimeline || key == showContext:
 		a.panel = activityPanel{kind: key}

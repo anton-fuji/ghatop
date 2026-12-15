@@ -11,6 +11,7 @@ import (
 // Options configures the view and optional data sources for an embedded review UI.
 type Options struct {
 	View            review.View
+	StartOnPRs      bool // Skip the initial repository Actions view.
 	RememberView    bool // Restore the GitHub repository's filter and pane width.
 	Theme           string
 	ThemeFile       string

@@ -110,6 +110,22 @@ func (a *app) frame() *screen.Canvas {
 		canvas.Text(0, 0, w, a.tr("端末を広げてください", "Enlarge the terminal"), style(yellow, base, true))
 		return canvas
 	}
+	if a.runs.open {
+		a.drawHeader(canvas, 0)
+		a.drawRuns(canvas)
+		a.drawActionsContext(canvas)
+		switch {
+		case a.panel.kind != 0:
+			a.drawActivity(canvas)
+		case a.quota.open:
+			a.drawQuota(canvas)
+		case a.helpOpen:
+			a.drawHelp(canvas)
+		case a.prompt == commandPrompt:
+			a.drawCommandPalette(canvas)
+		}
+		return canvas
+	}
 	prs := a.visible()
 	a.drawHeader(canvas, len(prs))
 
@@ -157,8 +173,6 @@ func (a *app) frame() *screen.Canvas {
 	}
 	if a.panel.kind != 0 {
 		a.drawActivity(canvas)
-	} else if a.runs.open && !a.helpOpen {
-		a.drawRuns(canvas)
 	} else if a.quota.open {
 		a.drawQuota(canvas)
 	} else if a.helpOpen {
@@ -214,6 +228,9 @@ func (a *app) drawHeader(c *screen.Canvas, count int) {
 	} else {
 		c.Text(start, 0, len(brand), brand, style(link, active, true))
 		c.Text(start+len(brand), 0, space-len(brand), strings.TrimPrefix(source, brand), style(ink, chrome, false))
+	}
+	if a.runs.open {
+		return
 	}
 	if w >= splitAt && a.height >= 15 && a.prompt == noPrompt && !a.helpOpen {
 		a.drawHeaderContext(c, start+screen.TextWidth(source), a.headerEnd)

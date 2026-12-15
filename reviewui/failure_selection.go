@@ -5,6 +5,13 @@ import "github.com/anton-fuji/ghatop/review"
 // The clipboard preview and manual delivery must respect the same selection.
 // An open log stays pinned to its job even when the Checks list changes.
 func (a *app) failureSelectionIssue() message {
+	if v := a.jobLog; v != nil && v.repository {
+		c := v.target().Check
+		if c.RunID <= 0 || c.JobID <= 0 || !c.ReportableFailure() {
+			return message{"失敗したジョブを選択", "Select a failed job"}
+		}
+		return message{}
+	}
 	if a.prReplaced {
 		return message{"PRを選び直してください", "Select a PR again"}
 	}
@@ -15,7 +22,7 @@ func (a *app) failureSelectionIssue() message {
 }
 
 func (a *app) selectedFailures() []review.CIFailure {
-	if a.failureSelectionIssue() != (message{}) || (a.jobLog != nil && a.jobLog.repository) {
+	if a.failureSelectionIssue() != (message{}) {
 		return nil
 	}
 	if a.jobLog != nil {
@@ -24,6 +31,10 @@ func (a *app) selectedFailures() []review.CIFailure {
 			return nil
 		}
 		target := a.jobLog.target()
+		if a.jobLog.repository {
+			link, _ := a.currentLink()
+			target.Check.URL = link.url
+		}
 		if orig := a.jobLog.original; orig != nil {
 			raw, ok := a.pages[orig.key()]
 			if !ok || raw.err != nil {

@@ -11,26 +11,20 @@ import (
 
 type runsState struct {
 	actionsview.Model
-	op                operation
-	open, initialized bool
-	pending           <-chan actionsview.Result
-	cancel            context.CancelFunc
+	op      operation
+	open    bool
+	pending <-chan actionsview.Result
+	cancel  context.CancelFunc
 }
 
-// Defer the empty-repository fallback while a startup prompt or help is in use.
-func (a *app) openInitialRuns() bool {
-	if a.runs.initialized || a.View.Source != "github" || a.Sources["github"] != nil || a.lastRefresh.IsZero() {
-		return false
+// Start the repository request independently of the PR list. PR access
+// and Actions access can differ, and a large PR list may take much longer.
+func (a *app) startRuns(ctx context.Context) {
+	if a.StartOnPRs || a.View.Scope != "all" || a.View.Source != "github" || a.Sources["github"] != nil {
+		return
 	}
-	if a.View.Scope != "all" || len(a.prs) > 0 {
-		a.runs.initialized = true
-		return false
-	}
-	if a.prompt != noPrompt || a.helpOpen || a.quota.open || a.panel.kind != 0 {
-		return false
-	}
-	a.runs.initialized, a.runs.open = true, true
-	return true
+	a.runs.open = true
+	a.refreshRuns(ctx)
 }
 
 func (s *runsState) stop() {
@@ -98,13 +92,38 @@ func (a *app) runsKey(ctx context.Context, key rune) bool {
 		s.searchKey(key)
 		return false
 	}
-	if key != 27 {
+	if a.prompt == commandPrompt {
+		var execute bool
+		key, execute = a.commandKey(key)
+		if !execute {
+			return false
+		}
+	} else if key != 27 {
 		key = a.normalKey(key)
 	} else {
 		a.prefix = 0
 	}
 	row, selected := s.Selected()
 	switch key {
+	case ':', 16:
+		a.openPrompt(commandPrompt, "")
+	case '\t':
+		s.stop()
+		s.Back()
+		s.open = false
+	case showRuns:
+		s.stop()
+		s.Back()
+		a.refreshRuns(ctx)
+	case clearSearch:
+		s.SetQuery("")
+	case toggleLanguage:
+		a.toggleLocale()
+	case showAPI:
+		a.quota.open = true
+		a.requestQuota(ctx, true)
+	case showTimeline:
+		a.panel = activityPanel{kind: showTimeline}
 	case 'a':
 		a.beginOperation()
 	case '?':

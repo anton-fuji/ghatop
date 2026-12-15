@@ -17,13 +17,26 @@ func commandQuery(input []rune) string {
 }
 
 func (a *app) paletteMatches(query string) []binding {
+	if a.runs.open {
+		commands := []binding{
+			{name: "find", action: '/', description: message{"実行・ジョブを検索", "Filter runs or jobs"}},
+			{name: "manage", action: 'a', explicit: true, description: message{"Actions 操作", "Manage Actions"}},
+			{name: "prs", action: '\t', description: message{"PR 一覧に切り替え", "Switch to pull requests"}},
+			{name: "refresh", action: 'r', description: message{"一覧を再取得", "Refresh this list"}},
+			{name: "noh", aliases: []string{"nohlsearch"}, action: clearSearch, description: message{"検索を解除", "Clear filter"}},
+		}
+		for _, key := range []rune{showRuns, 'o', 'y', showAPI, showTimeline, toggleLanguage, '?', 'q'} {
+			commands = append(commands, keymap.byAction[key])
+		}
+		return matchCommands(commands, query, a.View.Locale)
+	}
 	if a.jobLog == nil {
 		return commandMatches(query, a.View.Locale)
 	}
 	// Only offer commands that can run without leaving the displayed job.
 	var commands []binding
 	for _, key := range []rune{'/', compareLogs, jumpFile, showContext, showTimeline, showAPI, sendCI, 'z', 'r', 'o', 'y', toggleLanguage, '?', 'q'} {
-		if a.jobLog.repository && (key == jumpFile || key == compareLogs || key == sendCI) {
+		if a.jobLog.repository && (key == jumpFile || key == compareLogs || (key == sendCI && !a.canSendRunLog())) {
 			continue
 		}
 		if key == jumpFile && a.jobLog.original != nil {
@@ -69,6 +82,7 @@ func matchCommands(commands []binding, query, locale string) []binding {
 func (a *app) commandKey(key rune) (rune, bool) {
 	query := commandQuery(a.input)
 	matches := a.paletteMatches(query)
+	a.commandIndex = min(a.commandIndex, max(0, len(matches)-1))
 	switch key {
 	case term.Up, term.Down, 14, 16:
 		if len(matches) > 0 {
@@ -103,6 +117,7 @@ func (a *app) drawCommandPalette(c *screen.Canvas) {
 	w, h := c.Size()
 	width := popupWidth(w)
 	matches := a.paletteMatches(commandQuery(a.input))
+	a.commandIndex = min(a.commandIndex, max(0, len(matches)-1))
 	descriptionRows := 0
 	if width < 40 && h >= 10 && len(matches) > 0 {
 		descriptionRows = 1

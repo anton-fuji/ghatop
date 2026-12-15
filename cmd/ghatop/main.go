@@ -22,15 +22,17 @@ import (
 
 const usage = `Usage:
   ghatop [--repo OWNER/REPO] [--scope all|requested] [options]
+  ghatop prs [options]        Start on pull requests
   ghatop github [options]     Alias with --scope requested by default
   ghatop demo [display options]
   ghatop doctor [--lang ja|en] [--repo OWNER/REPO] [--mouse=false]
   ghatop status|failures|logs --json [options]
   ghatop --version
 
-GitHub:    Open PR checks for the current checkout's GitHub origin.
-           Defaults to all open PRs. Outside Git, prompts before opening a demo.
-           :runs lists recent Actions runs, including pushes and scheduled runs.
+GitHub:    Open recent Actions runs for the checkout's GitHub origin.
+           Tab or :prs switches to pull requests. :runs returns to Actions.
+           --scope requested starts on PRs awaiting your review.
+           Outside Git, prompts before opening a demo.
            Remembers the filter and pane width per repository on exit.
 Refresh:   --refresh 30s (GitHub views by default)
            Use 0 to disable or an interval of at least 5s.
@@ -45,6 +47,8 @@ Display:   --lang ja|en (default: config.yaml, then system locale)
            --theme terminal|dark [--theme-file FILE]
 Config:    $XDG_CONFIG_HOME/ghatop/config.yaml or ~/.config/ghatop/config.yaml
 
+Actions:   Enter jobs/log · a manage · / filter · Esc back
+           :context inspect failed job JSON · :timeline PR events
 Keys: ? help (/ to search) · : or Ctrl+P command palette · hjkl navigate
       gg/G top/end · Ctrl+U/D half-page · Ctrl+B/F page
       gt/gT next/previous tab · 1 Overview · 2 Talk · 3 Diff · 4 Checks
@@ -154,7 +158,7 @@ func parseArgs(args []string) (reviewui.Options, error) {
 		switch command {
 		case "help":
 			return opts, flag.ErrHelp
-		case "github", "demo":
+		case "github", "prs", "demo":
 		default:
 			return opts, fmt.Errorf("unknown command %q (try ghatop --help)", command)
 		}
@@ -192,7 +196,7 @@ func parseArgs(args []string) (reviewui.Options, error) {
 	if err := opts.View.Validate(); err != nil {
 		return opts, err
 	}
-	repoProvided, requiresRepo := false, command == "github"
+	repoProvided, requiresRepo := false, command == "github" || command == "prs"
 	var agentSet, commandSet bool
 	flags.Visit(func(f *flag.Flag) {
 		switch f.Name {
@@ -230,6 +234,7 @@ func parseArgs(args []string) (reviewui.Options, error) {
 	}
 	opts.View.Source, opts.View.Repo, opts.View.Scope = "github", repo, scope
 	opts.View.Filter = review.All
+	opts.StartOnPRs = command == "prs" || command == "github" || scope == "requested"
 	opts.RememberView = true
 	return opts, opts.View.Validate()
 }
