@@ -145,12 +145,12 @@ func (a *app) drawRuns(c *screen.Canvas) {
 	case count == 0 && s.Query != "":
 		hint = a.tr("該当なし  Esc", "No matches  Esc")
 	case count == 0:
-		hint = a.tr("データなし r Esc", "Empty  r Esc")
+		hint = a.bind.actions.hints(a.tr("データなし r Esc", "Empty  r Esc"))
 	}
 	if hint == "" {
 		a.drawActionHints(c, x+2, y+height-2, room)
 	} else {
-		c.Text(x+2, y+height-2, room, a.bind.actions.hints(hint), style(fg, popupBG, true))
+		c.Text(x+2, y+height-2, room, hint, style(fg, popupBG, true))
 	}
 	if s.op.stage != opClosed {
 		a.drawOperation(c)
@@ -358,7 +358,7 @@ func (a *app) drawActionsContext(c *screen.Canvas) {
 		w = x
 		if a.status != (message{}) {
 			stamp = ""
-			text = a.label(a.status)
+			text = a.statusText()
 		} else if notice := a.deliveryNotice(); notice != "" {
 			stamp = ""
 			text = notice

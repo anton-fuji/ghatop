@@ -221,7 +221,7 @@ func (a *app) openOverviewLog(key string) {
 			continue
 		}
 		a.prReplaced = false
-		a.jobLog = newJobLogView([]review.CIFailure{f}, 0)
+		a.enterLog([]review.CIFailure{f}, 0)
 		a.status = message{}
 		return
 	}

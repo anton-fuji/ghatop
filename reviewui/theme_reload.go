@@ -63,6 +63,7 @@ func (f themeFiles) watch(ctx context.Context, fixedBase, override string) <-cha
 	go func() {
 		ticker := time.NewTicker(time.Second)
 		defer ticker.Stop()
+		failed := false
 		for {
 			select {
 			case <-ctx.Done():
@@ -73,7 +74,9 @@ func (f themeFiles) watch(ctx context.Context, fixedBase, override string) <-cha
 				continue
 			}
 			// With a CLI theme, unrelated changes to the config need no repaint.
-			if override != "" && !f.theme.changed() && !f.keys.changed() {
+			// A failed load may have stopped before recording the theme or keys.
+			// Always rebuild the watch set on the next edit in that case.
+			if !failed && override != "" && !f.theme.changed() && !f.keys.changed() {
 				snapshot := snapshotThemeFile(f.config.path)
 				if config, err := readConfig(f.config.path, true); err == nil && reflect.DeepEqual(f.configuredKeys, config.Keybindings) {
 					f.config = snapshot
@@ -81,7 +84,8 @@ func (f themeFiles) watch(ctx context.Context, fixedBase, override string) <-cha
 				}
 			}
 			update, err := f.prepare(f.config.path, override, fixedBase)
-			if err != nil {
+			failed = err != nil
+			if failed {
 				update = themeUpdate{}
 			}
 			select {
@@ -112,4 +116,5 @@ func (l *eventLoop) applyTheme(update themeUpdate) {
 	l.app.Theme = update.Base
 	l.app.bind = update.keys
 	l.app.count, l.app.prefix = 0, 0
+	l.app.replay.spaceTimeout = nil
 }

@@ -18,11 +18,8 @@ func (a *app) toggleFailureDiff() {
 	}
 	a.status = message{}
 	if v.original != nil {
-		if a.zoom.top == &v.Top {
-			a.zoom.top = nil
-		}
 		delete(a.pages, v.key())
-		a.jobLog = v.original
+		a.jobLog, a.zoom = v.original, v.parentZoom
 		return
 	}
 	raw, ok := a.pages[v.key()]
@@ -30,7 +27,7 @@ func (a *app) toggleFailureDiff() {
 		a.status = message{"ログ取得後に gd", "Load a log before gd"}
 		return
 	}
-	a.jobLog = newJobLogView(v.targets, v.index)
+	a.enterLog(v.targets, v.index)
 	a.jobLog.original = v
 }
 

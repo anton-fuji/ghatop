@@ -2,6 +2,7 @@ package reviewui
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/anton-fuji/ghatop/review"
@@ -92,6 +93,7 @@ func (a *app) resetPagePositions() {
 	a.radar = false
 	a.checkChoice, a.revealCheck = "", false
 	a.fileIndex, a.fileTop, a.talkTop = 0, 0, 0
+	a.pendingFile, a.fileReplaced = "", false
 }
 
 func (a *app) pageRequest() (pageKey, func(context.Context) pageData) {
@@ -154,7 +156,36 @@ func (a *app) pageRequest() (pageKey, func(context.Context) pageData) {
 	return pageKey{}, nil
 }
 
+func (a *app) restoreFile(files []review.ChangedFile) {
+	name := a.pendingFile
+	a.pendingFile, a.fileReplaced = "", false
+	if name == "" {
+		return
+	}
+	i := slices.IndexFunc(files, func(f review.ChangedFile) bool { return f.Filename == name })
+	if i < 0 {
+		i = slices.IndexFunc(files, func(f review.ChangedFile) bool {
+			return f.Status == "renamed" && f.PreviousFilename == name
+		})
+	}
+	if i >= 0 {
+		if a.zoom.top == &a.fileTop && a.zoom.file == a.fileIndex {
+			a.zoom.file = i
+		}
+		a.fileIndex = i
+		return
+	}
+	a.fileIndex, a.fileTop, a.fileReplaced = 0, 0, true
+	if a.tab == filesTab {
+		a.local = detailSearch{}
+	}
+	if a.zoom.top == &a.fileTop {
+		a.zoom.top = nil
+	}
+}
+
 func (a *app) cycleFile(key rune) {
+	a.fileReplaced = false
 	data := a.pages[pageKey{tab: filesTab, pr: a.selected}]
 	count := len(data.files)
 	if count < 2 {

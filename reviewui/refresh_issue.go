@@ -51,9 +51,18 @@ func describeRefreshIssue(err error) refreshIssue {
 	return issue
 }
 
-func (issue refreshIssue) retry(firstLoad bool) message {
-	if firstLoad && issue.title != (message{}) {
-		return message{"r 再試行 · ghatop doctor", "r Retry · ghatop doctor"}
+func (a *app) refreshRemedy() message {
+	if a.lastRefresh.IsZero() && a.refreshIssue.title != (message{}) {
+		return message{"ghatop doctor", "ghatop doctor"}
 	}
-	return message{"r 再試行 · " + issue.hint.ja, "r Retry · " + issue.hint.en}
+	return a.refreshIssue.hint
+}
+
+// Resolve the key at draw time so a config reload also updates existing errors.
+func (a *app) statusText() string {
+	text := a.label(a.status)
+	if a.refreshFailed && a.status == a.refreshRemedy() {
+		return a.retryHint() + " · " + text
+	}
+	return text
 }

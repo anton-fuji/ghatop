@@ -98,6 +98,39 @@ func TestRoutedManualRetryCannotChangeTarget(t *testing.T) {
 	}
 }
 
+func TestRerunCancelsOnlySupersededManualFailures(t *testing.T) {
+	for _, state := range []review.Filter{review.Passing, review.Pending, review.Failing} {
+		t.Run(string(state), func(t *testing.T) {
+			a := fixture()
+			a.Queue(review.CIFailures(a.prs[:2]), true)
+			a.takeRoutes()
+			for _, agent := range []string{"t1", "t2"} {
+				a.Finish(Result{Agent: agent, Err: review.ErrAgentBusy})
+			}
+			a.prs[0].Checks = []review.Check{{Name: "test", RunID: 11, JobID: 9, State: state}}
+			a.prs[1].Checks[0].State = review.Passing
+			a.UpdateRoutes(a.prs, a.agents, nil)
+			// Refresh removes stale jobs without sending before the retry tick.
+			tasks, skip := a.take(a.prs)
+			if len(tasks) != 0 || len(skip) != 1 || skip[0] != (Skip{ChecksChanged, 1}) || len(a.retry) != 1 {
+				t.Fatalf("tasks %v, skip %v, retries %v", tasks, skip, a.retry)
+			}
+			want := rerun
+			if state == review.Passing {
+				want = recoveredStatus
+			}
+			if _, status := a.Route(1); status != want {
+				t.Fatalf("route status %v, want %v", status, want)
+			}
+			a.Retry()
+			tasks, skip = a.take(a.prs)
+			if len(skip) != 0 || len(tasks) != 1 || tasks[0].agent != "t2" || len(tasks[0].failures) != 1 || tasks[0].failures[0].Check.JobID != 2 {
+				t.Fatalf("wrong remaining delivery %v, skip %v", tasks, skip)
+			}
+		})
+	}
+}
+
 func TestUnconfirmedRoutingNotRepeated(t *testing.T) {
 	a := fixture()
 	a.NewlyFailed(nil)
@@ -200,5 +233,22 @@ func TestRepositoryFailuresRequireManualExplicitDelivery(t *testing.T) {
 	a.Retry()
 	if jobs, _ := a.take(nil); len(jobs) != 1 || jobs[0].failures[0] != f {
 		t.Fatal(jobs)
+	}
+}
+
+func TestConcurrentRecoveriesCancelEveryRetry(t *testing.T) {
+	a := fixture()
+	a.Queue(review.CIFailures(a.prs[:2]), true)
+	a.takeRoutes()
+	for _, agent := range []string{"t2", "t1"} {
+		a.Finish(Result{Agent: agent, Err: review.ErrAgentBusy})
+	}
+	for i := range 2 {
+		a.prs[i].Checks = a.prs[i].Checks[2:]
+	}
+	a.UpdateRoutes(a.prs, a.agents, nil)
+	tasks, skipped := a.take(a.prs)
+	if len(tasks) != 0 || a.HasRetry() || len(skipped) != 2 || skipped[0] != (Skip{ChecksChanged, 2}) || skipped[1] != (Skip{ChecksChanged, 1}) {
+		t.Fatalf("tasks %v, skipped %v, retry %v", tasks, skipped, a.retry)
 	}
 }

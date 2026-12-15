@@ -200,10 +200,10 @@ func (a *app) drawCheckActions(c *screen.Canvas, x, y, width int) {
 		key   rune
 		label string
 	}{
-		{'4', a.tr("4 詳細", "4 Details")},
-		{toggleGraph, a.label(graphHint)},
-		{toggleReplay, a.label(replayHint)},
-		{toggleHistory, a.label(historyHint)},
+		{'4', a.paletteShortcut('4') + a.tr(" 詳細", " Details")},
+		{toggleGraph, a.bind.prs.hints(a.label(graphHint))},
+		{toggleReplay, a.bind.prs.hints(a.label(replayHint))},
+		{toggleHistory, a.bind.prs.hints(a.label(historyHint))},
 	}
 	used := 0
 	for i, item := range actions {

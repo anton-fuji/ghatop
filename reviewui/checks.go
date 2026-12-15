@@ -280,7 +280,7 @@ func (a *app) dependencyNotice(workflow review.Workflow, result pageData, loaded
 	case workflow.HasGraph:
 		return detailLine{}
 	case loaded && result.err != nil:
-		return detailLine{text: a.tr("r 依存関係を再取得", "r Retry dependencies"), fg: yellow}
+		return detailLine{text: a.bind.prs.hints(a.tr("r 依存関係を再取得", "r Retry dependencies")), fg: yellow}
 	case workflow.RunID > 0 && a.View.Source == "github":
 		return detailLine{text: a.tr("依存関係を読み込み中", "Loading dependencies"), fg: muted}
 	default:

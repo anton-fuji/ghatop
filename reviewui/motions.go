@@ -17,6 +17,11 @@ func (a *app) countedMove(action rune, n int) {
 	}
 	absolute := action == term.End || action == term.Home
 	switch action {
+	case previousError, nextError:
+		if a.jobLog != nil {
+			a.jumpError(action == previousError, n)
+		}
+		return
 	case term.End, term.Home:
 		n--
 	case 'j', term.Down:

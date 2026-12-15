@@ -116,7 +116,8 @@ func (v *Viewport) wrap(log review.JobLog, width int, diff bool) {
 	}
 }
 
-func (v *Viewport) JumpError(back bool, page int) bool {
+// JumpError moves by a signed count, wrapping at either end in one step.
+func (v *Viewport) JumpError(delta, page int) bool {
 	if len(v.Errors) == 0 || v.count == 0 {
 		return false
 	}
@@ -128,16 +129,12 @@ func (v *Viewport) JumpError(back bool, page int) bool {
 		}
 		pos, found := slices.BinarySearch(v.Errors, line)
 		i = pos
-		if !back && !found {
+		if delta > 0 && !found {
 			i--
 		}
 	}
-	if back {
-		i--
-	} else {
-		i++
-	}
-	v.ErrorIndex = (i + len(v.Errors)) % len(v.Errors)
+	n := len(v.Errors)
+	v.ErrorIndex = (i + delta%n + n) % n
 	v.hit = span{}
 	v.Match = v.Errors[v.ErrorIndex]
 	v.Top = max(0, v.RowAt(v.Match)-min(2, max(0, page-1)))

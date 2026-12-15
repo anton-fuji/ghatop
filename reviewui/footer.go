@@ -45,7 +45,7 @@ func (a *app) drawPrompt(c *screen.Canvas, y, w int) {
 }
 
 func (a *app) footerStatus(w int) string {
-	status := a.label(a.status)
+	status := a.statusText()
 	if status == "" {
 		status = a.deliveryNotice()
 	}
@@ -54,7 +54,7 @@ func (a *app) footerStatus(w int) string {
 		status = a.limitNotice(w, time.Now())
 	case !a.retry.due.IsZero():
 		wait := countdown(time.Until(a.retry.due))
-		status = a.tr("再試行まで ", "Retry in ") + wait + a.tr(" · r 今すぐ", " · r now")
+		status = a.tr("再試行まで ", "Retry in ") + wait + " · " + a.scopeKeys().label("r") + a.tr(" 今すぐ", " now")
 	case a.loading:
 		status = a.refreshStatus(w)
 	case a.prReplaced && a.jobLog != nil && !a.jobLog.repository:
@@ -69,7 +69,20 @@ func (a *app) footerStatus(w int) string {
 		}
 		status = hint
 	case a.jobLog == nil && a.detailFocus && a.tab == checksTab && a.runReplaced:
-		status = a.tr("元の実行が一覧にありません · 4 または [ ] で選択", "Previous run unavailable · select with 4 or [ ]")
+		key := a.paletteShortcut('4')
+		status = a.tr("元の実行が一覧にありません · "+key+" または [ ] で選択", "Previous run unavailable · select with "+key+" or [ ]")
+		if screen.TextWidth(status) > w-4 {
+			status = a.tr("実行変更 · ", "Run gone · ") + key + " / [ ]"
+		}
+	case a.showFileChange(w):
+		switch {
+		case len(a.pages[pageKey{tab: filesTab, pr: a.selected}].files) == 0:
+			status = a.tr("元のファイルなし", "File unavailable")
+		case w < 32:
+			status = a.tr("前の差分なし · 先頭", "File missing · first")
+		default:
+			status = a.tr("元のファイルなし · 先頭へ", "File missing · showing first")
+		}
 	case a.localSearchEnabled() && a.local.query != "" && status == "":
 		status = a.localSearchStatus()
 	case !a.localSearchEnabled() && a.jobLog == nil && a.query != "" && status == "":
@@ -79,6 +92,11 @@ func (a *app) footerStatus(w int) string {
 		status = a.refreshStatus(w)
 	}
 	return status
+}
+
+func (a *app) showFileChange(w int) bool {
+	return a.fileReplaced && a.tab == filesTab && !a.titleOpen && a.jobLog == nil &&
+		a.local.query == "" && a.status == (message{}) && (a.detailFocus || w >= splitAt && !a.zoomList())
 }
 
 // Keep display keys and click targets in sync. These labels are built once,

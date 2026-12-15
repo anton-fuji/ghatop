@@ -55,7 +55,7 @@ If PRs fail to load, follow the on-screen hint and press `r` to retry. A missing
 
 ## Refresh and API quotas
 
-Adaptive refresh is on by default. The interval is 30 seconds normally and 15 seconds when CI is running in the displayed list. After 3 minutes without input, it increases to 2 minutes. After 10 minutes it increases to 5 minutes. Polling pauses after 30 minutes. Returning from idle refreshes the visible list immediately unless GitHub is throttling requests.
+Adaptive refresh is on by default. The interval is 30 seconds normally and 15 seconds when CI is running in the displayed list. After 3 minutes without input, it increases to 2 minutes. After 10 minutes it increases to 5 minutes. Polling pauses after 30 minutes. Returning from idle refreshes the visible list immediately unless GitHub is throttling requests or `SAVER` is active. In `SAVER`, press `r` to refresh before the next scheduled poll.
 
 | Control | Action |
 | --- | --- |

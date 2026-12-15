@@ -24,14 +24,14 @@ func TestSearchAndErrorNavigation(t *testing.T) {
 	if !v.Find(true, false) || v.Match != 3 {
 		t.Fatal("reverse search did not wrap")
 	}
-	if !v.JumpError(false, 3) || v.Match != 1 {
+	if !v.JumpError(1, 3) || v.Match != 1 {
 		t.Fatal("next error did not wrap")
 	}
-	if !v.JumpError(true, 3) || v.Match != 3 {
+	if !v.JumpError(-1, 3) || v.Match != 3 {
 		t.Fatal("previous error did not wrap")
 	}
 	v.Reset()
-	if v.Query != "needle" || v.RowCount() != 0 || v.JumpError(false, 2) || v.Find(false, true) {
+	if v.Query != "needle" || v.RowCount() != 0 || v.JumpError(1, 2) || v.Find(false, true) {
 		t.Fatal("reset retained stale positions")
 	}
 }
@@ -41,7 +41,7 @@ func TestDiffAndResize(t *testing.T) {
 	v.Reset()
 	log := review.JobLog{Lines: []string{"first", "unchanged", "##[error]new", "tail"}, FailedLine: 2}
 	rows := v.Layout(log, 8, 2, true)
-	if len(rows) != 2 || rows[0].Line != 2 || v.JumpError(false, 2) {
+	if len(rows) != 2 || rows[0].Line != 2 || v.JumpError(1, 2) {
 		t.Fatal(rows)
 	}
 	v.Top = 100

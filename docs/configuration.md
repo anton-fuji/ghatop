@@ -45,7 +45,7 @@ prs: {graph: gx}
 - With `preset: vim`, move with `5j`, `10k` or `20G`. Use `gt` / `gT` to switch PR tabs, `3gt` for the diff and `4gt` for checks. Omit the preset or set it to `default` to keep single-digit tabs.
 - Inline settings such as `keybindings.actions.refresh` override the referenced file. Changes take effect within about a second. Invalid edits keep the previous mappings active.
 - Choose a printable ASCII key or a two-key shortcut such as `gx` or `Space+x`. Reserved keys and duplicate mappings in a scope are rejected. Quitting, launching external applications, sending to agents and confirming operations keep their original keys.
-- Press `g`, `Space` or `Ctrl+W` to see available continuations. Press `Esc` to cancel. In Replay, `Space` controls playback.
+- Press `g`, `Space` or `Ctrl+W` to see available continuations. Press `Esc` to cancel. In Replay, `Space` controls playback. If you bind a PR shortcut such as `Space+x`, press its second key within 400 ms in Replay. A single `Space` waits that long before toggling playback.
 
 | Scope | Available actions |
 | --- | --- |

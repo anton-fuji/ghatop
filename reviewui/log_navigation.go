@@ -16,11 +16,10 @@ func (a *app) logChord(key rune) bool {
 		return false
 	}
 	if v.bracket != 0 {
-		before := v.bracket
-		v.bracket, v.timeout = 0, nil
+		before, count := v.takeBracket()
 		if key == 'e' {
 			if _, changed := a.bind.logs.keys[stroke{before, 'e'}]; !changed {
-				a.jumpError(before == '[')
+				a.jumpError(before == '[', count)
 			}
 			return true
 		}
@@ -30,17 +29,22 @@ func (a *app) logChord(key rune) bool {
 		a.handleJobLogKey(before)
 	}
 	if (key == '[' || key == ']') && a.prompt == noPrompt && !a.helpOpen && a.prefix == 0 {
-		v.bracket = key
+		v.bracket, v.bracketCount = key, max(1, a.count)
+		a.count = 0
 		v.timeout = time.After(400 * time.Millisecond)
 		return true
 	}
 	return false
 }
 
+func (v *jobLogView) takeBracket() (rune, int) {
+	key, count := v.bracket, v.bracketCount
+	v.bracket, v.bracketCount, v.timeout = 0, 0, nil
+	return key, count
+}
+
 func (a *app) finishLogChord() {
-	v := a.jobLog
-	key := v.bracket
-	v.bracket, v.timeout = 0, nil
+	key, _ := a.jobLog.takeBracket()
 	a.handleJobLogKey(key)
 }
 
@@ -58,8 +62,11 @@ func (v *jobLogView) errorLabel(log review.JobLog) string {
 	return label + "  L" + strconv.Itoa(log.OmittedBefore+line+1)
 }
 
-func (a *app) jumpError(back bool) {
-	if !a.jobLog.JumpError(back, a.height-a.logStart()-2) {
+func (a *app) jumpError(back bool, count int) {
+	if back {
+		count = -count
+	}
+	if !a.jobLog.JumpError(count, a.height-a.logStart()-2) {
 		a.status = message{"エラー行なし", "No error lines"}
 		return
 	}

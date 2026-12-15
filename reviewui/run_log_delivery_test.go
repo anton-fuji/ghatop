@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -106,5 +107,108 @@ func TestRunLogRequiresJobAndRunIDs(t *testing.T) {
 		if a.status == (message{}) {
 			t.Fatal("missing feedback", ids)
 		}
+	}
+}
+
+func TestRunLogRequiresVerifiedFailure(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	marker := filepath.Join(dir, "read-log")
+	t.Setenv("LOG_MARKER", marker)
+	const gh = `#!/bin/sh
+case "$2" in
+ */jobs/251) echo "$JOB" ;;
+ */jobs/251/logs) echo read > "$LOG_MARKER"; echo '##[error] failed' ;;
+ *) exit 64 ;;
+esac
+`
+	if err := os.WriteFile(filepath.Join(dir, "gh"), []byte(gh), 0700); err != nil {
+		t.Fatal(err)
+	}
+	a := linkApp(t)
+	a.openRunLog(review.Check{RunID: 103, JobID: 251, Name: "test", State: review.Failing, Outcome: "failure"})
+	loadJob := func(metadata string) {
+		t.Helper()
+		t.Setenv("JOB", metadata)
+		key, load := a.pageRequest()
+		a.pages[key] = load(t.Context())
+	}
+	loadJob(`{"id":251,"run_id":103,"status":"in_progress","conclusion":null}`)
+	if a.canSendRunLog() || a.failureSnapshot() != "" || len(a.selectedFailures()) != 0 {
+		t.Fatal("unconfirmed failure available for sharing")
+	}
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Fatal("read log before verifying failure")
+	}
+	a.handleJobLogKey('r')
+	loadJob(`{"id":251,"run_id":103,"status":"completed","conclusion":"failure"}`)
+	if !a.canSendRunLog() || a.failureSnapshot() == "" || len(a.selectedFailures()) != 1 {
+		t.Fatal("failed job still blocked after retry")
+	}
+}
+
+func TestRunLogRefreshResolvesPendingJob(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	const gh = `#!/bin/sh
+case "$2" in
+ */jobs/251) echo "$JOB" ;;
+ */jobs/251/logs) [ "$READY" = true ] || exit 1; echo '##[error] failed' ;;
+ *) exit 64 ;;
+esac
+`
+	if err := os.WriteFile(filepath.Join(dir, "gh"), []byte(gh), 0700); err != nil {
+		t.Fatal(err)
+	}
+	a := linkApp(t)
+	a.Agent = "explicit"
+	initial := review.Check{RunID: 103, JobID: 251, Name: "test", Workflow: "Build", State: review.Pending}
+	a.openRunLog(initial)
+	refresh := func(metadata string, ready bool) pageData {
+		t.Helper()
+		t.Setenv("JOB", metadata)
+		t.Setenv("READY", strconv.FormatBool(ready))
+		a.handleJobLogKey('r')
+		key, load := a.pageRequest()
+		data := load(t.Context())
+		a.finishPage(key, data, time.Now())
+		return data
+	}
+	const failure = `{"id":251,"run_id":103,"status":"completed","conclusion":"failure","steps":[{"name":"Run tests","number":1,"conclusion":"failure"}]}`
+	for _, tt := range []struct {
+		job            string
+		ready, wantErr bool
+	}{
+		{`{"id":251,"run_id":103,"status":"in_progress","conclusion":null}`, false, true},
+		{`{"id":251,"run_id":103,"status":"in_progress","conclusion":"failure"}`, true, false},
+		{`{"id":251,"run_id":103,"conclusion":"failure"}`, true, false},
+		{`{"id":251,"run_id":104,"status":"completed","conclusion":"failure"}`, true, true},
+		{`{"id":252,"run_id":103,"status":"completed","conclusion":"failure"}`, true, true},
+		{failure, false, true},
+	} {
+		data := refresh(tt.job, tt.ready)
+		if (data.err != nil) != tt.wantErr || a.jobLog.target().Check != initial || a.canSendRunLog() || a.failureSnapshot() != "" {
+			t.Fatalf("unverified job %s: check=%+v err=%v", tt.job, a.jobLog.target().Check, data.err)
+		}
+	}
+	data := refresh(failure, true)
+	want := initial
+	want.State, want.Outcome = review.Failing, "failure"
+	if data.err != nil || !a.canSendRunLog() || !strings.Contains(a.failureSnapshot(), "Run tests") {
+		t.Fatalf("verified failure not available: %v %s", data.err, a.failureSnapshot())
+	}
+	want.URL = "https://github.com/team/project/actions/runs/103/job/251"
+	if got := a.selectedFailures(); len(got) != 1 || got[0].Check != want || got[0].FailedStep != "Run tests" {
+		t.Fatalf("unexpected report: %+v", got)
+	}
+	// A later read must still revalidate the same failure before reporting.
+	data = refresh(`{"id":251,"run_id":103,"status":"in_progress","conclusion":null}`, true)
+	if data.err == nil || a.canSendRunLog() || a.failureSnapshot() != "" {
+		t.Fatal("stale failure remained shareable after refresh")
+	}
+	a.openRunLog(initial)
+	data = refresh(`{"id":251,"run_id":103,"status":"completed","conclusion":"success"}`, true)
+	if data.err != nil || a.jobLog.target().Check.State != review.Passing || a.canSendRunLog() || a.failureSnapshot() != "" {
+		t.Fatal("successful job was mistaken for failure from its log text")
 	}
 }

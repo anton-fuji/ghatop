@@ -44,6 +44,9 @@ func (a *app) zoomList() bool {
 }
 
 func (a *app) drawZoomCaption(c *screen.Canvas, w int) {
+	label := a.restoreLabel()
+	size := screen.TextWidth(label)
+	room := w - 7 - size
 	caption := ""
 	if a.jobLog != nil {
 		target := a.jobLog.target()
@@ -54,14 +57,23 @@ func (a *app) drawZoomCaption(c *screen.Canvas, w int) {
 		if len(a.jobLog.targets) > 1 {
 			caption += fmt.Sprintf("%d/%d  ", a.jobLog.index+1, len(a.jobLog.targets))
 		}
-		caption += screen.TailText(target.Check.Name, max(1, w-10-len(caption)))
+		caption += screen.TailText(target.Check.Name, max(1, room-len(caption)))
 	} else if pr, ok := a.selectedPR(); ok {
 		caption = fmt.Sprintf("#%d  %s", pr.Number, pr.Title)
 	}
 	c.Fill(2, 1, w-4, 1, style(ink, base, false))
-	c.Text(3, 1, w-10, caption, style(ink, base, true))
-	c.Text(w-6, 1, 4, "z ↙", style(link, base, true))
-	a.mouse.add(w-6, 1, 4, 1, mouseTarget{key: 'z'})
+	c.Text(3, 1, room, caption, style(ink, base, true))
+	a.drawRestore(c, label, w-size-3, base)
+}
+
+func (a *app) restoreLabel() string {
+	return a.scopeKeys().label("z") + " ↙"
+}
+
+func (a *app) drawRestore(c *screen.Canvas, label string, x, bg int) {
+	size := screen.TextWidth(label)
+	c.Text(x, 1, size, label, style(link, bg, true))
+	a.mouse.add(x, 1, size, 1, mouseTarget{key: 'z'})
 }
 
 func (a *app) logStart() int {

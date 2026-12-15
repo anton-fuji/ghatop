@@ -97,13 +97,13 @@ func (a *app) drawHistory(c *screen.Canvas, x, y, w, h int, run review.Workflow)
 	var notice string
 	switch {
 	case a.runReplaced:
-		notice = a.tr("4 で実行を選び直す", "4 Select a run")
+		notice = a.label(a.selectRunHint())
 	case a.View.Source != "demo" && run.RunID == 0:
 		notice = a.tr("Actionsの実行なし", "No Actions run")
 	case !ok:
 		notice = a.tr("履歴を取得中", "Loading history")
 	case page.err != nil:
-		notice = a.tr("r 再試行 · 履歴取得エラー", "r Retry · History unavailable")
+		notice = a.retryHint() + a.tr(" · 履歴取得エラー", " · History unavailable")
 	case len(runs) == 0:
 		notice = a.tr("完了した実行なし", "No completed runs")
 	}

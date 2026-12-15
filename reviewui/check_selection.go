@@ -132,7 +132,7 @@ func (a *app) openJobLog() {
 	a.checkChoice = jobs[index].failures[member].Key()
 	a.prReplaced = false
 	pr, _ := a.selectedPR()
-	a.jobLog = newJobLogView(jobs[index].failures, member)
+	a.enterLog(jobs[index].failures, member)
 	a.jobLog.pr, a.jobLog.workflow = pr, workflow
 	a.status = message{}
 }

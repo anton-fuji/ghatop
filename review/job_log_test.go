@@ -181,6 +181,10 @@ esac
 	for _, data := range []string{
 		`{"id":501,"run_id":42,"conclusion":"failure"}`,
 		`{"id":500,"run_id":41,"conclusion":"failure"}`,
+		`{"id":500,"run_id":42,"status":"in_progress","conclusion":null}`,
+		`{"id":500,"run_id":42,"status":"in_progress","conclusion":"failure"}`,
+		`{"id":500,"run_id":42,"status":"completed"}`,
+		`{"id":500,"run_id":42,"conclusion":""}`,
 		`{"id":500,"run_id":42,"conclusion":"success"}`,
 		`{"id":500,"run_id":42,"conclusion":"cancelled"}`,
 		`{"id":500,"run_id":42,"conclusion":"skipped"}`,

@@ -1,8 +1,6 @@
 package reviewui
 
-import (
-	"strings"
-)
+import "strings"
 
 // Translate only key tokens, never prose, command names or data from GitHub.
 func (s scopeKeys) label(token string) string {
@@ -18,6 +16,10 @@ func (s scopeKeys) hints(text string) string {
 	}
 	words := strings.Split(text, " ")
 	for i, word := range words {
+		// "Space l" is a fixed chord, not the PR open key.
+		if i > 0 && words[i-1] == "Space" && len(word) == 1 && keymap.byPrefix[' '][rune(word[0])] != 0 {
+			continue
+		}
 		switch word {
 		case "jk", "hjkl", "nN":
 			var b strings.Builder
@@ -58,6 +60,14 @@ func (a *app) paletteShortcut(action rune) string {
 		return ""
 	}
 	return a.scopeKeys().label(originalStroke(action).String())
+}
+
+func (a *app) retryHint() string {
+	return a.scopeKeys().label("r") + a.tr(" 再試行", " Retry")
+}
+
+func (a *app) selectRunHint() message {
+	return hint(a.paletteShortcut('4'), "で実行を選び直す", "Select a run")
 }
 
 func (a *app) keyboardHelp() []helpGroup {

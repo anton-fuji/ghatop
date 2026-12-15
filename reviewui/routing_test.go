@@ -8,8 +8,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/anton-fuji/ghatop/internal/notification"
 	"github.com/anton-fuji/ghatop/internal/term"
 	"github.com/anton-fuji/ghatop/review"
+	"github.com/anton-fuji/ghatop/screen"
 )
 
 func TestDeliveryNoticeCombinesRecoveryAndMissingAgent(t *testing.T) {
@@ -32,6 +34,66 @@ func TestDeliveryNoticeCombinesRecoveryAndMissingAgent(t *testing.T) {
 	}
 	if a.routeLabel(a.prs[0]) != "Codex t1" || a.routeLabel(a.prs[1]) != "宛先未確定" {
 		t.Fatal("route labels")
+	}
+}
+
+func TestSupersededLogReportsManualCancellation(t *testing.T) {
+	for _, mode := range []string{"stale log", "busy retry"} {
+		t.Run(mode, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Setenv("PATH", dir)
+			t.Setenv("XDG_STATE_HOME", dir)
+			a := linkApp(t)
+			a.AgentCommand = filepath.Join(dir, "adapter")
+			if err := os.WriteFile(a.AgentCommand, []byte("#!/bin/sh\nexit 75\n"), 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := a.openCIState(); err != nil {
+				t.Fatal(err)
+			}
+			defer a.notifications.Close()
+			ctx := t.Context()
+			loop := newEventLoop(a, nil, nil, nil)
+			pr := review.PR{Number: 41, HeadOID: strings.Repeat("a", 40), Checks: []review.Check{
+				{RunID: 101, JobID: 1001, Name: "test", State: review.Failing, Outcome: "failure"},
+			}}
+			loop.acceptRefresh(ctx, fetchResult{prs: []review.PR{pr}})
+			a.openTab(checksTab)
+			a.openJobLog()
+			a.pages[a.jobLog.key()] = pageData{log: review.JobLog{FailedStep: "test"}}
+			if mode == "busy retry" {
+				a.manualCI(ctx, loop.delivered)
+				select {
+				case result := <-loop.delivered:
+					a.finishRoute(result)
+				case <-time.After(3 * time.Second):
+					t.Fatal("missing busy result")
+				}
+				if !a.notifications.HasRetry() {
+					t.Fatal("missing retry")
+				}
+			}
+			pr.Checks = []review.Check{{RunID: 101, JobID: 1002, Name: "test", State: review.Passing, Outcome: "success"}}
+			loop.acceptRefresh(ctx, fetchResult{automatic: true, prs: []review.PR{pr}})
+			if mode == "stale log" {
+				a.manualCI(ctx, loop.delivered)
+			}
+			if a.notifications.HasRetry() || a.jobLog.target().Check.JobID != 1001 {
+				t.Fatal("stale retry retained or pinned log replaced")
+			}
+			for locale, want := range map[string]string{"ja": "#41 CI更新で対象外 · 未送信", "en": "#41 CI changed · not sent"} {
+				a.View.Locale = locale
+				if got := a.footerStatus(32); got != want {
+					t.Errorf("got %q, want %q", got, want)
+				}
+			}
+			a.recovered = []string{"#41"}
+			a.View.Locale = "en"
+			a.manualCI(ctx, loop.delivered)
+			if got := a.footerStatus(32); got != "#41 CI recovered · not sent" {
+				t.Errorf("duplicate or missing recovery: %q", got)
+			}
+		})
 	}
 }
 
@@ -102,5 +164,29 @@ esac
 	data, err := os.ReadFile(dir + "/reports")
 	if err != nil || strings.Count(string(data), `"job_id":1001`) != 1 || a.ciStatus.en != "Sent 1 failed check · triage" {
 		t.Fatalf("unexpected report: %s %s %v", data, a.ciStatus.en, err)
+	}
+}
+
+func TestSkippedDeliveriesGroupedByPR(t *testing.T) {
+	a := mouseApp()
+	a.recovered = []string{"#41", "#42"}
+	a.ciStatus = a.skippedNotice([]notification.Skip{
+		{Reason: notification.ChecksChanged, PR: 42},
+		{Reason: notification.ChecksChanged, PR: 41},
+		{Reason: notification.ChecksChanged, PR: 42},
+	})
+	if got := a.deliveryNotice(); got != "#41, #42 CI recovered · not sent" {
+		t.Fatal(got)
+	}
+	if events := a.activity.events; len(events) != 2 || events[0].pr != 42 || events[1].pr != 41 || events[1].label.en != "CI changed · not sent" {
+		t.Fatal(events)
+	}
+	a.width = 32
+	for _, locale := range []string{"en", "ja"} {
+		a.View.Locale = locale
+		got := a.deliveryNotice()
+		if !strings.Contains(got, a.tr("未送信", "not sent")) || !strings.Contains(got, "#41") || !strings.Contains(got, "#42") || screen.TextWidth(got) > 28 {
+			t.Fatal(got)
+		}
 	}
 }

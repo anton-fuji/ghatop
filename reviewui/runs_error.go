@@ -45,7 +45,7 @@ func (a *app) runsError(err error, width int) string {
 		}
 	}
 
-	retry := a.tr("r 再試行", "r Retry")
+	retry := a.retryHint()
 	for _, cause := range []string{detail, reason, short} {
 		if cause == "" {
 			continue

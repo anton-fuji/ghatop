@@ -43,7 +43,7 @@ macOS uses `open` and `pbcopy`. On Linux, install `xdg-open` for browser access 
 Press `4` to open Checks. The first visit prioritizes a run with failed jobs. Switch runs with `[` / `]` to keep following that run across refreshes. When the workflow definition is available, `gw` shows job dependencies.
 
 1. In Checks or the graph, select a failed job with `{` / `}` and press `Enter`. The log opens near the first diagnostic in the failed step when available. The header shows the source file and line if detected.
-2. Press `]e` or `[e` to jump to the next or previous diagnostic marked with `!`.
+2. Press `]e` or `[e` to jump to the next or previous diagnostic marked with `!`. With the Vim preset, `2]e` jumps forward two diagnostics and `2[e` jumps back two.
 3. Search with `/` and jump between matches with `n` / `N`. The highlight follows each occurrence, even on the same line. For matrix jobs, press `[` or `]` alone to switch between failed instances.
 4. Press `Esc` to return.
 

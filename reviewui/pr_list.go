@@ -21,15 +21,15 @@ func (a *app) pane(c *screen.Canvas, x, y, w int, title string, focused bool) {
 
 func (a *app) drawList(c *screen.Canvas, x, y, w, height int, prs []review.PR) {
 	filter := "CI: " + stateLabel(a, a.View.Filter)
-	hint := a.tr("f 絞込", "f Filter")
+	hint := a.bind.prs.hints(a.tr("f 絞込", "f Filter"))
 	hidden := len(a.prs) - len(prs)
 	if a.query != "" {
 		filter = a.tr("検索 ", "Find ") + a.query
 		hint = ":noh"
 	} else if hidden > 0 && len(prs) > 0 {
-		label := fmt.Sprintf(a.label(hiddenByFilter), hidden)
+		label := a.bind.prs.hints(fmt.Sprintf(a.label(hiddenByFilter), hidden))
 		if screen.TextWidth(filter)+screen.TextWidth(label)+7 > w {
-			label = fmt.Sprintf(a.tr("f 非表示%d", "f %d hidden"), hidden)
+			label = a.bind.prs.hints(fmt.Sprintf(a.tr("f 非表示%d", "f %d hidden"), hidden))
 		}
 		if screen.TextWidth(filter)+screen.TextWidth(label)+7 <= w {
 			hint = label
@@ -57,7 +57,7 @@ func (a *app) drawList(c *screen.Canvas, x, y, w, height int, prs []review.PR) {
 			}
 			c.Text(x+(w-screen.TextWidth(label))/2, center, w-4, label, style(ink, base, true))
 			if hint == "" {
-				hint = a.tr("r 再取得", "r Refresh")
+				hint = a.bind.prs.hints(a.tr("r 再取得", "r Refresh"))
 			}
 			c.Text(x+(w-screen.TextWidth(hint))/2, center+1, w-4, hint, style(link, base, false))
 			return
@@ -98,7 +98,7 @@ func (a *app) emptyPRList(hidden int) (label, hint string) {
 		if a.refreshIssue.title != (message{}) {
 			return a.label(a.refreshIssue.title), a.label(a.refreshIssue.hint)
 		}
-		return a.tr("PRを取得できません", "Could not load PRs"), a.tr("r 再取得", "r Retry")
+		return a.tr("PRを取得できません", "Could not load PRs"), a.bind.prs.hints(a.tr("r 再取得", "r Retry"))
 	case a.query != "":
 		return a.tr("一致するPRがありません", "No matching PRs"), a.tr(":noh 検索を解除", ":noh Clear the search")
 	case len(a.prs) == 0:
@@ -107,9 +107,9 @@ func (a *app) emptyPRList(hidden int) (label, hint string) {
 		}
 		return a.tr("オープンなPRなし", "No open PRs"), ""
 	case a.View.Filter == review.Failing:
-		return a.tr("失敗したチェックなし", "No failed checks"), fmt.Sprintf(a.tr("f 全件 · %d件非表示", "f Show all · %d hidden"), hidden)
+		return a.tr("失敗したチェックなし", "No failed checks"), a.bind.prs.hints(fmt.Sprintf(a.tr("f 全件 · %d件非表示", "f Show all · %d hidden"), hidden))
 	default:
-		return a.tr("絞り込みに該当するPRなし", "No PRs match this filter"), fmt.Sprintf(a.label(hiddenByFilter), hidden)
+		return a.tr("絞り込みに該当するPRなし", "No PRs match this filter"), a.bind.prs.hints(fmt.Sprintf(a.label(hiddenByFilter), hidden))
 	}
 }
 

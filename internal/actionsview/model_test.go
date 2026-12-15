@@ -124,3 +124,34 @@ func TestRowClockAfterRefresh(t *testing.T) {
 		}
 	}
 }
+
+func TestCancelSearchAfterRefresh(t *testing.T) {
+	original := review.RepositoryRun{ID: 105, Name: "CI"}
+	preview := review.RepositoryRun{ID: 101, Name: "push"}
+	other := review.RepositoryRun{ID: 103, Name: "test"}
+	for _, keep := range []bool{true, false} {
+		var m Model
+		m.Apply(Result{Runs: []review.RepositoryRun{original, preview}})
+		m.BeginSearch()
+		m.SetQuery("workflow:push")
+		runs := []review.RepositoryRun{other}
+		if keep {
+			runs = append(runs, original)
+		}
+		m.Apply(Result{Runs: runs})
+		if !m.Missing {
+			t.Fatal("preview was removed")
+		}
+		m.EndSearch(true)
+		if row, ok := m.Selected(); ok != keep || ok && row.ID != original.ID {
+			t.Fatalf("keep=%t, selected=%t, ID=%d", keep, ok, row.ID)
+		}
+		if !keep {
+			m.BeginSearch()
+			m.EndSearch(true)
+			if _, ok := m.Selected(); ok {
+				t.Fatal("restored an unrelated run without an original ID")
+			}
+		}
+	}
+}

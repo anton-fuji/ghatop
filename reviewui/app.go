@@ -83,6 +83,8 @@ type app struct {
 	revealCheck        bool
 	jobLog             *jobLogView
 	fileIndex, fileTop int
+	pendingFile        string
+	fileReplaced       bool
 	talkTop            int
 	titleOpen          bool
 	titleTop           int

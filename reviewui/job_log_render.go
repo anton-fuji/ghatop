@@ -63,9 +63,9 @@ func (a *app) drawJobLog(c *screen.Canvas) {
 			c.Text(2, start-1, width-4, a.runsError(data.err, width-4), style(yellow, base, true))
 			return
 		}
-		msg := a.tr("r 再試行 · ログ取得エラー", "r Retry · Log unavailable")
+		msg := a.retryHint() + a.tr(" · ログ取得エラー", " · Log unavailable")
 		if view.original != nil {
-			msg = a.tr("r 再試行 · 比較できません", "r Retry · Diff unavailable")
+			msg = a.retryHint() + a.tr(" · 比較できません", " · Diff unavailable")
 		}
 		c.Text(2, start-1, width-4, msg, style(yellow, base, true))
 		for i, row := range screen.WrapWords(a.label(describeRefreshIssue(data.err).hint), width-4) {

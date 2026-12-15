@@ -208,3 +208,78 @@ func TestWatchAndDisplayDeadlines(t *testing.T) {
 		}
 	})
 }
+
+func TestSaverIdleInput(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
+		var calls []time.Duration
+		source := func(context.Context, review.View) ([]review.PR, error) {
+			calls = append(calls, time.Since(start))
+			return nil, nil
+		}
+		a := app{Options: Options{View: review.View{Source: "github"}, Adaptive: true, RefreshInterval: 30 * time.Second, Sources: map[string]review.Source{"github": source}}}
+		a.quota.sampled = start
+		a.quota.data.REST = review.Quota{Limit: 5000, Remaining: new(100), Reset: start.Add(time.Hour).Unix()}
+		events := make(chan term.Event)
+		loop := newEventLoop(&a, source, events, nil)
+		done := make(chan error, 1)
+		go func() {
+			done <- loop.run(t.Context(), func() (int, int, error) { return 32, 12, nil }, func(*screen.Canvas) error { return nil })
+		}()
+		time.Sleep(185 * time.Second)
+		events <- term.Event{Key: 'j'}
+		time.Sleep(116 * time.Second)
+		events <- term.Event{Key: 'r'}
+		synctest.Wait()
+		events <- term.Event{Key: 'q'}
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+		if want := []time.Duration{0, 5 * time.Minute, 301 * time.Second}; !slices.Equal(calls, want) {
+			t.Fatalf("fetches %v, want %v", calls, want)
+		}
+	})
+}
+
+func TestSaverActionsResume(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	for _, watch := range []time.Duration{0, 15 * time.Second} {
+		a := linkApp(t)
+		a.Adaptive, a.RefreshInterval, a.WatchCI = true, 30*time.Second, watch
+		now := time.Now()
+		last := now.Add(-185 * time.Second)
+		a.quota.sampled = last
+		a.quota.data.GraphQL = review.Quota{Limit: 100, Remaining: new(10), Reset: now.Add(time.Hour).Unix()}
+		a.runs.open, a.runs.lastAttempt = true, last
+		a.syncState.input = last
+		a.scheduleSync(last, nil)
+		loop := newEventLoop(a, nil, nil, nil)
+		due := a.poll.next
+		loop.input(t.Context(), term.Event{Key: 'j'})
+		if a.runs.pending != nil || a.poll.next != due {
+			t.Fatalf("watch=%v, idle input started a request or moved the deadline", watch)
+		}
+		if watch == 0 {
+			a.openRunLog(review.Check{RunID: 1, JobID: 4})
+			a.poll.next = time.Time{}
+			loop.input(t.Context(), term.Event{Key: 27})
+			if !a.runs.open || a.poll.next != due {
+				t.Fatal("leaving log did not restore the saver deadline")
+			}
+			a.syncState.input = now.Add(-pauseAfter)
+			a.reconcileSync(now)
+			if !a.poll.next.IsZero() {
+				t.Fatal("not paused")
+			}
+			loop.input(t.Context(), term.Event{Key: 'j'})
+			if a.poll.next != due {
+				t.Fatal("lost saver deadline after pause")
+			}
+		}
+		loop.input(t.Context(), term.Event{Key: 'r'})
+		if a.runs.pending == nil {
+			t.Fatal("SAVER blocked manual refresh")
+		}
+		a.acceptRuns(<-a.runs.pending)
+	}
+}

@@ -55,7 +55,7 @@ func (a *app) content(tab pageTab, number int) (pageData, string) {
 	case !ok:
 		return data, a.tr("読み込み中", "Loading")
 	case data.err != nil:
-		return data, a.tr("取得できません · r 再取得", "Unavailable · r retry")
+		return data, a.bind.prs.hints(a.tr("取得できません · r 再取得", "Unavailable · r retry"))
 	default:
 		return data, ""
 	}

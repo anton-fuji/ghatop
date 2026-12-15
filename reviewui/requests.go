@@ -66,7 +66,7 @@ func (l *eventLoop) acceptRefresh(ctx context.Context, result fetchResult) {
 	}
 	if result.err != nil {
 		l.fullNext = true
-		a.status = a.refreshIssue.retry(a.lastRefresh.IsZero())
+		a.status = a.refreshRemedy()
 		return
 	}
 	l.fullNext = result.fullNext

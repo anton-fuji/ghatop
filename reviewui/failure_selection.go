@@ -16,7 +16,8 @@ func (a *app) failureSelectionIssue() message {
 		return message{"PRを選び直してください", "Select a PR again"}
 	}
 	if a.jobLog == nil && a.detailFocus && a.tab == checksTab && a.runReplaced {
-		return message{"実行が変わりました · 4 または [ ] で選び直す", "Workflow changed · select it again with 4 or [ ]"}
+		key := a.paletteShortcut('4')
+		return message{"実行が変わりました · " + key + " または [ ] で選び直す", "Workflow changed · select it again with " + key + " or [ ]"}
 	}
 	return message{}
 }

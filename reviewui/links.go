@@ -52,7 +52,7 @@ func (a *app) currentLink() (githubLink, message) {
 		}
 		if a.detailFocus && !a.titleOpen && a.tab == checksTab {
 			if a.runReplaced {
-				return githubLink{}, message{"4 で実行を選び直す", "4 Select a run"}
+				return githubLink{}, a.selectRunHint()
 			}
 			workflow, _, _, _, _ := a.displayWorkflow()
 			run = workflow.RunID

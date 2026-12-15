@@ -178,3 +178,206 @@ func TestSharedSearchEditing(t *testing.T) {
 		t.Fatal(a.runs.Query)
 	}
 }
+
+func TestRemappedRetryHints(t *testing.T) {
+	for _, locale := range []string{"en", "ja"} {
+		for _, size := range [][2]int{{32, 12}, {120, 28}} {
+			a := linkApp(t)
+			a.View.Locale, a.width, a.height = locale, size[0], size[1]
+			retry := a.tr(" 再試行", " Retry")
+			bind := func(keys map[string]string, names map[string]rune) scopeKeys {
+				t.Helper()
+				k, err := compileKeys(keys, names)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return k
+			}
+			a.bind.actions = bind(map[string]string{"refresh": "j", "down": "r"}, actionsNames)
+			a.bind.logs = bind(map[string]string{"refresh": "R"}, logsNames)
+			a.runs.open = true
+			a.runs.Err = review.ErrGitHubNetwork
+			if !strings.Contains(dashboardText(t, a), "j"+retry) {
+				t.Fatal("Actions retry hint remapped twice")
+			}
+			a.openRunLog(review.Check{RunID: 1, JobID: 4, Name: "test"})
+			a.pages[a.jobLog.key()] = pageData{err: review.ErrGitHubNetwork}
+			for _, repo := range []bool{true, false} {
+				a.jobLog.repository = repo
+				got := dashboardText(t, a)
+				if strings.Count(got, "R"+retry) < 2 || strings.Contains(got, "r"+retry) {
+					t.Errorf("%s %v repo=%t: missing remapped retry in body or footer", locale, size, repo)
+				}
+			}
+			a.handleKey(t.Context(), 'r', nil, nil)
+			if _, ok := a.pages[a.jobLog.key()]; !ok {
+				t.Fatal("old key retried")
+			}
+			a.handleKey(t.Context(), 'R', nil, nil)
+			if _, ok := a.pages[a.jobLog.key()]; ok {
+				t.Fatal("displayed key did not retry")
+			}
+			a.jobLog = nil
+			loop := newEventLoop(a, nil, nil, nil)
+			loop.acceptRefresh(t.Context(), fetchResult{err: review.ErrGitHubNetwork})
+			a.bind.prs = bind(map[string]string{"refresh": "gX"}, prsNames)
+			if !strings.Contains(a.footerStatus(a.width), "gX"+retry) {
+				t.Fatal("existing PR error ignored binding reload")
+			}
+		}
+	}
+}
+
+func TestMissingRunHintsFollowVimTabKey(t *testing.T) {
+	for _, tc := range []struct {
+		vim       bool
+		tab, want string
+	}{{false, "gt", "4"}, {true, "gt", "4gt"}, {true, "T", "4T"}} {
+		a := linkApp(t)
+		a.bind.vim = tc.vim
+		var err error
+		a.bind.prs, err = compileKeys(map[string]string{"next_tab": tc.tab}, prsNames)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a.openTab(checksTab)
+		a.runReplaced = true
+		for _, lang := range []string{"ja", "en"} {
+			a.View.Locale = lang
+			_, issue := a.currentLink()
+			for _, hint := range []string{a.footerStatus(32), a.footerStatus(120), a.label(issue), a.label(a.failureSelectionIssue())} {
+				if !strings.Contains(hint, tc.want) {
+					t.Errorf("want %s in %q", tc.want, hint)
+				}
+			}
+		}
+		for _, key := range tc.want {
+			a.handleKey(t.Context(), key, nil, nil)
+		}
+		if a.runReplaced || a.tab != checksTab {
+			t.Fatalf("%q did not reselect", tc.want)
+		}
+	}
+}
+
+func TestConfiguredPRAndLogLabels(t *testing.T) {
+	for _, locale := range []string{"ja", "en"} {
+		for _, size := range [][2]int{{32, 12}, {120, 28}} {
+			a := demoDashboard(t, locale, size[0], size[1])
+			var err error
+			a.bind.prs, err = compileKeys(map[string]string{"filter": "F", "back": "H", "zoom": "gZ"}, prsNames)
+			if err != nil {
+				t.Fatal(err)
+			}
+			a.bind.logs, err = compileKeys(map[string]string{"zoom": "Space+z"}, logsNames)
+			if err != nil {
+				t.Fatal(err)
+			}
+			a.lastRefresh = time.Now()
+			if text := dashboardText(t, a); !strings.Contains(text, "F ") || strings.Contains(text, "f ") {
+				t.Fatal(text)
+			}
+			if _, hint := a.emptyPRList(2); !strings.HasPrefix(hint, "F ") {
+				t.Fatal(hint)
+			}
+			if text := detailPress(t, a, "gZ"); !strings.Contains(text, "gZ ") {
+				t.Fatal(text)
+			}
+			detailPress(t, a, "gZ4\r")
+			if text := detailPress(t, a, " z"); !strings.Contains(text, "Space+z ↙") || !a.zoom.active {
+				t.Fatal(text)
+			}
+			found := false
+			for _, target := range a.mouse.targets {
+				if target.key == 'z' && target.area.Min.Y == 1 {
+					l := newEventLoop(a, nil, nil, nil)
+					l.handleInput(t.Context(), term.Event{Mouse: term.Mouse{Kind: term.MousePress, X: target.area.Min.X, Y: 1}})
+					found = true
+					break
+				}
+			}
+			if !found || a.zoom.active {
+				t.Fatal("restore target did not match zoom label")
+			}
+			detailPress(t, a, "h1")
+			a.View.Filter = review.Passing
+			for _, width := range []int{24, 32, 120} {
+				if got := a.refreshStatus(width); !strings.HasPrefix(got, "H ") {
+					t.Fatal(got)
+				}
+			}
+			detailPress(t, a, "H")
+			if a.detailFocus {
+				t.Fatal("configured back key ignored")
+			}
+		}
+	}
+}
+
+func TestReplayConfiguredSpace(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a := demoDashboard(t, "en", 120, 28)
+		a.bind.vim = true
+		var err error
+		a.bind.prs, err = compileKeys(map[string]string{"refresh": "Space+x", "next_tab": "Space+t"}, prsNames)
+		if err != nil {
+			t.Fatal(err)
+		}
+		detailPress(t, a, "gr")
+		updates := 0
+		key := func(keys string) {
+			for _, k := range keys {
+				a.handleKey(t.Context(), k, func(bool) { updates++ }, nil)
+			}
+		}
+		key(" x")
+		if updates != 1 || a.replay.playing || a.replay.spaceTimeout != nil {
+			t.Fatal("shortcut toggled replay or missed refresh")
+		}
+		key(" \x1b")
+		if !a.inReplay() || a.replay.playing || a.replay.spaceTimeout != nil {
+			t.Fatal("Esc did not cancel Space")
+		}
+		key(" ")
+		if a.replay.spaceTimeout == nil {
+			t.Fatal("missing playback timer")
+		}
+		l := newEventLoop(a, nil, nil, nil)
+		l.next(t.Context(), nil, nil)
+		if !a.replay.playing || a.replay.spaceTimeout != nil {
+			t.Fatal("Space did not start playback")
+		}
+		key("3 t")
+		if a.tab != filesTab || a.count != 0 || a.replay.spaceTimeout != nil {
+			t.Fatal("counted shortcut was lost")
+		}
+	})
+}
+
+func TestHelpUsesBindingsOfEachPane(t *testing.T) {
+	a := demoDashboard(t, "en", 120, 28)
+	var err error
+	a.bind.prs, err = compileKeys(map[string]string{"open": "L", "filter": "F", "back": "H", "zoom": "gZ"}, prsNames)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.bind.logs, err = compileKeys(map[string]string{"back": "B", "zoom": "Z", "next_error": "J", "refresh": "R"}, logsNames)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := a.bind.prs.hints("Space h/l jk Esc"); got != "Space H/L jk Esc" {
+		t.Fatal(got)
+	}
+	for _, input := range []string{"", "4\r"} {
+		detailPress(t, a, input)
+		labels := map[string]bool{}
+		for _, row := range a.helpRows(72) {
+			labels[row.keys] = true
+		}
+		for _, label := range []string{"Space l · :lang", "F · r", "gZ · :zoom", "Z · :zoom", "H / L", "B / Esc", "[e / J", "R"} {
+			if !labels[label] {
+				t.Errorf("missing %q in %q", label, input)
+			}
+		}
+	}
+}

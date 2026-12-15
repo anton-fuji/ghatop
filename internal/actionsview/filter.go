@@ -102,7 +102,9 @@ func (l *list) filter(id int64, refresh bool) {
 		}
 		l.Rows = append(l.Rows, row)
 	}
-	if refresh && id != 0 && !found {
-		l.Missing = true
+	// Cancelling a search restores its original ID, even if the preview
+	// disappeared during a refresh. No ID means no safe target to restore.
+	if refresh && id != 0 {
+		l.Missing = !found
 	}
 }

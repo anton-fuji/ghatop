@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/anton-fuji/ghatop/internal/notification"
 	"github.com/anton-fuji/ghatop/review"
+	"github.com/anton-fuji/ghatop/screen"
 )
 
 type deliveryResult = notification.Result
@@ -50,15 +52,61 @@ func (a *app) queueRoutes(failures []review.CIFailure, manual bool) {
 }
 
 func (a *app) dispatchRoute(ctx context.Context, results chan<- deliveryResult) {
-	agent, skip := a.notifications.Dispatch(ctx, a.prs, results)
-	switch {
-	case agent != "":
-		a.ciStatus = message{"送信中 · " + agent, "Sending · " + agent}
-	case skip.Reason == notification.DestinationChanged:
-		a.ciStatus = message{"宛先変更 · 未送信", "Destination changed · not sent"}
-	case skip.Reason == notification.PRChanged:
-		a.ciStatus = message{"PR変更 · 未送信", "PR changed · not sent"}
+	agent, skipped := a.notifications.Dispatch(ctx, a.prs, results)
+	if len(skipped) > 0 {
+		a.ciStatus = a.skippedNotice(skipped)
 	}
+	if agent != "" {
+		sending := message{"送信中 · " + agent, "Sending · " + agent}
+		if len(skipped) > 0 {
+			sending.ja = a.ciStatus.ja + " · " + sending.ja
+			sending.en = a.ciStatus.en + " · " + sending.en
+		}
+		a.ciStatus = sending
+	}
+}
+
+// A refresh can cancel several PRs, and one PR may span several batches.
+// Record each distinct outcome once and group matching reasons in the footer.
+func (a *app) skippedNotice(skipped []notification.Skip) message {
+	var jp, en []string
+	for _, group := range []struct {
+		reason notification.SkipReason
+		notice message
+	}{
+		{notification.ChecksChanged, message{"CI更新で対象外 · 未送信", "CI changed · not sent"}},
+		{notification.DestinationChanged, message{"宛先変更 · 未送信", "Destination changed · not sent"}},
+		{notification.PRChanged, message{"PR変更 · 未送信", "PR changed · not sent"}},
+	} {
+		seen := map[string]bool{}
+		var labels []string
+		for _, skip := range skipped {
+			if skip.Reason != group.reason {
+				continue
+			}
+			label := fmt.Sprintf("#%d", skip.PR)
+			if seen[label] {
+				continue
+			}
+			seen[label] = true
+			labels = append(labels, label)
+			a.activity.add(skip.PR, "", group.notice)
+		}
+		if len(labels) == 0 {
+			continue
+		}
+		// Busy receipts can arrive in a different order from the PR list.
+		if group.reason == notification.ChecksChanged && len(labels) == len(a.recovered) &&
+			!slices.ContainsFunc(a.recovered, func(pr string) bool { return !seen[pr] }) {
+			jp = append(jp, "未送信")
+			en = append(en, "not sent")
+			continue
+		}
+		prefix := strings.Join(labels, ", ") + " "
+		jp = append(jp, prefix+group.notice.ja)
+		en = append(en, prefix+group.notice.en)
+	}
+	return message{strings.Join(jp, " · "), strings.Join(en, " · ")}
 }
 
 func (a *app) finishRoute(result deliveryResult) {
@@ -97,8 +145,12 @@ func (a *app) deliveryNotice() string {
 		return status
 	}
 	recovered := strings.Join(a.recovered, ", ") + a.tr(" CI復旧", " CI recovered")
-	if status != "" {
-		recovered += " · " + status
+	if status == "" {
+		return recovered
 	}
-	return recovered
+	notice := recovered + " · " + status
+	if a.width > 0 && screen.TextWidth(notice) > a.width-4 {
+		return strings.Join(a.recovered, ",") + " ✓ · " + status
+	}
+	return notice
 }

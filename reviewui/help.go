@@ -29,6 +29,8 @@ var syncHelp = helpGroup{message{"自動更新", "Auto refresh"}, []helpBinding{
 	{":sync off", message{"手動更新に切り替え", "Switch to manual refresh"}},
 }}
 
+var logHelpTitle = message{"ジョブログ", "Job log"}
+
 var helpGroups = []helpGroup{
 	{message{"移動", "Navigation"}, []helpBinding{
 		{"j / k · ↓ / ↑", message{"下 / 上へ移動", "Move down / up"}},
@@ -61,6 +63,11 @@ var helpGroups = []helpGroup{
 		{"Space · h / l", message{"再生・一時停止 / 前後に移動", "Play or pause / seek in replay"}},
 		{withCommand(toggleGraph), message{"チェックの依存関係を図で見る", "Toggle the workflow dependency graph"}},
 		{"{ / } · Enter", message{"失敗ジョブを選ぶ / ログを開く", "Select failed job / open log"}},
+	}},
+	{logHelpTitle, []helpBinding{
+		{"j / k · gg / G", message{"ログを移動・先頭 / 末尾", "Scroll log · first / last"}},
+		{withCommand('z'), keymap.byAction['z'].description},
+		{"r", message{"ログを再取得", "Reload log"}},
 		{"[e / ]e", message{"ログの前・次のエラーへ", "Previous / next error in log"}},
 		{"/ · n / N", message{"ログを検索 / 次・前の一致", "Find in log / next or previous match"}},
 		{withCommand(sendCI), message{"失敗を指定したエージェントに共有", "Send failures to the configured agent"}},
@@ -98,12 +105,20 @@ func (a *app) helpRows(width int) []helpRow {
 	groups := a.keyboardHelp()
 	for _, group := range groups {
 		first := true
+		// The PR guide covers both panes. Resolve each section against the
+		// bindings used there, regardless of which pane opened help.
+		keys := a.scopeKeys()
+		if group.title == logHelpTitle {
+			keys = a.bind.logs
+		} else if !a.runs.open && a.jobLog != nil && !a.jobLog.repository {
+			keys = a.bind.prs
+		}
 		for _, binding := range group.bindings {
 			if a.bind.vim && binding.keys == "1–4" {
 				tab := a.bind.prs.label("gt")
 				binding.keys = "1" + tab + "–4" + tab
 			}
-			binding.keys = a.scopeKeys().help(binding.keys)
+			binding.keys = keys.help(binding.keys)
 			if !binding.matches(query) {
 				continue
 			}
@@ -265,7 +280,7 @@ var actionsHelp = []helpGroup{
 }
 
 var actionsLogHelp = []helpGroup{
-	{message{"ジョブログ", "Job log"}, []helpBinding{
+	{logHelpTitle, []helpBinding{
 		{": / Ctrl+P", message{"コマンドパレット", "Command palette"}},
 		{withCommand(sendCI), message{"失敗ログを指定先へ共有（auto 不可）", "Share failure with an explicit target (no auto)"}},
 		{"j / k · gg / G", message{"移動・先頭 / 末尾", "Scroll · first / last"}},

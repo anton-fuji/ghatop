@@ -62,9 +62,7 @@ func (a *app) handleKey(ctx context.Context, key rune, refresh func(bool), deliv
 			return false
 		}
 	case noPrompt:
-		// In replay, an unprefixed Space controls playback instead of starting a sequence.
-		if a.inReplay() && a.prefix == 0 && key == ' ' {
-			a.replayInput(key)
+		if a.inReplay() && a.replaySpace(key) {
 			return false
 		}
 		key = a.normalKey(key)
@@ -120,7 +118,8 @@ func (a *app) handleKey(ctx context.Context, key rune, refresh func(bool), deliv
 		return false
 	case key == jumpFile || key == compareLogs:
 		if a.jobLog == nil {
-			a.status = message{"失敗ログで使用 · 4 → Enter", "Open a log first · 4 → Enter"}
+			path := a.paletteShortcut('4') + " → Enter"
+			a.status = message{"失敗ログで使用 · " + path, "Open a log first · " + path}
 		} else if key == compareLogs {
 			a.toggleFailureDiff()
 		} else if a.jobLog.original == nil {

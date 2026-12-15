@@ -101,6 +101,8 @@ func (l *eventLoop) next(ctx context.Context, refreshTick, manualTick <-chan tim
 		manualTick = nil
 	}
 	select {
+	case <-a.replay.spaceTimeout:
+		a.finishReplaySpace()
 	case <-logTimeout:
 		a.finishLogChord()
 	case <-ctx.Done():
@@ -175,7 +177,7 @@ func (l *eventLoop) input(ctx context.Context, event term.Event) bool {
 	if l.handleInput(ctx, event) {
 		return true
 	}
-	if a.WatchCI > 0 && idle && wasRuns && a.runs.open && a.RefreshInterval > 0 {
+	if a.WatchCI > 0 && idle && wasRuns && a.runs.open && a.RefreshInterval > 0 && !a.lowQuota(now) {
 		a.refreshRuns(ctx)
 	}
 	if a.View.Source != "github" || a.WatchCI > 0 {
@@ -190,21 +192,21 @@ func (l *eventLoop) input(ctx context.Context, event term.Event) bool {
 		} else if a.pollInterval() > 0 {
 			a.poll.next = a.poll.limitedUntil
 		}
-	case !wasRuns && a.runs.open:
-		if a.runs.pending == nil && a.pollInterval() > 0 {
-			a.poll.next = now
-		}
 	case wasRuns && !a.runs.open:
 		a.poll.next = time.Time{}
-	case idle && a.pollInterval() > 0 && !a.loading && a.runs.pending == nil:
-		a.syncState.interval = a.pollInterval()
-		a.poll.next = now
+	case !wasRuns && a.runs.open, idle && !a.loading:
+		if a.runs.pending == nil {
+			a.resumeSync(now)
+		}
 	}
 	return false
 }
 
 func (l *eventLoop) handleInput(ctx context.Context, event term.Event) bool {
 	a := l.app
+	if event.Mouse.Kind != 0 || event.Paste != "" || event.PasteRejected {
+		a.replay.spaceTimeout = nil
+	}
 	if event.Paste != "" || event.PasteRejected {
 		a.cancelPointer()
 		a.paste(event)

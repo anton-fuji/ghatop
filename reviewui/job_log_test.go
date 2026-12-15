@@ -251,3 +251,46 @@ func TestRepositoryLogNavigation(t *testing.T) {
 		}
 	}
 }
+
+func TestCountedErrorJumpsConsumeCount(t *testing.T) {
+	a := demoDashboard(t, "en", 32, 12)
+	a.bind.vim = true
+	detailPress(t, a, "4gt\r")
+	v := a.jobLog
+	lines := make([]string, 30)
+	for _, i := range []int{3, 7, 11, 15, 19} {
+		lines[i] = "##[error] failure"
+	}
+	a.pages[v.key()] = pageData{log: review.JobLog{Lines: lines, FailedLine: 3}}
+	a.frame()
+	check := func(keys string, want int) {
+		t.Helper()
+		detailPress(t, a, keys)
+		if v.ErrorIndex != want || a.count != 0 || v.timeout != nil || v.bracketCount != 0 {
+			t.Fatalf("%q: index=%d count=%d pending=%d", keys, v.ErrorIndex, a.count, v.bracketCount)
+		}
+	}
+	check("2]e", 2)
+	top := v.Top
+	check("j", -1)
+	if v.Top != top+1 {
+		t.Fatalf("j moved %d rows", v.Top-top)
+	}
+	check("2[e", 0)
+	check("2[e", 3)
+	check("999999]e", 2)
+	check("3]\x1b", 2)
+	detailPress(t, a, "2[")
+	a.finishLogChord()
+	if a.count != 0 || v.bracketCount != 0 || v.timeout != nil {
+		t.Fatal("timeout retained count")
+	}
+	var err error
+	a.bind.logs, err = compileKeys(map[string]string{"next_error": "J", "previous_error": "K"}, logsNames)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check("2J", 4)
+	check("2K", 2)
+	check("2]e", 2)
+}

@@ -13,6 +13,7 @@ import (
 const logBodyTop = 5
 
 type jobLogView struct {
+	parentZoom zoomState
 	repository bool // A repository Actions run is independent of the selected PR.
 	original   *jobLogView
 	pr         review.PR
@@ -20,8 +21,9 @@ type jobLogView struct {
 	targets    []review.CIFailure
 	index      int
 	logview.Viewport
-	bracket rune
-	timeout <-chan time.Time
+	bracket      rune
+	bracketCount int
+	timeout      <-chan time.Time
 }
 
 func newJobLogView(targets []review.CIFailure, index int) *jobLogView {
@@ -30,8 +32,14 @@ func newJobLogView(targets []review.CIFailure, index int) *jobLogView {
 	return v
 }
 
+// Each log owns its zoom until it closes, including a nested comparison.
+func (a *app) enterLog(targets []review.CIFailure, index int) {
+	a.jobLog = newJobLogView(targets, index)
+	a.jobLog.parentZoom, a.zoom = a.zoom, zoomState{}
+}
+
 func (a *app) openRunLog(check review.Check) {
-	a.jobLog = newJobLogView([]review.CIFailure{{Check: check}}, 0)
+	a.enterLog([]review.CIFailure{{Check: check}}, 0)
 	a.jobLog.repository = true
 	a.runs.open = false
 	a.status = message{}
@@ -72,7 +80,7 @@ func (a *app) handleJobLogKey(key rune) {
 		key = 27
 	}
 	if key == previousError || key == nextError {
-		a.jumpError(key == previousError)
+		a.jumpError(key == previousError, 1)
 		return
 	}
 	if view.original != nil {
@@ -84,7 +92,7 @@ func (a *app) handleJobLogKey(key rune) {
 			return
 		}
 	}
-	if a.zoom.top == &view.Top && (key == 27 || key == 'r' || key == '[' || key == ']') {
+	if a.zoom.top == &view.Top && (key == 'r' || key == '[' || key == ']') {
 		a.zoom.top = nil
 	}
 	switch key {
@@ -92,7 +100,7 @@ func (a *app) handleJobLogKey(key rune) {
 		a.searchJobLog("")
 	case 27:
 		delete(a.pages, view.key())
-		a.jobLog = nil
+		a.jobLog, a.zoom = nil, view.parentZoom
 		if view.repository {
 			a.runs.open = true
 		}

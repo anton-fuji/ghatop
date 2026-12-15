@@ -212,6 +212,24 @@ func (a *app) reconcileSync(now time.Time) {
 	}
 }
 
+// Resuming from idle or closing a log normally refreshes immediately.
+// SAVER keeps its deadline, including after PAUSED cleared the timer.
+func (a *app) resumeSync(now time.Time) {
+	mode, d := a.displayMode(now)
+	if d == 0 {
+		return
+	}
+	a.syncState.interval = d
+	if mode == "SAVER" {
+		due := a.poll.lastAttempt.Add(d)
+		if due.After(a.poll.next) {
+			a.poll.next = due
+		}
+		return
+	}
+	a.poll.next = now
+}
+
 func (a *app) scheduleSync(now time.Time, err error) {
 	_, d := a.syncMode(now)
 	a.syncState.interval = d

@@ -152,7 +152,7 @@ func TestJSONJobLimit(t *testing.T) {
  */runs/11) echo '{"id":11,"conclusion":"failure"}' ;;
  */runs/11/jobs*) echo '{"total_count":101,"jobs":[`+strings.Join(jobs, ",")+`]}' ;;
  */jobs/*/logs) echo 'sample' ;;
- */jobs/*) echo '{"id":'"${2##*/}"',"run_id":11}' ;;
+ */jobs/*) echo '{"id":'"${2##*/}"',"run_id":11,"status":"completed","conclusion":"failure"}' ;;
  *) exit 1 ;;
  esac`)
 	for _, cmd := range []string{"failures", "logs"} {

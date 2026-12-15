@@ -266,17 +266,14 @@ func (a *app) drawHeader(c *screen.Canvas, count int) {
 	if count != len(a.prs) {
 		heading += fmt.Sprintf("/%d", len(a.prs))
 	}
-	limit := w - 4
 	if a.zoomList() && w < splitAt {
-		limit -= 4
-	}
-	c.Text(2, 1, limit, heading, style(ink, chrome, true))
-	if a.zoomList() && w < splitAt {
-		canvasLabel := "z ↙"
-		c.Text(w-5, 1, 3, canvasLabel, style(link, chrome, true))
-		a.mouse.add(w-5, 1, 3, 1, mouseTarget{key: 'z'})
+		restore := a.restoreLabel()
+		x := w - screen.TextWidth(restore) - 2
+		c.Text(2, 1, x-3, heading, style(ink, chrome, true))
+		a.drawRestore(c, restore, x, chrome)
 		return
 	}
+	c.Text(2, 1, w-4, heading, style(ink, chrome, true))
 	a.drawCICounts(c, w, screen.TextWidth(heading))
 	if a.dashboard() || a.zoomList() {
 		return
