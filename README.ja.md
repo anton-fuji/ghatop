@@ -148,6 +148,8 @@ ghatop failures --json
 | [Actions](docs/actions.ja.md) | 実行一覧、ジョブの操作、API の利用制限、接続のトラブル |
 | [PR のレビュー](docs/review.ja.md) | キーとマウスの操作、ログ、履歴、リプレイ |
 | [AI 連携](docs/agents.ja.md) | JSON 出力、通知、再送、[Herdr 連携](docs/integrations/herdr.ja.md) |
+| [キー設定](docs/configuration.ja.md#キーバインド) | Vim モードとキーの割り当て |
+| [CLI](docs/cli.ja.md) | 実行一覧の JSON 出力、失敗ログ、jq・fzf・less との連携 |
 | [設定](docs/configuration.ja.md) | 言語、配色、PR の概要に表示する項目 |
 | [開発](docs/development.ja.md) | テスト、ベンチマーク、ディレクトリ構成 |
 

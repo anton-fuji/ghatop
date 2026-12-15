@@ -35,6 +35,7 @@ func (a *app) drawDetail(c *screen.Canvas, x, y, w, height int) {
 		a.pane(c, x, y, w, a.tr("PR詳細", "PR details"), a.detailFocus)
 		return
 	}
+	a.local.hits = a.local.hits[:0]
 	header := 0
 	if !a.zoom.active {
 		header = a.drawPRHeader(c, x, y, w, height, pr)
@@ -107,7 +108,7 @@ func (a *app) drawDetailRows(c *screen.Canvas, x, y, w, height int, lines []deta
 			if line.changed && line.previous != "" && line.previous != mark && screen.TextWidth(line.text)+5 <= textWidth {
 				c.Text(start+2+textWidth-3, row, 3, line.previous+"→"+mark, style(color, bg, true))
 			}
-			c.Text(start+2, row, textWidth, line.text, style(line.fg, bg, line.bold || line.selected))
+			c.Text(start+2, row, textWidth, line.text, a.local.rowStyle(*top+i, style(line.fg, bg, line.bold || line.selected)))
 			if line.dependency != "" {
 				offset := screen.TextWidth(line.text) - screen.TextWidth(line.dependency)
 				c.Text(start+2+offset, row, textWidth-offset, line.dependency, style(muted, bg, false))

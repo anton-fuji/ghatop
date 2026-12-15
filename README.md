@@ -148,6 +148,8 @@ Try the [Codex](examples/agents/codex.md) and [Claude Code](examples/agents/clau
 | [Actions](docs/actions.md) | Runs, jobs, write operations, API limits and troubleshooting |
 | [PR review](docs/review.md) | Keys, mouse controls, logs, history and replay |
 | [AI agents](docs/agents.md) | JSON reports, notifications, retries and optional [Herdr support](docs/integrations/herdr.md) |
+| [Keybindings](docs/configuration.md#keybindings) | Vim counts and custom keys |
+| [CLI](docs/cli.md) | Run JSON, failed logs and pipes with jq, fzf and less |
 | [Configuration](docs/configuration.md) | Language, themes and PR overview fields |
 | [Development](docs/development.md) | Tests, benchmarks and project layout |
 

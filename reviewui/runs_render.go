@@ -3,6 +3,7 @@ package reviewui
 import (
 	"fmt"
 	"image"
+
 	"time"
 
 	"github.com/anton-fuji/ghatop/internal/actionsview"
@@ -16,8 +17,31 @@ const (
 	actionDateMin      = 47
 	actionEventOffset  = 43
 	actionBranchOffset = 60
-	actionWide         = 76
+	actionSHAOffset    = 69
+	actionSHAWidth     = 104
 )
+
+// Keep workflow identity visible before adding metadata. The event is also
+// available in the selected row's summary when there isn't a full column.
+type runColumns struct {
+	branch, event, sha int
+}
+
+func actionColumns(room int, jobs bool) runColumns {
+	if jobs {
+		return runColumns{}
+	}
+	switch {
+	case room >= actionSHAWidth:
+		return runColumns{branch: actionBranchOffset, event: actionEventOffset, sha: actionSHAOffset}
+	case room >= 92:
+		return runColumns{branch: actionBranchOffset, event: actionEventOffset}
+	case room >= 70:
+		return runColumns{branch: actionEventOffset}
+	default:
+		return runColumns{}
+	}
+}
 
 func (a *app) drawRuns(c *screen.Canvas) {
 	s := &a.runs
@@ -39,8 +63,11 @@ func (a *app) drawRuns(c *screen.Canvas) {
 		}
 		title += fmt.Sprintf(" %s/%d", position, count)
 	}
-	if s.Parent() != nil {
-		name := s.Parent().Name
+	if parent := s.Parent(); parent != nil {
+		name := parent.Name
+		if parent.Number > 0 {
+			name += fmt.Sprintf(" #%d", parent.Number)
+		}
 		limit := width - 6
 		if room >= actionDateMin {
 			limit = room - actionDateOffset - 2
@@ -51,6 +78,7 @@ func (a *app) drawRuns(c *screen.Canvas) {
 			title += " · " + screen.TailText(name, n)
 		}
 	}
+	cols := actionColumns(room, s.Parent() != nil)
 	drawPopupFrame(c, x, y, width, height, title, "")
 	clock := a.tr(" 所要時間 ", " Duration ")
 	if width >= 48 {
@@ -62,9 +90,14 @@ func (a *app) drawRuns(c *screen.Canvas) {
 		caption := func(offset int, label string) {
 			c.Text(right-offset-1, y, screen.TextWidth(label), label, style(muted, popupBG, false))
 		}
-		if room >= actionWide && s.Parent() == nil {
-			caption(actionBranchOffset, a.tr(" ブランチ ", " Branch "))
-			caption(actionEventOffset, a.tr(" イベント ", " Event "))
+		if cols.branch != 0 {
+			caption(cols.branch, a.tr(" ブランチ ", " Branch "))
+		}
+		if cols.event != 0 {
+			caption(cols.event, a.tr(" イベント ", " Event "))
+		}
+		if cols.sha != 0 {
+			caption(cols.sha, " SHA ")
 		}
 		caption(actionDateOffset, a.tr(" 開始 ", " Started "))
 	}
@@ -81,7 +114,7 @@ func (a *app) drawRuns(c *screen.Canvas) {
 			c.Fill(x+1, line, width-2, 1, style(ink, bg, false))
 			c.Text(x+1, line, 1, "▌", style(selectionMarker, bg, true))
 		}
-		a.drawActionRow(row, c, x+2, line, room, bg, selected, now)
+		a.drawActionRow(row, cols, c, x+2, line, room, bg, selected, now)
 	}
 	summary := s.summary(room)
 	tone := ink
@@ -90,6 +123,7 @@ func (a *app) drawRuns(c *screen.Canvas) {
 		if room < 22 {
 			summary = a.tr("要再選択 jk", "Gone · jk")
 		}
+		summary = a.bind.actions.hints(summary)
 		tone = yellow
 	}
 	c.Text(x+2, y+height-3, room, summary, style(tone, popupBG, true))
@@ -98,8 +132,9 @@ func (a *app) drawRuns(c *screen.Canvas) {
 	switch {
 	case s.Editing:
 		hint = a.tr("Enter 確定  Esc", "Enter Apply  Esc")
-	case a.prefix == ' ':
-		hint = a.spaceHints(room)
+	case a.status == themeLoadError:
+		hint = a.label(themeLoadError)
+		fg = red
 	case a.poll.limited(now):
 		hint = a.limitNotice(room, now)
 	case s.pending != nil:
@@ -115,7 +150,7 @@ func (a *app) drawRuns(c *screen.Canvas) {
 	if hint == "" {
 		a.drawActionHints(c, x+2, y+height-2, room)
 	} else {
-		c.Text(x+2, y+height-2, room, hint, style(fg, popupBG, true))
+		c.Text(x+2, y+height-2, room, a.bind.actions.hints(hint), style(fg, popupBG, true))
 	}
 	if s.op.stage != opClosed {
 		a.drawOperation(c)
@@ -127,7 +162,13 @@ func (a *app) drawActionHints(c *screen.Canvas, x, y, room int) {
 	if a.runs.Parent() != nil {
 		target = a.tr("ログ", "Log")
 	}
-	hint := "a " + a.tr("操作", "Manage") + "  jk  Enter " + target + a.tr("  / 検索  r 更新  o 開く  y コピー  ? ヘルプ  Esc 戻る", "  / Find  r Refresh  o Open  y Copy  ? Help  Esc Back")
+	open, back := "Enter", "Esc"
+	if len(a.bind.actions.labels) > 0 {
+		open += "/" + a.bind.actions.label("l")
+		back = a.bind.actions.label("h") + "/Esc"
+	}
+	hint := "a " + a.tr("操作", "Manage") + "  jk  " + open + " " + target + a.tr("  / 検索  r 更新  o 開く  y コピー  ? ヘルプ  ", "  / Find  r Refresh  o Open  y Copy  ? Help  ") + back + a.tr(" 戻る", " Back")
+	hint = a.bind.actions.hints(hint)
 	if screen.TextWidth(hint) <= room {
 		drawHintText(c, x, y, room, hint, popupBG, nil)
 		return
@@ -137,6 +178,7 @@ func (a *app) drawActionHints(c *screen.Canvas, x, y, room int) {
 	if room >= 36 {
 		prefix, suffix = "jk  Enter ", "  / a r o/y ? Esc"
 	}
+	prefix, suffix = a.bind.actions.hints(prefix), a.bind.actions.hints(suffix)
 	keys := style(keyHintFG, popupBG, true)
 	if screen.TextWidth(prefix+target+suffix) <= room {
 		c.Text(x, y, room, prefix, keys)
@@ -148,12 +190,12 @@ func (a *app) drawActionHints(c *screen.Canvas, x, y, room int) {
 	if room >= 22 {
 		hint = "jk Enter / a r ? Esc"
 	}
-	c.Text(x, y, room, hint, keys)
+	c.Text(x, y, room, a.bind.actions.hints(hint), keys)
 }
 
 func (s *runsState) summary(room int) string {
 	if s.Editing {
-		return "/" + screen.TailText(s.Query, room-2) + "▏"
+		return "/" + lineDisplay([]rune(s.Query), s.cursor, room-1, "▏")
 	}
 	row, ok := s.Selected()
 	if s.Query != "" {
@@ -186,13 +228,26 @@ func (s *runsState) summary(room int) string {
 	if row.Branch != "" && screen.TextWidth(summary)+5 <= room {
 		summary += " · " + row.Branch
 	}
-	if id := fmt.Sprintf(" · #%d", row.ID); screen.TextWidth(summary+id) <= room {
+	if sha := shortRunSHA(row.HeadSHA); sha != "" && room < actionSHAWidth && screen.TextWidth(summary)+3+len(sha) <= room {
+		summary += " · " + sha
+	}
+	if id := fmt.Sprintf(" · ID %d", row.ID); screen.TextWidth(summary+id) <= room {
 		summary += id
 	}
 	return summary
 }
 
-func (a *app) drawActionRow(row actionsview.Row, c *screen.Canvas, x, y, room, bg int, selected bool, now time.Time) {
+func shortRunSHA(sha string) string {
+	short := sha[:min(len(sha), 7)]
+	for _, ch := range short {
+		if !('0' <= ch && ch <= '9' || 'a' <= ch && ch <= 'f' || 'A' <= ch && ch <= 'F') {
+			return ""
+		}
+	}
+	return short
+}
+
+func (a *app) drawActionRow(row actionsview.Row, cols runColumns, c *screen.Canvas, x, y, room, bg int, selected bool, now time.Time) {
 	marker, fg := stateMark(row.State), stateColor(row.State)
 	if row.Conclusion == "skipped" || row.Conclusion == "cancelled" {
 		marker, fg = "−", muted
@@ -214,16 +269,49 @@ func (a *app) drawActionRow(row actionsview.Row, c *screen.Canvas, x, y, room, b
 		c.Text(x+room-actionDateOffset, y, actionDateWidth, a.actionAge(row.Started, now), style(metadata, bg, selected))
 		available = room - actionDateOffset - 4
 	}
-	if room >= actionWide && row.Event != "" {
-		available = room - actionBranchOffset - 4
-		c.Text(x+room-actionBranchOffset, y, 16, row.Branch, style(branchFG, bg, selected))
-		c.Text(x+room-actionEventOffset, y, 17, row.Event, style(metadata, bg, selected))
-	} else if row.Branch != "" && available >= screen.TextWidth(name)+6 {
-		offset := screen.TextWidth(name)
-		c.Text(x+2+offset, y, 3, " · ", style(metadata, bg, selected))
-		c.Text(x+5+offset, y, available-offset-3, row.Branch, style(branchFG, bg, selected))
+	if cols.branch != 0 {
+		available = room - cols.branch - 4
+		c.Text(x+room-cols.branch, y, 16, row.Branch, style(branchFG, bg, selected))
 	}
-	c.Text(x+2, y, available, name, style(title, bg, selected))
+	if cols.event != 0 {
+		c.Text(x+room-cols.event, y, 17, row.Event, style(metadata, bg, selected))
+	}
+	if cols.sha != 0 {
+		available = room - cols.sha - 4
+		c.Text(x+room-cols.sha, y, 7, shortRunSHA(row.HeadSHA), style(metadata, bg, selected))
+	}
+	x += 2
+	// Reserve the full run number, even when the workflow name is long.
+	number := ""
+	if row.Number > 0 {
+		number = fmt.Sprintf("#%d", row.Number)
+		if len(number)+4 > available {
+			number = ""
+		}
+	}
+	detail := row.Title
+	if detail == name {
+		detail = ""
+	}
+	limit := available
+	if number != "" {
+		limit -= len(number) + 1
+	}
+	if detail != "" && limit >= 14 {
+		limit = max(8, limit/3)
+	}
+	c.Text(x, y, limit, name, style(title, bg, selected))
+	used := min(limit, screen.TextWidth(name))
+	if number != "" {
+		c.Text(x+used+1, y, len(number), number, style(metadata, bg, selected))
+		used += len(number) + 1
+	}
+	if detail != "" && available-used >= 6 {
+		c.Text(x+used+2, y, available-used-2, detail, style(ink, bg, selected))
+	} else if detail == "" && cols.branch == 0 && row.Branch != "" && available-used >= 6 {
+		c.Text(x+used, y, 3, " · ", style(metadata, bg, selected))
+		c.Text(x+used+3, y, available-used-3, row.Branch, style(branchFG, bg, selected))
+	}
 }
 
 // Keep the PR switch visible even when no runs were returned.
@@ -233,8 +321,14 @@ func (a *app) drawActionsContext(c *screen.Canvas) {
 	text := "Actions"
 	var stamp string
 	if row, ok := a.runs.Selected(); ok {
-		id := fmt.Sprintf("#%d", row.ID)
-		text = id + " · " + row.Name
+		id := row.ID
+		if row.Number > 0 {
+			id = row.Number
+		}
+		text = fmt.Sprintf("#%d · %s", id, row.Name)
+		if row.Title != "" && row.Title != row.Name {
+			text = row.Title
+		}
 		if !row.Started.IsZero() {
 			layout := "2006/01/02 15:04:05"
 			if w < 60 {

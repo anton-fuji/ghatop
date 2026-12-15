@@ -147,22 +147,3 @@ var keymap = indexBindings(bindings)
 func shortcut(action rune) string    { return keymap.byAction[action].shortcut("+") }
 func helpKey(action rune) string     { return keymap.byAction[action].shortcut(" ") }
 func commandName(action rune) string { return ":" + keymap.byAction[action].name }
-
-func (a *app) normalKey(key rune) rune {
-	prefix := a.prefix
-	a.prefix = 0
-	if key == '?' {
-		return key
-	}
-	if prefix != 0 {
-		return keymap.byPrefix[prefix][key]
-	}
-	if key != 0 && keymap.byPrefix[key] != nil {
-		a.prefix = key
-		return 0
-	}
-	if action, ok := keymap.byPrefix[0][key]; ok {
-		return action
-	}
-	return key
-}

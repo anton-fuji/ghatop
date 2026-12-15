@@ -23,10 +23,14 @@ Run `ghatop demo --lang en` to try these keys without signing in to GitHub. On t
 | `gd` / `gf` | Compare logs / open the source location from a failed job log |
 | `ga` / `:radar` | Find jobs with inconsistent results |
 | `gh` / `gr` | Compare CI history / replay the selected run |
-| `/`, `n` / `N` | Find a PR and move between matches |
+| `/`, `n` / `N` | Search the current view and move between matches |
 | `:` / `Ctrl+P` | Command palette |
 | `Space l` | Switch Japanese and English |
 | `?` / `q` | Keyboard help / quit |
+
+`/` searches PRs in the list or overview, authors and messages in Conversation, the current filename and patch in Diff, and job names in Checks. Wrapped lines count once. Use `:noh` to clear the current search or `s` to search PRs from a detail view.
+
+Recall previous searches with `↑` / `↓`. Each view keeps up to 50 entries in memory until exit. Use `Ctrl+A` / `Ctrl+E` for start/end, `Ctrl+U` to delete to the start, `Ctrl+W` to delete a word and `Ctrl+H` for backspace. See [Vim mode and keybindings](configuration.md#keybindings).
 
 ### Open or copy a GitHub link
 

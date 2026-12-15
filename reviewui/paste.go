@@ -10,7 +10,7 @@ import (
 // Insert text only into the active editable field. Never replay a paste
 // through key bindings, even in a confirmation or a command palette.
 func (a *app) paste(event term.Event) {
-	a.prefix = 0
+	a.prefix, a.count = 0, 0
 	text := event.Paste
 	n := utf8.RuneCountInString(text)
 	switch {
@@ -18,7 +18,9 @@ func (a *app) paste(event term.Event) {
 		return
 	case a.helpOpen:
 		if a.helpSearch.editing && !event.PasteRejected && len(a.helpSearch.query)+n <= 500 {
-			a.helpSearch.query = append(a.helpSearch.query, []rune(text)...)
+			s := &a.helpSearch
+			s.query = slices.Insert(s.query, s.cursor, []rune(text)...)
+			s.cursor += n
 			a.helpTop = 0
 		}
 	case a.runs.open && a.prompt != commandPrompt:
@@ -35,10 +37,12 @@ func (a *app) paste(event term.Event) {
 				return
 			}
 			o.notice = ""
-			o.input = append(o.input, []rune(text)...)
+			o.input = slices.Insert(o.input, o.cursor, []rune(text)...)
+			o.cursor += n
 		case opClosed:
-			if s.Editing && !event.PasteRejected && len(s.Query)+len(text) <= 500 {
-				s.SetQuery(s.Query + text)
+			if s.Editing && !event.PasteRejected && len([]rune(s.Query))+n <= 500 {
+				s.SetQuery(string(slices.Insert([]rune(s.Query), s.cursor, []rune(text)...)))
+				s.cursor += n
 			}
 		}
 	case a.prompt != noPrompt:

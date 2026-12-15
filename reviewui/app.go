@@ -27,6 +27,12 @@ type Options struct {
 }
 
 type app struct {
+	bind          userKeys
+	count         int
+	pointerInput  bool
+	local         detailSearch
+	localPrompt   bool
+	history       searchHistories
 	canvas        *screen.Canvas // borrowed by draw until the next frame
 	activity      ciActivity
 	panel         activityPanel

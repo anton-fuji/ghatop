@@ -25,7 +25,8 @@ const usage = `Usage:
   ghatop github [options]     Alias with --scope requested by default
   ghatop demo [display options]
   ghatop doctor [--lang ja|en] [--repo OWNER/REPO] [--mouse=false]
-  ghatop status|failures|logs --json [options]
+  ghatop runs|status|failures --json [--run ID] [--repo OWNER/REPO]
+  ghatop logs (--failed | --job ID) [--run ID] [--json] [--repo OWNER/REPO]
   ghatop --version
 
 GitHub:    Open recent Actions runs for the checkout's GitHub origin.
@@ -91,8 +92,8 @@ func version() string {
 func run(args []string) error {
 	if len(args) > 0 {
 		switch args[0] {
-		case "status", "failures", "logs":
-			return runJSON(os.Stdout, args[0], args[1:])
+		case "runs", "status", "failures", "logs":
+			return runReportCommand(os.Stdout, args[0], args[1:])
 		case "doctor":
 			return runDoctor(os.Stdout, args[1:])
 		case "--version", "version":

@@ -19,12 +19,15 @@ func (a *app) logChord(key rune) bool {
 		before := v.bracket
 		v.bracket, v.timeout = 0, nil
 		if key == 'e' {
-			a.jumpError(before == '[')
+			if _, changed := a.bind.logs.keys[stroke{before, 'e'}]; !changed {
+				a.jumpError(before == '[')
+			}
 			return true
 		}
-		if key != 27 {
-			a.handleJobLogKey(before)
+		if key == 27 {
+			return true
 		}
+		a.handleJobLogKey(before)
 	}
 	if (key == '[' || key == ']') && a.prompt == noPrompt && !a.helpOpen && a.prefix == 0 {
 		v.bracket = key

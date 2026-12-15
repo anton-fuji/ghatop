@@ -12,6 +12,9 @@ func (a *app) canOpenJobLog() bool {
 
 func (a *app) hasCheckJobs() bool {
 	workflow, _, _, _, _ := a.displayWorkflow()
+	if a.local.query != "" {
+		return a.chosenCheckID(workflow) != ""
+	}
 	return len(a.checkJobs(workflow)) > 0
 }
 
@@ -45,10 +48,17 @@ func (a *app) checkJobs(workflow review.Workflow) []checkJob {
 }
 
 func (a *app) chosenCheckJob(jobs []checkJob) (int, int) {
-	if a.checkChoice != "" {
+	choice := a.checkChoice
+	if a.local.query != "" && a.canOpenJobLog() && a.jobLog == nil {
+		choice = a.local.failure
+		if choice == "" || a.local.index < 0 {
+			return -1, -1
+		}
+	}
+	if choice != "" {
 		for index, job := range jobs {
 			if member := slices.IndexFunc(job.failures, func(f review.CIFailure) bool {
-				return f.Key() == a.checkChoice
+				return f.Key() == choice
 			}); member >= 0 {
 				return index, member
 			}
@@ -59,7 +69,7 @@ func (a *app) chosenCheckJob(jobs []checkJob) (int, int) {
 }
 
 func (a *app) checkChoiceLost() bool {
-	if a.checkChoice == "" || a.runReplaced {
+	if a.checkChoice == "" || a.runReplaced || a.local.query != "" {
 		return false
 	}
 	workflow, _, _, _, _ := a.displayWorkflow()
@@ -93,6 +103,7 @@ func (a *app) moveCheckJob(key rune) {
 			index = 0
 		}
 	}
+	a.local = detailSearch{}
 	a.checkChoice = jobs[(index+step+len(jobs))%len(jobs)].failures[0].Key()
 	a.revealCheck = true
 	a.status = message{}
@@ -113,6 +124,9 @@ func (a *app) openJobLog() {
 	index, member := a.chosenCheckJob(jobs)
 	if index < 0 {
 		a.status = selectAnotherJob
+		if a.local.query != "" {
+			a.status = message{"該当する失敗ログなし", "No matching failure log"}
+		}
 		return
 	}
 	a.checkChoice = jobs[index].failures[member].Key()

@@ -55,6 +55,10 @@ type patchRow struct {
 }
 
 func patchRows(patch string, width int) ([]patchRow, int) {
+	return (&detailSearch{}).patchRows(patch, width)
+}
+
+func (s *detailSearch) patchRows(patch string, width int) ([]patchRow, int) {
 	lines, digits := parsePatch(patch)
 	both := width >= 2*digits+9
 	gutter := min(digits+1, max(0, width-4))
@@ -91,7 +95,9 @@ func patchRows(patch string, width int) ([]patchRow, int) {
 			}
 		}
 		if line.kind == '@' {
-			for i, text := range screen.WrapWords(line.text, width-2) {
+			parts := screen.WrapWords(line.text, width-2)
+			s.wrapped(len(rows), line.text, parts)
+			for i, text := range parts {
 				if i > 0 {
 					text = "↳ " + text
 				}
@@ -100,12 +106,16 @@ func patchRows(patch string, width int) ([]patchRow, int) {
 			continue
 		}
 		if line.kind == 0 {
-			for _, text := range screen.WrapText(line.text, width) {
+			parts := screen.WrapText(line.text, width)
+			s.wrapped(len(rows), line.text, parts)
+			for _, text := range parts {
 				rows = append(rows, patchRow{text: text, fg: fg, bg: bg})
 			}
 			continue
 		}
-		for i, text := range screen.WrapText(line.text, width-gutter-2) {
+		parts := screen.WrapText(line.text, width-gutter-2)
+		s.wrapped(len(rows), line.text, parts)
+		for i, text := range parts {
 			if i > 0 {
 				mark, numbers = "↳", ""
 			}
@@ -116,9 +126,14 @@ func patchRows(patch string, width int) ([]patchRow, int) {
 }
 
 func (a *app) drawPatch(c *screen.Canvas, x, y, w, h int, patch string) {
-	rows, gutter := patchRows(patch, w)
+	rows, gutter := a.local.patchRows(patch, w)
+	a.local.reveal(&a.fileTop, h, w)
 	a.fileTop = min(a.fileTop, max(0, len(rows)-h))
 	for i, row := range rows[a.fileTop:min(len(rows), a.fileTop+h)] {
+		if a.local.onRow(a.fileTop + i) {
+			row.bg = runSelectionBG
+			c.Text(x-1, y+i, 1, "›", style(selectionMarker, base, true))
+		}
 		c.Fill(x, y+i, w, 1, style(row.fg, row.bg, false))
 		if row.numbers != "" || row.mark != "" {
 			textColor := row.fg

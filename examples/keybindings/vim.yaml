@@ -1,0 +1,12 @@
+# Reference this file with keybindings.file in config.yaml.
+# Counts replace the single-digit PR tabs. Use 3gt for Diff and 4gt for Checks.
+preset: vim
+actions:
+  open: l
+  back: h
+  refresh: R
+logs:
+  next_error: J
+  previous_error: K
+prs:
+  graph: gx

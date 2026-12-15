@@ -109,6 +109,7 @@ func (a *app) frame() *screen.Canvas {
 		}
 	}
 	a.mouse.beginFrame()
+	a.mouse.footer = a.scopeKeys().click
 	a.replay.track = image.Rectangle{}
 	canvas := a.canvas
 	var cw, ch int
@@ -123,6 +124,9 @@ func (a *app) frame() *screen.Canvas {
 	if w < 22 || h < 9 {
 		canvas.Text(0, 0, w, a.tr("端末を広げてください", "Enlarge the terminal"), style(yellow, base, true))
 		return canvas
+	}
+	if a.prefix != 0 || a.count != 0 {
+		defer a.drawPending(canvas)
 	}
 	if a.runs.open {
 		a.drawHeader(canvas, 0)

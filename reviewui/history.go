@@ -204,6 +204,12 @@ func (a *app) drawHistory(c *screen.Canvas, x, y, w, h int, run review.Workflow)
 		stats = min(10, w-len(runs)-1)
 	}
 	capacity := h / stride
+	if a.local.query != "" {
+		for i, r := range rows {
+			a.local.add(i, r.Name, "")
+		}
+		a.local.reveal(&a.historyTop, capacity, w)
+	}
 	a.historyTop = min(a.historyTop, max(0, len(rows)-capacity))
 	c.Text(x+w+1, y, 1, scrollIndicator(a.historyTop, len(rows), capacity), style(link, base, true))
 	for i, row := range rows[a.historyTop:min(a.historyTop+capacity, len(rows))] {
@@ -216,7 +222,7 @@ func (a *app) drawHistory(c *screen.Canvas, x, y, w, h int, run review.Workflow)
 			name = "~ " + screen.TailText(row.Name, nameWidth-2)
 		}
 		rowY := y + i*stride
-		c.Text(x, rowY, nameWidth, name, style(ink, base, row.Failed > 0))
+		c.Text(x, rowY, nameWidth, name, a.local.rowStyle(a.historyTop+i, style(ink, base, row.Failed > 0)))
 		rowY += stride - 1
 		if showMarks {
 			drawMarks(c, chartX, rowY, gap, row.Results)

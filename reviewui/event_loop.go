@@ -215,7 +215,14 @@ func (l *eventLoop) handleInput(ctx context.Context, event term.Event) bool {
 		return true
 	}
 	if event.Mouse.Kind != 0 {
+		if (a.prefix != 0 || a.count != 0) && event.Mouse.Kind == term.MousePress {
+			a.count, a.prefix = 0, 0
+			return false
+		}
+		a.count = 0
 		key = a.mouseKey(event.Mouse, time.Now())
+		a.pointerInput = true
+		defer func() { a.pointerInput = false }()
 		if key == 0 {
 			return false
 		}

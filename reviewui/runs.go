@@ -3,7 +3,6 @@ package reviewui
 import (
 	"context"
 	"time"
-	"unicode"
 
 	"github.com/anton-fuji/ghatop/internal/actionsview"
 	"github.com/anton-fuji/ghatop/review"
@@ -11,6 +10,7 @@ import (
 
 type runsState struct {
 	actionsview.Model
+	cursor                  int
 	lastAttempt, retryAfter time.Time
 	op                      operation
 	open                    bool
@@ -80,22 +80,25 @@ func (a *app) acceptRuns(result actionsview.Result) {
 	}
 }
 
-func (s *runsState) searchKey(key rune) {
+func (a *app) searchKey(key rune) {
+	s := &a.runs
+	h := a.searchHistory()
 	switch key {
-	case 27, '\r', '\n':
-		s.EndSearch(key == 27)
-	case 21:
-		s.SetQuery("")
-	case 8, 127:
-		if s.Query != "" {
-			r := []rune(s.Query)
-			s.SetQuery(string(r[:len(r)-1]))
-		} else {
-			s.SetQuery("")
-		}
+	case 27:
+		s.EndSearch(true)
+	case '\r', '\n':
+		h.save(s.Query)
+		s.EndSearch(false)
 	default:
-		if unicode.IsPrint(key) && len(s.Query) < 500 {
-			s.SetQuery(s.Query + string(key))
+		if v, ok := h.recall(key, s.Query); ok {
+			s.SetQuery(v)
+			s.cursor = len([]rune(v))
+			return
+		}
+		text := []rune(s.Query)
+		editLine(&text, &s.cursor, key, 500)
+		if string(text) != s.Query {
+			s.SetQuery(string(text))
 		}
 	}
 }
@@ -107,7 +110,7 @@ func (a *app) runsKey(ctx context.Context, key rune) bool {
 		return false
 	}
 	if s.Editing {
-		s.searchKey(key)
+		a.searchKey(key)
 		return false
 	}
 	if a.prompt == commandPrompt {
@@ -116,10 +119,11 @@ func (a *app) runsKey(ctx context.Context, key rune) bool {
 		if !execute {
 			return false
 		}
-	} else if key != 27 {
-		key = a.normalKey(key)
 	} else {
-		a.prefix = 0
+		key = a.normalKey(key)
+		if key == 0 {
+			return false
+		}
 	}
 	row, selected := s.Selected()
 	switch key {
@@ -152,6 +156,8 @@ func (a *app) runsKey(ctx context.Context, key rune) bool {
 		return true
 	case '/':
 		s.BeginSearch()
+		s.cursor = len([]rune(s.Query))
+		a.searchHistory().offset = 0
 	case 27, 'h':
 		if key == 27 && s.Query != "" {
 			s.SetQuery("")

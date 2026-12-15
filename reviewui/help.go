@@ -40,7 +40,8 @@ var helpGroups = []helpGroup{
 		{"Ctrl+B / Ctrl+F", message{"1画面上 / 下へ", "Scroll one page up / down"}},
 	}},
 	{message{"PRを探す・読む", "Find and read PRs"}, []helpBinding{
-		{helpKey('/'), message{"番号・タイトル・作成者で検索", "Find by number, title, or author"}},
+		{"/", message{"一覧でPR検索、会話・差分・チェックでは本文検索", "Find PRs in list or search conversation, diff or jobs"}},
+		{"s", message{"PR番号・タイトル・作成者で検索", "Search PRs by number, title or author"}},
 		{"n / N · " + commandName(clearSearch), message{"次 / 前の検索結果。:noh で解除", "Next / previous match. :noh clears the search"}},
 		{helpKey('f') + " · " + helpKey('r'), message{"CIの絞り込み / 再取得", "Cycle the CI filter / refresh"}},
 		{helpKey('1') + "–" + helpKey('4'), message{"概要・会話・差分・チェック", "Overview, Conversation, Files, Checks"}},
@@ -63,7 +64,7 @@ var helpGroups = []helpGroup{
 		{"[e / ]e", message{"ログの前・次のエラーへ", "Previous / next error in log"}},
 		{"/ · n / N", message{"ログを検索 / 次・前の一致", "Find in log / next or previous match"}},
 		{withCommand(sendCI), message{"失敗を指定したエージェントに共有", "Send failures to the configured agent"}},
-		{"Esc", message{"ログや依存図から戻る", "Return from the log or graph"}},
+		{"h / Esc", message{"ログから戻る。図から結果へは Esc", "Back from log. Esc leaves graph"}},
 	}},
 	{message{"マウス", "Mouse"}, []helpBinding{
 		{"Click", message{"PR・タブ・失敗ジョブを選択", "Select a PR, tab or failed job"}},
@@ -94,15 +95,15 @@ func (a *app) helpRows(width int) []helpRow {
 	const keyColumn = 20
 	var rows []helpRow
 	query := strings.ToLower(strings.TrimSpace(string(a.helpSearch.query)))
-	groups := helpGroups
-	if a.runs.open {
-		groups = actionsHelp
-	} else if a.jobLog != nil && a.jobLog.repository {
-		groups = actionsLogHelp
-	}
+	groups := a.keyboardHelp()
 	for _, group := range groups {
 		first := true
 		for _, binding := range group.bindings {
+			if a.bind.vim && binding.keys == "1–4" {
+				tab := a.bind.prs.label("gt")
+				binding.keys = "1" + tab + "–4" + tab
+			}
+			binding.keys = a.scopeKeys().help(binding.keys)
 			if !binding.matches(query) {
 				continue
 			}
@@ -119,7 +120,7 @@ func (a *app) helpRows(width int) []helpRow {
 				gutter = screen.TextWidth(binding.keys) + 2
 				room = width - gutter
 			}
-			if room < 13 {
+			if room < 13 || screen.TextWidth(binding.keys) >= gutter {
 				for _, keys := range screen.WrapWords(binding.keys, width) {
 					rows = append(rows, helpRow{keys: keys})
 				}
@@ -242,13 +243,16 @@ func (a *app) drawHelp(c *screen.Canvas) {
 
 var actionsHelp = []helpGroup{
 	{message{"Actions", "Actions"}, []helpBinding{
+		{"h", message{"1階層戻る", "Go back one level"}},
 		{"Tab / :prs", message{"PR 画面へ移動", "Switch to pull requests"}},
 		{": / Ctrl+P", message{"コマンドパレット", "Command palette"}},
 		{"a", message{"再実行・キャンセル・手動実行", "Re-run, cancel or dispatch"}},
 		{"Enter / l", message{"実行 → ジョブ → ログ", "Run → jobs → log"}},
 		{"j / k · gg / G", message{"移動・先頭 / 末尾", "Move · first / last"}},
 		{"/", message{"名前・ブランチ・結果で検索", "Filter by name, branch or result"}},
-		{"branch:main", message{"ブランチで絞る", "Match a branch"}},
+		{"branch:main", message{"ブランチ名全体に一致", "Match a whole branch name"}},
+		{"branch:feature/*", message{"パターンで絞る", "Match a branch pattern"}},
+		{"#182 · sha:abc", message{"実行番号・SHAで検索", "Run number or SHA prefix"}},
 		{"workflow:ci", message{"ワークフロー名で絞る", "Match a workflow name"}},
 		{"status:failure", message{"失敗だけ表示。空白で条件を追加", "Failures only. Combine terms with spaces"}},
 		{"7m 32s", message{"完了したワークフローの所要時間は概算", "Completed workflow durations are estimates"}},
@@ -271,7 +275,7 @@ var actionsLogHelp = []helpGroup{
 		{"r", message{"ログを再取得", "Reload log"}},
 		{"o / y", message{"GitHubで開く / URLをコピー", "Open job on GitHub / copy URL"}},
 		{"z", message{"最大化・元に戻す", "Zoom / restore"}},
-		{"Esc", message{"ジョブ一覧へ戻る", "Return to jobs"}},
+		{"h / Esc", message{"ジョブ一覧へ戻る", "Return to jobs"}},
 		{"? / q", message{"ヘルプ / 終了", "Help / quit"}},
 	}},
 	syncHelp,

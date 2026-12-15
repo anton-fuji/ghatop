@@ -58,6 +58,12 @@ func (a *app) drawRadar(c *screen.Canvas, x, y, w, h int, rows []citrends.RadarR
 		h--
 	}
 	capacity := h / stride
+	if a.local.query != "" {
+		for i, r := range rows {
+			a.local.add(i, r.Name, "")
+		}
+		a.local.reveal(&a.historyTop, capacity, w)
+	}
 	a.historyTop = min(a.historyTop, max(0, len(rows)-capacity))
 	c.Text(x+w+1, y, 1, scrollIndicator(a.historyTop, len(rows), capacity), style(link, base, true))
 	for i, row := range rows[a.historyTop:min(len(rows), a.historyTop+capacity)] {
@@ -70,7 +76,7 @@ func (a *app) drawRadar(c *screen.Canvas, x, y, w, h int, rows []citrends.RadarR
 		}
 		label, tone := a.radarSignal(row)
 		if wide {
-			c.Text(x, line, passX-x-1, screen.TailText(row.Name, passX-x-1), style(ink, base, row.Signal() != citrends.NoSignal))
+			c.Text(x, line, passX-x-1, screen.TailText(row.Name, passX-x-1), a.local.rowStyle(a.historyTop+i, style(ink, base, row.Signal() != citrends.NoSignal)))
 			c.Text(passX, line, 4, rate, style(ink, base, true))
 			if showCount {
 				c.Text(passX+7, line, 4, samples, style(muted, base, false))
@@ -80,7 +86,7 @@ func (a *app) drawRadar(c *screen.Canvas, x, y, w, h int, rows []citrends.RadarR
 			c.Text(signalX, line, 14, label, style(tone, base, true))
 			continue
 		}
-		c.Text(x, line, w-5, screen.TailText(row.Name, w-5), style(ink, base, true))
+		c.Text(x, line, w-5, screen.TailText(row.Name, w-5), a.local.rowStyle(a.historyTop+i, style(ink, base, true)))
 		c.Text(x+w-4, line, 4, rate, style(ink, base, true))
 		if stride == 3 {
 			drawMarks(c, x, line+1, 1, row.Results)

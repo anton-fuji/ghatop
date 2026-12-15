@@ -45,6 +45,7 @@ var ansiColors = map[string]int{
 }
 
 type uiConfig struct {
+	keys userKeys
 	themeFile
 	mouse *bool
 }
@@ -120,8 +121,9 @@ func (opts *Options) ApplyStartupConfig() error {
 }
 
 type fileConfig struct {
-	Display displaySettings `yaml:",inline"`
-	Theme   struct {
+	Keybindings keyReference
+	Display     displaySettings `yaml:",inline"`
+	Theme       struct {
 		File   string
 		Base   string
 		Colors map[string]string
@@ -145,11 +147,13 @@ func readConfig(path string, skipTheme bool) (fileConfig, error) {
 		// A standalone theme replaces the entire configured theme, including
 		// any broken file references or mixed-in color overrides.
 		var input struct {
-			Display displaySettings `yaml:",inline"`
-			Theme   yaml.Node
+			Display     displaySettings `yaml:",inline"`
+			Theme       yaml.Node
+			Keybindings keyReference
 		}
 		err = decodeSingleYAML(file, &input)
 		config.Display = input.Display
+		config.Keybindings = input.Keybindings
 	} else {
 		err = decodeSingleYAML(file, &config)
 	}
@@ -182,10 +186,15 @@ func (files *themeFiles) load(configPath, overridePath string) (uiConfig, error)
 	if err != nil {
 		return uiConfig{}, err
 	}
+	files.configuredKeys = config.Keybindings
+	keys, err := files.loadKeys(configPath, config.Keybindings)
+	if err != nil {
+		return uiConfig{}, fmt.Errorf("config file %q, keybindings: %w", configPath, err)
+	}
 	if overridePath != "" {
 		files.theme = snapshotThemeFile(overridePath)
 		theme, err := loadThemeFile(overridePath)
-		return uiConfig{themeFile: theme, mouse: config.Display.Mouse}, err
+		return uiConfig{keys: keys, themeFile: theme, mouse: config.Display.Mouse}, err
 	}
 	inline, err := parseTheme(config.Theme.Base, config.Theme.Colors)
 	if err != nil {
@@ -193,7 +202,7 @@ func (files *themeFiles) load(configPath, overridePath string) (uiConfig, error)
 	}
 	path := config.Theme.File
 	if path == "" {
-		return uiConfig{themeFile: inline, mouse: config.Display.Mouse}, nil
+		return uiConfig{keys: keys, themeFile: inline, mouse: config.Display.Mouse}, nil
 	}
 	if !filepath.IsAbs(path) {
 		path = filepath.Join(filepath.Dir(configPath), path)
@@ -207,7 +216,7 @@ func (files *themeFiles) load(configPath, overridePath string) (uiConfig, error)
 		theme.Base = inline.Base
 	}
 	maps.Copy(theme.Colors, inline.Colors)
-	return uiConfig{themeFile: theme, mouse: config.Display.Mouse}, nil
+	return uiConfig{keys: keys, themeFile: theme, mouse: config.Display.Mouse}, nil
 }
 
 func loadThemeFile(path string) (themeFile, error) {

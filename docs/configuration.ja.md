@@ -24,6 +24,37 @@ sync:
 
 `mode` は `adaptive`（既定）、`fixed`（固定）、`manual`（手動）から選べます。`interval` は通常時の間隔で、最短は5秒です。自動調整中の CI 実行時は設定値と15秒の短い方を使い、操作がないときや API 残量が少ないときは間隔を延ばします。[更新モードとキー操作](actions.ja.md#更新間隔と-api-の残量)
 
+## キーバインド
+
+`~/.config/ghatop/config.yaml` に次の設定を追加します。`XDG_CONFIG_HOME` を指定している場合は、その配下の `ghatop/config.yaml` を使います。
+
+```yaml
+keybindings:
+  file: keybindings/vim.yaml
+```
+
+同じディレクトリの下に `keybindings/vim.yaml` を作り、[設定例](../examples/keybindings/vim.yaml)を保存します。単体ファイルでは `keybindings:` を付けません。
+
+```yaml
+preset: vim
+actions: {open: l, back: h, refresh: R}
+logs: {next_error: J, previous_error: K}
+prs: {graph: gx}
+```
+
+- `preset: vim` では `5j` で5行下、`10k` で10行上、`20G` で20行目に移動できます。PR のタブは `gt` / `gT` で切り替え、`3gt` で差分、`4gt` でチェックを開きます。`preset: default` または省略時には従来どおり数字だけでタブを開けます。
+- 相対パスの基準は `config.yaml` のあるディレクトリです。`config.yaml` の `keybindings.actions.refresh` などに直接書いた値は、参照先より優先します。保存後は約1秒で反映され、読み込みに失敗した場合は直前の設定を維持します。
+- キーは印字可能な半角 ASCII 1文字、`gx` や `Space+x` のような2キーの組み合わせから選べます。予約済みのキーや同一画面での重複はエラーになります。終了、外部アプリの起動、AI への送信、操作確定のキーは固定です。
+- `g`、`Space`、`Ctrl+W` を押すと、続けて押せるキーが表示されます。`Esc` で入力待ちを解除できます。Replay の `Space` は再生と停止に使います。
+
+| 設定先 | 割り当てられる操作 |
+| --- | --- |
+| `actions`, `logs`, `prs` | `up`, `down`, `first`, `last`, `back`, `find`, `refresh` |
+| `actions` | `open`, `manage` |
+| `logs`, `prs` | `next_match`, `previous_match`, `zoom` |
+| `logs` | `next_error`, `previous_error` |
+| `prs` | `open`, `filter`, `title`, `next_tab`, `previous_tab`, `graph`, `history`, `radar`, `replay` |
+
 ## 配色リファレンス
 
 起動時に `~/.config/ghatop/config.yaml` を読み込みます。`XDG_CONFIG_HOME` に絶対パスを指定している場合は、その配下の `ghatop/config.yaml` を使います。`theme.colors` に変えたい色を指定します。

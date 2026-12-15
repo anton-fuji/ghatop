@@ -143,6 +143,7 @@ func (a *app) drawStatusRows(c *screen.Canvas, status, keys string) {
 			hint = "z ↙"
 		}
 	}
+	hint = a.scopeKeys().hints(hint)
 	size := screen.TextWidth(hint)
 	hintX := w - size - 2
 	if available < size {

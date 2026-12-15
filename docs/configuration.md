@@ -24,6 +24,37 @@ sync:
 
 Choose `adaptive` (default), `fixed`, or `manual`. The normal interval must be at least 5 seconds. During active CI, adaptive mode uses the shorter of the configured interval and 15 seconds. It slows down when idle or low on quota. See [refresh controls](actions.md#refresh-and-api-quotas).
 
+## Keybindings
+
+Add this section to `~/.config/ghatop/config.yaml` or `$XDG_CONFIG_HOME/ghatop/config.yaml`.
+
+```yaml
+keybindings:
+  file: keybindings/vim.yaml
+```
+
+Save [the example](../examples/keybindings/vim.yaml) as `keybindings/vim.yaml` relative to the directory containing `config.yaml`. Omit the `keybindings:` wrapper in that file.
+
+```yaml
+preset: vim
+actions: {open: l, back: h, refresh: R}
+logs: {next_error: J, previous_error: K}
+prs: {graph: gx}
+```
+
+- With `preset: vim`, move with `5j`, `10k` or `20G`. Use `gt` / `gT` to switch PR tabs, `3gt` for the diff and `4gt` for checks. Omit the preset or set it to `default` to keep single-digit tabs.
+- Inline settings such as `keybindings.actions.refresh` override the referenced file. Changes take effect within about a second. Invalid edits keep the previous mappings active.
+- Choose a printable ASCII key or a two-key shortcut such as `gx` or `Space+x`. Reserved keys and duplicate mappings in a scope are rejected. Quitting, launching external applications, sending to agents and confirming operations keep their original keys.
+- Press `g`, `Space` or `Ctrl+W` to see available continuations. Press `Esc` to cancel. In Replay, `Space` controls playback.
+
+| Scope | Available actions |
+| --- | --- |
+| `actions`, `logs`, `prs` | `up`, `down`, `first`, `last`, `back`, `find`, `refresh` |
+| `actions` | `open`, `manage` |
+| `logs`, `prs` | `next_match`, `previous_match`, `zoom` |
+| `logs` | `next_error`, `previous_error` |
+| `prs` | `open`, `filter`, `title`, `next_tab`, `previous_tab`, `graph`, `history`, `radar`, `replay` |
+
 ## Theme reference
 
 ghatop reads `~/.config/ghatop/config.yaml` by default. If `XDG_CONFIG_HOME` is an absolute path, it reads `ghatop/config.yaml` under that directory. Set just the color roles you want to change.

@@ -27,6 +27,7 @@ func (a *app) matchesPR(pr review.PR) bool {
 }
 
 func (a *app) focusList() {
+	a.local = detailSearch{}
 	a.detailFocus = false
 	if a.tab == checksTab && a.checkView == historyPane {
 		a.checkView = summaryPane

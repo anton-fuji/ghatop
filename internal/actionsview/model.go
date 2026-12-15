@@ -3,7 +3,9 @@
 package actionsview
 
 import (
+	"path"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -17,7 +19,8 @@ type Model struct {
 }
 
 type Row struct {
-	WorkflowID, ID                          int64
+	WorkflowID, ID, Number                  int64
+	Title, HeadSHA                          string
 	Attempt                                 int
 	Name, Branch, Event, Status, Conclusion string
 	Created, Started                        time.Time
@@ -136,6 +139,11 @@ func (row Row) matches(terms []string) bool {
 	name, branch := strings.ToLower(row.Name), strings.ToLower(row.Branch)
 	status := strings.ToLower(result + " " + actionAliases[result])
 	event := strings.ToLower(row.Event)
+	title, sha := strings.ToLower(row.Title), strings.ToLower(row.HeadSHA)
+	var number string
+	if row.Number > 0 {
+		number = strconv.FormatInt(row.Number, 10)
+	}
 	for _, term := range terms {
 		field, value, qualified := strings.Cut(term, ":")
 		if !qualified {
@@ -147,7 +155,21 @@ func (row Row) matches(terms []string) bool {
 				return false
 			}
 		case "branch":
-			if !strings.Contains(branch, value) {
+			// A qualified branch must match the whole ref. Keep unqualified
+			// words fuzzy so "main" still finds "main-old".
+			if match, _ := path.Match(value, row.Branch); row.Branch == "" || !match {
+				return false
+			}
+		case "title":
+			if !strings.Contains(title, value) {
+				return false
+			}
+		case "sha":
+			if sha == "" || !strings.HasPrefix(sha, value) {
+				return false
+			}
+		case "run":
+			if number == "" || number != strings.TrimPrefix(value, "#") {
 				return false
 			}
 		case "status":
@@ -155,7 +177,15 @@ func (row Row) matches(terms []string) bool {
 				return false
 			}
 		default:
-			if !strings.Contains(name, term) && !strings.Contains(branch, term) && !strings.Contains(status, term) && !strings.Contains(event, term) {
+			if strings.HasPrefix(term, "#") && number != "" {
+				if term[1:] != number {
+					return false
+				}
+				continue
+			}
+			if !strings.Contains(name, term) && !strings.Contains(branch, term) &&
+				!strings.Contains(status, term) && !strings.Contains(event, term) &&
+				!strings.Contains(title, term) && !strings.Contains(sha, term) && !strings.Contains(number, term) {
 				return false
 			}
 		}
@@ -166,7 +196,15 @@ func (row Row) matches(terms []string) bool {
 // A refresh may hide a row through a changed conclusion or the 30-run limit.
 // Never silently retarget an action to the replacement row.
 func (l *list) filter(id int64, refresh bool) {
-	terms := strings.Fields(strings.ToLower(l.Query))
+	terms := strings.Fields(l.Query)
+	for i, t := range terms {
+		// Qualified refs follow Git's case-sensitive naming. Free text remains fuzzy.
+		if field, value, ok := strings.Cut(t, ":"); ok && strings.EqualFold(field, "branch") {
+			terms[i] = "branch:" + value
+		} else {
+			terms[i] = strings.ToLower(t)
+		}
+	}
 	l.Rows = l.Rows[:0]
 	l.Index = 0
 	found := false
@@ -189,6 +227,7 @@ func runRow(r review.RepositoryRun) Row {
 	return Row{
 		ID: r.ID, WorkflowID: r.WorkflowID, Attempt: r.Attempt,
 		Name: r.Name, Branch: r.Branch, Event: r.Event,
+		Title: r.Title, Number: r.Number, HeadSHA: r.HeadSHA,
 		Status: r.Status, Conclusion: r.Conclusion,
 		Created: r.Created, Started: r.Started, Duration: r.Duration, State: r.State(),
 	}

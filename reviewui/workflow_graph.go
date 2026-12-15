@@ -21,6 +21,12 @@ func (a *app) drawWorkflow(c *screen.Canvas, x, y, width, height int, workflow r
 	}
 	if workflow.HasGraph {
 		if layout, ok := workflowgraph.Build(workflow.Jobs, width-4, area); ok {
+			if a.local.query != "" {
+				for _, job := range workflow.Jobs {
+					a.local.add(layout.Positions[job.ID].Y, job.Name, job.ID)
+				}
+				a.revealSearchJob(workflow, &a.graphTop, area, width)
+			}
 			selected := a.chosenCheckID(workflow)
 			if pos, ok := layout.Positions[selected]; a.revealCheck && ok {
 				revealRow(&a.graphTop, pos.Y, area)
@@ -53,10 +59,10 @@ func (a *app) drawCompactWorkflow(c *screen.Canvas, x, y, width, height int, wor
 		running  bool
 	}
 	var rows []row
-	selected := a.chosenCheckID(workflow)
 	for _, job := range jobs {
+		a.local.add(len(rows), job.Name, job.ID)
 		mark, color := jobMark(job)
-		rows = append(rows, row{running: a.runningJob(job), changed: a.jobChanged(job), id: job.ID, name: job.Name, mark: mark, color: color, selected: selected != "" && job.ID == selected})
+		rows = append(rows, row{running: a.runningJob(job), changed: a.jobChanged(job), id: job.ID, name: job.Name, mark: mark, color: color})
 		for _, need := range job.Needs {
 			name := names[need]
 			if name == "" {
@@ -67,6 +73,13 @@ func (a *app) drawCompactWorkflow(c *screen.Canvas, x, y, width, height int, wor
 	}
 	if len(rows) == 0 || height < 1 {
 		return ""
+	}
+	if a.local.query != "" {
+		a.revealSearchJob(workflow, &a.graphTop, height, width)
+	}
+	selected := a.chosenCheckID(workflow)
+	for i := range rows {
+		rows[i].selected = selected != "" && rows[i].id == selected
 	}
 	if a.revealCheck {
 		if index := slices.IndexFunc(rows, func(row row) bool { return row.selected }); index >= 0 {
@@ -113,7 +126,7 @@ func (a *app) drawCompactWorkflow(c *screen.Canvas, x, y, width, height int, wor
 		if row.owner.ID != "" {
 			fg = muted
 		}
-		c.Text(x+2, y+i, width-2, row.name, style(fg, bg, row.selected))
+		c.Text(x+2, y+i, width-2, row.name, a.local.rowStyle(a.graphTop+i, style(fg, bg, row.selected)))
 	}
 	return scrollIndicator(a.graphTop, len(rows), height)
 }
@@ -148,6 +161,12 @@ func (a *app) drawGraph(c *screen.Canvas, x, y, height, top int, jobs []review.J
 			mark = a.motion.spinner()
 		}
 		focused := selected != "" && job.ID == selected
+		nameStyle := func(bg int) screen.Style {
+			if a.local.onJob(job.ID) {
+				return style(ink, runSelectionBG, true)
+			}
+			return style(ink, bg, true)
+		}
 		if !layout.Framed {
 			if row >= 0 && row < height {
 				bg := chrome
@@ -162,7 +181,7 @@ func (a *app) drawGraph(c *screen.Canvas, x, y, height, top int, jobs []review.J
 				if a.jobChanged(job) {
 					c.Text(col+2, y+row, 1, "✦", style(yellow, bg, true))
 				}
-				c.Text(col+3, y+row, layout.Box-4, job.Name, style(ink, bg, true))
+				c.Text(col+3, y+row, layout.Box-4, job.Name, nameStyle(bg))
 			}
 			continue
 		}
@@ -207,7 +226,7 @@ func (a *app) drawGraph(c *screen.Canvas, x, y, height, top int, jobs []review.J
 			if focused && a.jobChanged(job) {
 				nameWidth--
 			}
-			c.Text(col+3, y+row, nameWidth, screen.TailText(job.Name, nameWidth), style(ink, bg, true))
+			c.Text(col+3, y+row, nameWidth, screen.TailText(job.Name, nameWidth), nameStyle(bg))
 		}
 	}
 }

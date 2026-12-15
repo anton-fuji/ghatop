@@ -33,6 +33,10 @@ Press `Esc` to clear a filter or go back, and `?` for controls on the current sc
 
 On wider screens, **Started** shows how long ago each run or job began. The footer shows the selected start time in local time. **Duration** uses units such as `7m 32s`. A clock (`◷`) marks a running timer. For completed workflows, ghatop estimates duration from the start time to the last update. Job durations use start and completion times, excluding queue time. A dash (`—`) indicates missing timing data or a job that hasn't started.
 
+Use `l` to descend from a run to jobs and then logs. Use `h` to go back one level. Wider lists include the run number, title and short SHA. A number such as `#182` is local to a workflow. Use the run ID for CLI commands.
+
+`branch:main` matches the whole case-sensitive branch name. In `branch:feature/*`, the wildcard stops at a slash. Plain keywords use case-insensitive substring matching. Try `title:fix`, `sha:a34f812` or `#182` to match a title, SHA prefix or run number.
+
 ## Manage Actions
 
 1. Select a run in `:runs` and press `a`. Depending on its state, you can rerun failed jobs, rerun all jobs, cancel a run or dispatch the selected workflow. For a single job, press `a` in the job list. Reruns include dependent jobs.

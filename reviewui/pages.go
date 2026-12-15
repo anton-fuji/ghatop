@@ -63,6 +63,7 @@ func (a *app) openTab(tab pageTab) {
 		return
 	}
 	a.replay = replayState{}
+	a.local = detailSearch{}
 	a.tab = tab
 	if tab == checksTab {
 		a.chooseInitialWorkflow()
@@ -77,10 +78,12 @@ func (a *app) showChecks(view checkPane) {
 	}
 	a.replay = replayState{}
 	a.chooseInitialWorkflow()
+	a.local = detailSearch{}
 	a.tab, a.checkView = checksTab, view
 }
 
 func (a *app) resetPagePositions() {
+	a.local = detailSearch{}
 	a.replay = replayState{}
 	a.workflowIndex, a.graphTop, a.checksTop = 0, 0, 0
 	a.runReplaced = false
@@ -161,6 +164,7 @@ func (a *app) cycleFile(key rune) {
 	if key == '[' {
 		step = count - 1
 	}
+	a.local = detailSearch{}
 	a.fileIndex = (a.fileIndex + step) % count
 	a.fileTop = 0
 }

@@ -13,7 +13,7 @@ func TestSearchAndRefresh(t *testing.T) {
 	m.Apply(Result{Runs: []review.RepositoryRun{a, b}})
 	m.Move(1)
 	m.BeginSearch()
-	m.SetQuery("workflow:ci branch:Main status:失敗")
+	m.SetQuery("workflow:ci branch:main status:失敗")
 	if row, ok := m.Selected(); !ok || row.ID != 1 || m.Running() {
 		t.Fatal("unexpected match")
 	}
@@ -57,5 +57,41 @@ func TestParentRefresh(t *testing.T) {
 	m.SetQuery("")
 	if row, ok := m.Selected(); !ok || row.Attempt != 2 || m.Running() {
 		t.Fatal("filter reverted parent")
+	}
+}
+
+func TestRunFiltersMatchTheIntendedRun(t *testing.T) {
+	var m Model
+	m.Apply(Result{Runs: []review.RepositoryRun{
+		{ID: 100, Number: 1821, Name: "CI", Title: "Add examples", Branch: "main-old", Conclusion: "failure"},
+		{ID: 101, Number: 182, Name: "CI", Title: "Fix: handle empty response", HeadSHA: "a34f812bc", Branch: "main", Conclusion: "failure"},
+		{ID: 102, Number: 183, Name: "CI", Title: "日本語を追加", Branch: "domain", Conclusion: "failure"},
+		{ID: 103, Number: 184, Name: "CI", Title: "Fix drift", Branch: "feature/sync", Conclusion: "success"},
+		{ID: 104, Number: 185, Name: "CI", Branch: "feature/api/docs", Conclusion: "failure"},
+		{ID: 105, Branch: "Main", Conclusion: "failure"},
+	}})
+	for _, tc := range []struct {
+		query string
+		count int
+		first int64
+	}{
+		{"branch:main status:failure", 1, 101},
+		{"BRANCH:Main", 1, 105}, {"branch:MAIN", 0, 0}, {"main", 4, 100},
+		{"branch:feature/*", 1, 103},
+		{"branch:feature/*/*", 1, 104},
+		{"branch:feature/[", 0, 0},
+		{"workflow:ci title:empty sha:A34F812", 1, 101},
+		{"FIX", 2, 101},
+		{"日本語", 1, 102},
+		{"run:182", 1, 101},
+		{"#182", 1, 101},
+		{"182", 2, 100},
+		{"a34f812", 1, 101},
+		{"sha:812bc", 0, 0},
+	} {
+		m.SetQuery(tc.query)
+		if len(m.Rows) != tc.count || tc.count > 0 && m.Rows[0].ID != tc.first {
+			t.Errorf("%q: matched %+v", tc.query, m.Rows)
+		}
 	}
 }

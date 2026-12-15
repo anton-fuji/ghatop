@@ -33,7 +33,9 @@ func (a *app) drawFooter(c *screen.Canvas) {
 func (a *app) drawPrompt(c *screen.Canvas, y, w int) {
 	c.Fill(0, y, w, 2, style(ink, chrome, false))
 	caption := a.tr("PRを検索  #番号・タイトル・作成者", "Find PRs  #number, title, author")
-	if a.prompt == logSearchPrompt {
+	if a.prompt == searchPrompt && a.localPrompt {
+		caption = a.localSearchCaption()
+	} else if a.prompt == logSearchPrompt {
 		caption = a.tr("ログ内検索  Enter 検索", "Find in log  Enter Find")
 	}
 	x := a.drawMode(c, y, w-4-screen.TextWidth(caption))
@@ -48,18 +50,6 @@ func (a *app) footerStatus(w int) string {
 		status = a.deliveryNotice()
 	}
 	switch {
-	case a.jobLog != nil && a.jobLog.repository && a.prefix == 'g':
-		status = a.label(hint(shortcut(term.Home), "先頭", "top"))
-	case a.prefix == 'g':
-		status = a.joinHints("   ",
-			hint(shortcut(term.Home), "先頭", "top"),
-			hint(shortcut(nextPageTab), "次のタブ", "next tab"), hint(shortcut(previousPageTab), "前のタブ", "previous tab"),
-			hint(shortcut(toggleGraph), "フロー", "graph"), hint(shortcut(toggleReplay), "再生", "replay"), historyHint,
-		)
-	case a.prefix == ' ':
-		status = a.spaceHints(w - 4)
-	case a.prefix == 23:
-		status = a.tr("Ctrl+W + h 一覧   l 詳細   w 切替", "Ctrl+W + h list   l details   w switch")
 	case a.poll.limited(time.Now()):
 		status = a.limitNotice(w, time.Now())
 	case !a.retry.due.IsZero():
@@ -80,28 +70,15 @@ func (a *app) footerStatus(w int) string {
 		status = hint
 	case a.jobLog == nil && a.detailFocus && a.tab == checksTab && a.runReplaced:
 		status = a.tr("元の実行が一覧にありません · 4 または [ ] で選択", "Previous run unavailable · select with 4 or [ ]")
-	case a.jobLog == nil && a.query != "" && status == "":
+	case a.localSearchEnabled() && a.local.query != "" && status == "":
+		status = a.localSearchStatus()
+	case !a.localSearchEnabled() && a.jobLog == nil && a.query != "" && status == "":
 		status = a.tr("全CI状態を検索中  :noh 解除", "Searching all CI states  :noh clear")
 	}
 	if status == "" {
 		status = a.refreshStatus(w)
 	}
 	return status
-}
-
-func (a *app) spaceHints(room int) string {
-	entries := []message{hint(shortcut(toggleSync), "自動更新", "Sync")}
-	if !a.runs.open && (a.jobLog == nil || !a.jobLog.repository || a.canSendRunLog()) {
-		entries = append(entries, shareHint)
-	}
-	entries = append(entries, hint(shortcut(toggleLanguage), "言語", "Lang"))
-	if full := a.hints(entries...); screen.TextWidth(full) <= room {
-		return full
-	}
-	for i, entry := range entries {
-		entries[i] = message{strings.TrimPrefix(entry.ja, "Space+"), strings.TrimPrefix(entry.en, "Space+")}
-	}
-	return a.hints(entries...)
 }
 
 // Keep display keys and click targets in sync. These labels are built once,
@@ -147,6 +124,17 @@ func (a *app) joinHints(separator string, labels ...message) string {
 }
 
 func (a *app) footerHints(w int) string {
+	keys := a.baseHints(w)
+	if a.localSearchEnabled() && screen.TextWidth(keys)+9 <= w-4 {
+		keys += "  / n/N"
+	}
+	if a.titleOpen {
+		return keys
+	}
+	return a.scopeKeys().hints(keys)
+}
+
+func (a *app) baseHints(w int) string {
 	switch {
 	case a.jobLog != nil:
 		return a.jobLogHints(w)
@@ -307,24 +295,5 @@ func drawHintText(c *screen.Canvas, x, y, width int, hints string, bg int, mouse
 }
 
 func (a *app) promptDisplay(width int) string {
-	// Leave room for the visible insertion marker even when editing a long prompt.
-	start, used := a.cursor, 1
-	for start > 0 {
-		next := screen.DefaultWidth(string(a.input[start-1]))
-		if used+next > width {
-			break
-		}
-		start--
-		used += next
-	}
-	suffix, used := a.cursor, used
-	for suffix < len(a.input) {
-		next := screen.DefaultWidth(string(a.input[suffix]))
-		if used+next > width {
-			break
-		}
-		suffix++
-		used += next
-	}
-	return string(a.input[start:a.cursor]) + "│" + string(a.input[a.cursor:suffix])
+	return lineDisplay(a.input, a.cursor, width, "│")
 }

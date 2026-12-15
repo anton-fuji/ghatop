@@ -148,6 +148,13 @@ func (a *app) jobLogHints(width int) string {
 
 func (a *app) handleJobLogKey(key rune) {
 	view := a.jobLog
+	if key == 'h' {
+		key = 27
+	}
+	if key == previousError || key == nextError {
+		a.jumpError(key == previousError)
+		return
+	}
 	if view.original != nil {
 		switch key {
 		case 27:
@@ -161,6 +168,8 @@ func (a *app) handleJobLogKey(key rune) {
 		a.zoom.top = nil
 	}
 	switch key {
+	case clearSearch:
+		a.searchJobLog("")
 	case 27:
 		delete(a.pages, view.key())
 		a.jobLog = nil

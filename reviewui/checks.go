@@ -68,6 +68,7 @@ func (a *app) cycleWorkflow(key rune) {
 		change = count - 1
 	}
 	a.replay = replayState{}
+	a.local = detailSearch{}
 	a.workflowIndex = (index + change) % count
 	a.historyTop = 0
 	a.graphTop, a.checksTop = 0, 0
@@ -146,6 +147,21 @@ func (a *app) drawChecks(c *screen.Canvas, x, y, width, height int) {
 	default:
 		top := &a.checksTop
 		lines := a.checkLines(workflow, width-4)
+		if a.local.query != "" {
+			a.revealSearchJob(workflow, top, height-1, width)
+		}
+		selected := a.chosenCheckID(workflow)
+		if selected != "" {
+			for i := range lines {
+				if lines[i].jobID == selected {
+					lines[i].selected = true
+					if a.detailFocus {
+						lines[i].action = a.label(openLogHint)
+					}
+					break
+				}
+			}
+		}
 		if a.revealCheck {
 			if row := slices.IndexFunc(lines, func(line detailLine) bool { return line.selected }); row >= 0 {
 				revealRow(top, row, height-1)
@@ -195,16 +211,12 @@ func (a *app) checkLines(workflow review.Workflow, width int) []detailLine {
 	}
 
 	lines := []detailLine{{text: a.workflowSummary(jobs, width), fg: muted}}
-	selected := a.chosenCheckID(workflow)
 	for _, job := range jobs {
+		a.local.add(len(lines), job.Name, job.ID)
 		line := detailLine{
 			jobID: job.ID, text: job.Name, fg: ink, bold: job.State == review.Failing,
 			mark: job.State, outcome: job.Outcome, job: true, changed: a.jobChanged(job),
 			running: a.runningJob(job), previous: a.previousMark(job),
-			selected: selected != "" && job.ID == selected,
-		}
-		if line.selected && a.detailFocus {
-			line.action = a.label(openLogHint)
 		}
 		deps := dependencyNames(job.Needs, names)
 		if len(deps) == 0 {

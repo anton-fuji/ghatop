@@ -20,7 +20,7 @@ func jsonFixture(t *testing.T) string {
 	doctorFake(t, dir, "gh", `
  echo "$*" >> "$DOCTOR_FIXTURE/calls"
  [ "$GH_PROMPT_DISABLED" = 1 ] && [ "$1" = api ] && [ "$#" -le 3 ] || exit 1
- run='{"id":11,"workflow_id":7,"name":"CI","head_branch":"main","head_sha":"deadbeef","event":"push","run_attempt":2,"status":"completed","conclusion":"failure"}'
+ run='{"id":11,"workflow_id":7,"name":"CI","run_number":36,"display_title":"Fix cache","run_started_at":"2026-04-04T12:00:00Z","updated_at":"2026-04-04T12:01:00Z","head_branch":"main","head_sha":"deadbeef","event":"push","run_attempt":2,"status":"completed","conclusion":"failure"}'
  failed='{"id":101,"run_id":11,"run_attempt":2,"name":"テスト","status":"completed","conclusion":"failure","steps":[{"name":"Test","number":1,"conclusion":"failure"}]}'
  passed='{"id":102,"run_id":11,"run_attempt":2,"name":"lint","status":"completed","conclusion":"success"}'
  case "$2" in
@@ -39,7 +39,7 @@ func jsonFixture(t *testing.T) string {
 func jsonCommand(t *testing.T, cmd string, args ...string) actionsReport {
 	t.Helper()
 	var out strings.Builder
-	if err := runJSON(&out, cmd, append([]string{"--json"}, args...)); err != nil {
+	if err := runReportCommand(&out, cmd, append([]string{"--json"}, args...)); err != nil {
 		t.Fatal(err)
 	}
 	var result actionsReport
@@ -92,7 +92,7 @@ func TestJSONExplicitLogs(t *testing.T) {
 		t.Fatal(job)
 	}
 	var out strings.Builder
-	if err := runJSON(&out, "logs", []string{"--json", "--job", "101", "--run", "12"}); err == nil || out.Len() != 0 {
+	if err := runReportCommand(&out, "logs", []string{"--json", "--job", "101", "--run", "12"}); err == nil || out.Len() != 0 {
 		t.Fatal("mismatched job returned logs")
 	}
 	calls, err := os.ReadFile(path)
@@ -109,19 +109,19 @@ func TestJSONValidation(t *testing.T) {
 		{"status", "--json", "--repo", "../../../secret"}, {"failures", "--json", "stray"},
 	} {
 		var out strings.Builder
-		if err := runJSON(&out, args[0], args[1:]); err == nil || out.Len() != 0 {
+		if err := runReportCommand(&out, args[0], args[1:]); err == nil || out.Len() != 0 {
 			t.Fatalf("accepted %v", args)
 		}
 	}
 	var out strings.Builder
-	if err := runJSON(&out, "logs", []string{"--help"}); err != nil || !strings.Contains(out.String(), "--failed") {
+	if err := runReportCommand(&out, "logs", []string{"--help"}); err != nil || !strings.Contains(out.String(), "--failed") {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatal("invalid arguments or help invoked git/gh")
 	}
 	out.Reset()
-	if err := runJSON(&out, "status", []string{"--json", "--run", "77"}); err == nil || strings.Contains(err.Error(), "private token") || out.Len() != 0 {
+	if err := runReportCommand(&out, "status", []string{"--json", "--run", "77"}); err == nil || strings.Contains(err.Error(), "private token") || out.Len() != 0 {
 		t.Fatal("github error leaked to report")
 	}
 }

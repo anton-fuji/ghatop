@@ -17,8 +17,7 @@ func LoadRepositoryRun(ctx context.Context, view View, runID int64) (RepositoryR
 	if run.ID != runID {
 		return RepositoryRun{}, fmt.Errorf("%w: run ID mismatch", ErrActionChanged)
 	}
-	run.Name = cleanRunLabel(run.Name)
-	run.Branch = cleanRunLabel(run.Branch)
+	run.cleanLabels()
 	return run, nil
 }
 

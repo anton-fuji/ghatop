@@ -35,11 +35,24 @@ func (a *app) paletteMatches(query string) []binding {
 		return matchCommands(commands, query, a.View.Locale)
 	}
 	if a.jobLog == nil {
+		if a.localSearchEnabled() {
+			commands := slices.Clone(keymap.commands)
+			for i, c := range commands {
+				switch c.action {
+				case '/':
+					label := a.localSearchCaption()
+					commands[i].description = message{label, label}
+				case clearSearch:
+					commands[i].description = message{"本文検索を解除", "Clear search in view"}
+				}
+			}
+			return matchCommands(commands, query, a.View.Locale)
+		}
 		return commandMatches(query, a.View.Locale)
 	}
 	// Only offer commands that can run without leaving the displayed job.
 	var commands []binding
-	for _, key := range []rune{'/', compareLogs, jumpFile, showContext, showTimeline, showAPI, sendCI, 'z', 'r', 'o', 'y', toggleSync, toggleLanguage, '?', 'q'} {
+	for _, key := range []rune{'/', clearSearch, compareLogs, jumpFile, showContext, showTimeline, showAPI, sendCI, 'z', 'r', 'o', 'y', toggleSync, toggleLanguage, '?', 'q'} {
 		if a.jobLog.repository && (key == jumpFile || key == compareLogs || (key == sendCI && !a.canSendRunLog())) {
 			continue
 		}
@@ -48,6 +61,8 @@ func (a *app) paletteMatches(query string) []binding {
 		}
 		command := keymap.byAction[key]
 		switch key {
+		case clearSearch:
+			command.description = message{"ログ検索を解除", "Clear log search"}
 		case '/':
 			command.description = message{"ログを検索", "Find in log"}
 		case 'r':
@@ -55,6 +70,7 @@ func (a *app) paletteMatches(query string) []binding {
 		}
 		commands = append(commands, command)
 	}
+	commands = append(commands, binding{name: "next-error", action: nextError, description: message{"次のエラー", "Next error"}}, binding{name: "previous-error", action: previousError, description: message{"前のエラー", "Previous error"}})
 	return matchCommands(commands, query, a.View.Locale)
 }
 
@@ -166,7 +182,13 @@ func (a *app) drawCommandPalette(c *screen.Canvas) {
 		}
 		c.Text(x+4, row, width-6, command.name, style(fg, bg, true))
 		if width >= 40 {
-			c.Text(x+19, row, width-21, command.description.text(a.View.Locale), style(muted, bg, false))
+			room := width - 21
+			if key := a.paletteShortcut(command.action); key != "" && room >= 16+screen.TextWidth(key) {
+				size := screen.TextWidth(key)
+				c.Text(x+width-2-size, row, size, key, style(keyHintFG, bg, true))
+				room -= size + 2
+			}
+			c.Text(x+19, row, room, command.description.text(a.View.Locale), style(muted, bg, false))
 		}
 	}
 	if descriptionRows > 0 {

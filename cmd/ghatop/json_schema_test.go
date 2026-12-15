@@ -98,7 +98,7 @@ func notificationOutput(t *testing.T) []byte {
 
 func TestJSONSchemas(t *testing.T) {
 	root := filepath.Join("..", "..", "schemas")
-	for _, command := range []string{"status", "failures", "logs", "notification"} {
+	for _, command := range []string{"runs", "status", "failures", "logs", "notification"} {
 		t.Run(command, func(t *testing.T) {
 			schema, err := os.ReadFile(filepath.Join(root, command+".schema.json"))
 			if err != nil {
@@ -132,12 +132,12 @@ func TestJSONSchemas(t *testing.T) {
 					args = append(args, "--failed")
 				}
 				var out bytes.Buffer
-				if err := runJSON(&out, command, args); err != nil {
+				if err := runReportCommand(&out, command, args); err != nil {
 					t.Fatal(err)
 				}
 				data = out.Bytes()
-				if command == "status" {
-					contract.check(t, command, jsonSummary(t))
+				if command == "runs" || command == "status" {
+					contract.check(t, command, jsonSummary(t, command))
 				}
 			}
 			if err := json.Unmarshal(data, &got); err != nil {
@@ -150,10 +150,10 @@ func TestJSONSchemas(t *testing.T) {
 	}
 }
 
-func jsonSummary(t *testing.T) any {
+func jsonSummary(t *testing.T, command string) any {
 	t.Helper()
 	var out bytes.Buffer
-	if err := runJSON(&out, "status", []string{"--json", "--repo", "team/repo"}); err != nil {
+	if err := runReportCommand(&out, command, []string{"--json", "--repo", "team/repo"}); err != nil {
 		t.Fatal(err)
 	}
 	var summary any
