@@ -1,0 +1,77 @@
+# GitHub Actions and pull requests
+
+[日本語](actions.ja.md) · [ghatop](../README.md)
+
+## Connect to GitHub
+
+Install the GitHub CLI (`gh`) and sign in with `gh auth login`. Homebrew includes `gh` as a dependency.
+
+In the repository you want to review, run `ghatop` to see open PRs and their diffs. Type `:runs` and press `Enter` to open Actions. Press `Space` then `l` to switch between Japanese and English.
+
+| Command | Pull requests fetched |
+| --- | --- |
+| `ghatop` | All open PRs in the current repository |
+| `ghatop --scope requested` | Open PRs that need your review in the current repository |
+| `ghatop --repo OWNER/REPO` | All open PRs in the specified repository |
+
+Run `ghatop` anywhere in a Git checkout to use its GitHub `origin`. Outside Git, press `Enter` to exit or `y` to try the demo. ghatop never initializes a repository.
+
+Actions lists the latest 30 runs across the repository, including pushes and scheduled workflows. This list opens automatically when there are no open PRs.
+
+The first launch shows all open PRs. Press `f` to filter by CI status. Later sessions restore your last filter and pane width. The legacy `ghatop github` command defaults to `--scope requested`.
+
+The header counts PRs by CI status. When space permits, a separate meter below the list counts individual checks.
+
+## Open a log from Actions
+
+1. Enter `:runs` to list recent runs.
+2. Press `/`, type `branch:main status:failure` and press `Enter` to show failures on main. Add `workflow:ci` to narrow the list by workflow name.
+3. Select a run with `j` / `k` and press `Enter` to see its jobs. Select a job and press `Enter` again to read its log.
+
+Press `Esc` to clear a filter or go back, and `?` for controls on the current screen. Use `o` to open the selected run or job on GitHub and `y` to copy its URL. If a refresh removes the selection, use `j` / `k` or click a row to select again.
+
+Active runs show elapsed time. A leading `~` marks an estimate from the run start to its last update. Job durations use start and completion times, excluding queue time. A dash (`—`) indicates missing timing data or a job that hasn't started.
+
+## Manage Actions
+
+1. Select a run in `:runs` and press `a`. Depending on its state, you can rerun failed jobs, rerun all jobs, cancel a run or dispatch the selected workflow. For a single job, press `a` in the job list. Reruns include dependent jobs.
+2. Choose with `j` / `k` and `Enter`. For a workflow that supports `workflow_dispatch`, enter a branch or tag and optional string inputs such as `{"environment":"staging"}`. Keep secrets out of these fields.
+3. Review the target and press uppercase **`Y`** to confirm. Press `Esc` to back out.
+
+These operations require Actions write access. ghatop rechecks the target before rerunning or cancelling. It never retries a write automatically. If the outcome is unknown, check GitHub before repeating the action.
+
+On terminals with bracketed paste, paste a branch or JSON as a single line. Multiline pastes are rejected. Press `Ctrl+U` to clear the field and type `Y` directly to confirm.
+
+## Troubleshoot a connection
+
+Run `ghatop doctor --lang en` in the checkout, or add `--repo OWNER/REPO`. It checks Git, GitHub CLI sign-in, access to the PR list, API quotas, terminal colors, configuration, mouse settings and the optional Herdr CLI. The report omits tokens, account names, repository names and local paths. You can paste it into an issue.
+
+If PRs fail to load, follow the on-screen hint and press `r` to retry. A missing repository can also mean that your account lacks access.
+
+## Refresh and API quotas
+
+GitHub data refreshes every 30 seconds. Press `r` to refresh now. Use `ghatop --refresh 10s` to change the interval (minimum 5 seconds) or `--refresh 0` to disable polling.
+
+The header shows the time since the last successful refresh, e.g. `↻ 12s`. A failed refresh leaves a `!` until the next success. In Overview, Checks and Graph, a `✦` marks jobs whose status changed for three seconds.
+
+During automatic refresh, `● LIVE` indicates that the last GitHub update succeeded. A spinner marks running jobs.
+
+Enter `:api` to see remaining REST and GraphQL quotas, local reset times and the sample time. On wide screens the header shows the lower remaining percentage, with `!` at 10% or less. ghatop samples quotas after a successful PR fetch at most once every five minutes. In the popup, press `r` for a fresh sample or `Esc` to return. The demo uses sample values.
+
+## Polling, rate limits and saved display settings
+
+The header shows the current polling state. On wide terminals, the `SYNC` bar counts down to the next poll.
+
+| State | What happens |
+| --- | --- |
+| `FETCH` | ghatop is fetching PRs. You can browse the last successful results. |
+| `RETRY` | After a failed poll, the interval doubles up to five minutes. Longer configured intervals stay unchanged. Press `r` to retry immediately. A successful refresh restores your interval. |
+| `LIMIT` | GitHub has throttled requests. Automatic refreshes, manual refreshes and new detail requests pause until the displayed countdown ends. |
+
+If a detail request times out or encounters a temporary connection or server error, ghatop retries once after three seconds while the page remains visible. Press `r` to retry immediately. This retry excludes authentication and permission failures.
+
+When available, ghatop uses GitHub’s retry or reset time. If the CLI reports an exhausted primary quota without a reset time, ghatop checks the quota once. If the deadline is still unknown, the pause starts at one minute and doubles on repeated limits, up to 15 minutes. With polling disabled, press `r` after the pause.
+
+Each poll checks CI for all PRs in scope. For unchanged PRs, ghatop reuses labels, assignees, diff statistics and other details. New or updated PRs may require an extra fetch. Pressing `r` fetches all details, as does the first poll at least five minutes after the last full refresh.
+
+On exit, ghatop saves filter and pane width changes per repository under `$XDG_STATE_HOME/ghatop/views` (default `~/.local/state/ghatop/views`). The demo ignores these settings.

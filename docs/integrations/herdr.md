@@ -32,4 +32,4 @@ It checks the destination again before sending. A busy session can receive a ret
 
 Omit `--watch-ci` to inspect the matches and send manually. The list and Overview show the session address and delivery status.
 
-See [notification settings](../../README.md#report-new-failures-automatically) for polling, retries and saved state.
+See [notification settings](../agents.md#report-new-failures-automatically) for polling, retries and saved state.

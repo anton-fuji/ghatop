@@ -1,0 +1,44 @@
+# ghatop の設定
+
+[English](configuration.md) · [ghatop](../README.ja.md)
+
+## 配色と表示設定
+
+既定のテーマは透過を含めてターミナルの配色と背景を引き継ぎます。固定のダークテーマを使うには `--theme dark` を指定します。色を個別に変える方法は [配色リファレンス](#配色リファレンス) を参照してください。
+
+端末の言語が日本語なら日本語、それ以外なら英語で起動します。`LC_ALL`、`LC_MESSAGES`、`LANG` の順に最初の空でない値を使います。言語を固定するには `config.yaml` の `lang` を指定します。`ghatop --lang en` のように起動時に指定すると、その回だけ設定を上書きできます。
+
+`details` で PR 概要に表示する項目と順序を指定します。既定は `[ci, branches]` です。
+
+## 配色リファレンス
+
+起動時に `~/.config/ghatop/config.yaml` を読み込みます。`XDG_CONFIG_HOME` に絶対パスを指定している場合は、その配下の `ghatop/config.yaml` を使います。`theme.colors` に変えたい色を指定します。
+
+```yaml
+lang: ja
+details: [ci, author, reviewers, branches, url]
+theme:
+  base: terminal
+  colors:
+    active_tab_foreground: cyan
+    selection_background: 236
+    failure: bright-red
+    dependency_line: "#708b9d"
+```
+
+### 配色ファイルの読み込み
+
+起動中に配色を変更すると、約1秒で画面に反映されます。設定に誤りがある場合は直前の配色を保ち、修正後に読み込み直します。`mouse`、`lang`、`details` を変更した場合は ghatop を再起動してください。
+
+- 単体の配色ファイルでは `base` と `colors` を最上位に置きます。`theme.file` に相対パスを書く場合の基準は `config.yaml` のあるディレクトリです。両方に同じ項目があれば `config.yaml` の設定が優先されます。
+- `--theme-file ./theme.yaml` を指定すると、その起動に限り指定した配色ファイルを使います。`--theme` でベーステーマを上書きできます。
+- 値には `default`、`cyan` や `bright-red` などの ANSI 色名、`0`〜`255` の番号、引用符で囲んだ16進色を指定できます。端末が True Color に対応していない場合は、最も近い256色パレットの色を使います。
+
+### 設定できる色
+
+| 用途 | 設定項目 |
+| --- | --- |
+| 文字・強調 | `foreground`, `muted`, `accent`, `border` |
+| 背景 | `background`, `panel_background`, `popup_background`, `active_background`, `selection_background` |
+| 選択中のタブ | `active_tab_foreground`, `active_tab_background` |
+| CI・差分 | `success`, `failure`, `pending`, `dependency_line`, `diff_added`, `diff_removed` |
