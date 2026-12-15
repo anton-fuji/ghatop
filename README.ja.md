@@ -12,12 +12,15 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT ライセンス"></a>
 </p>
 
-<p align="center">GitHub Actions の失敗ログや PR の差分をターミナルで確認できます。</p>
+<p align="center">ターミナルで GitHub Actions の失敗原因を調べ、成功時のログと比較して、ジョブを再実行できます。</p>
 
 <p align="center">
   <a href="README.md">English</a> ·
+  <a href="#インストール">インストール</a> ·
+  <a href="#actions-を操作する">Actions</a> ·
   <a href="#キー操作">キー操作</a> ·
   <a href="#ci-の流れを再生する">再生</a> ·
+  <a href="#ai-やスクリプトから使う">AI と JSON</a> ·
   <a href="#ci-の失敗を-codex-に送る">Codex 連携</a> ·
   <a href="#配色リファレンス">配色設定</a>
 </p>
@@ -28,7 +31,7 @@
 
 ## デモの起動
 
-macOS または Linux と Go 1.27.5 以降が必要です。デモはサンプルデータを使うので、GitHub へのログインは不要です。
+macOS または Linux で、GitHub にログインせずにデモを試せます。インストール済みなら `ghatop demo --lang ja` で起動できます。ソースから起動する場合は Git と Go 1.27.5 以降を用意してください。
 
 ```sh
 git clone https://github.com/anton-fuji/ghatop.git
@@ -45,9 +48,15 @@ go run ./cmd/ghatop demo --lang ja
 
 ## インストール
 
-クローンしたディレクトリで `go install ./cmd/ghatop` を実行し、Go のインストール先を `PATH` に追加します。
+クローンしたディレクトリで `go install ./cmd/ghatop` を実行します。実行ファイルの保存先（`GOBIN`、未設定なら `$(go env GOPATH)/bin`）を `PATH` に追加してください。
 
-正式版の公開後は [GitHub Releases](https://github.com/anton-fuji/ghatop/releases) からダウンロードできます。Go では `go install github.com/anton-fuji/ghatop/cmd/ghatop@latest`、Tap の更新後は `brew install anton-fuji/tap/ghatop` でインストールできます。
+初回リリースの公開後は、次の方法でもインストールできます。
+
+| 方法 | 手順 |
+| --- | --- |
+| [GitHub Releases](https://github.com/anton-fuji/ghatop/releases) | OS（macOS は `darwin`、Linux は `linux`）と CPU（`arm64` または `amd64`）に合うアーカイブをダウンロードします。SHA-256 が `checksums.txt` の値と一致することを確認してから展開し、`ghatop` を `PATH` の通ったディレクトリに置きます。 |
+| Go 1.27.5 以降 | `go install github.com/anton-fuji/ghatop/cmd/ghatop@latest` |
+| Homebrew | Tap の更新後に `brew install anton-fuji/tap/ghatop` を実行します。 |
 
 <details>
 <summary>Homebrew または Nix で開発版を試す</summary>
@@ -58,7 +67,7 @@ go run ./cmd/ghatop demo --lang ja
 brew install --HEAD anton-fuji/tap/ghatop
 ```
 
-**Nix** では Flakes を有効にすると、インストールせずにデモを起動できます。
+**Nix** で Flakes を有効にすると、1行目のコマンドでデモを試せます。インストールする場合は2行目を実行してください。
 
 ```sh
 nix run github:anton-fuji/ghatop -- demo --lang ja
@@ -71,7 +80,7 @@ nix profile install github:anton-fuji/ghatop
 
 GitHub CLI（`gh`）を用意し、`gh auth login` でログインします。Homebrew 版では `gh` もインストールされます。
 
-確認したいリポジトリのディレクトリに移動して起動します。
+確認したいリポジトリのディレクトリで `ghatop` を起動すると、PR の一覧や差分を確認できます。`:runs` と入力して `Enter` を押すと、Actions の実行一覧が開きます。`Space` → `l` で日本語と英語を切り替えられます。
 
 | コマンド | 取得するプルリクエスト（PR） |
 | --- | --- |
@@ -81,7 +90,7 @@ GitHub CLI（`gh`）を用意し、`gh auth login` でログインします。Ho
 
 通常は `ghatop` だけで、現在の Git リポジトリの `origin` から GitHub の接続先を判定します。Git 管理外ではデモを開くか確認します。`Enter` で終了し、`y` でデモを開きます。Git リポジトリは作成しません。
 
-**`:runs` でリポジトリ全体の直近30件の実行を確認できます。** push や定期実行も対象です。オープンな PR がない場合は、起動時にこの一覧が開きます。
+Actions の一覧には、push や定期実行を含むリポジトリ全体の直近30件の実行が表示されます。オープンな PR がない場合は、起動時にこの一覧が開きます。
 
 初回はすべてのオープンな PR を表示します。`f` で CI の状態を絞り込めます。次回からは前回のフィルターとペイン幅で開きます。従来の `ghatop github` は `ghatop --scope requested` と同じ動作です。
 
@@ -314,7 +323,7 @@ ghatop は PR のブランチに対応する Git worktree を探します。こ�
 <details>
 <summary>再起動後の通知</summary>
 
-`--agent` を指定すると、送信履歴と手動送信の待ち行列を `$XDG_STATE_HOME/ghatop/ci` に保存します。既定の保存先は `~/.local/state/ghatop/ci` です。リポジトリ、PR の取得範囲、送信先の指定が同じ場合は、同時に1つのプロセスだけがこの状態を使えます。別画面で閲覧する場合は `--agent` を外してください。
+`--agent` または `--agent-command` を指定すると、送信履歴と手動送信の待ち行列を `$XDG_STATE_HOME/ghatop/ci` に保存します。既定の保存先は `~/.local/state/ghatop/ci` です。リポジトリ、PR の取得範囲、送信先の指定が同じ場合、同時にこの状態を使えるのは1つのプロセスだけです。別画面で閲覧する場合は、送信先も `--watch-ci` も指定せずに起動してください。
 
 PR や失敗したジョブが取得結果から消えて30日経つと、次の取得に成功したときに履歴を整理します。送信待ちの履歴は残します。履歴を削除した後に同じ失敗が再び見つかると、新しい失敗として扱います。
 
@@ -369,7 +378,7 @@ theme:
 
 PR の作成・更新時と `main` への push 時に、[CI](.github/workflows/ci.yml) が Linux と macOS でフォーマットの確認、`go vet`、競合検出を有効にしたテスト、CLI のビルドを実行します。
 
-カバレッジは、Linux でテスト中に実行された Go の文の割合です。両 OS での検証に成功すると、`main` のバッジを更新します。
+カバレッジは Linux でのテスト中に実行された Go の文の割合です。両 OS での検証に成功すると、`main` のバッジを更新します。
 
 ```sh
 go test -race -coverprofile=coverage.out ./...

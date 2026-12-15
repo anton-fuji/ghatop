@@ -12,12 +12,15 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
 </p>
 
-<p align="center">Inspect failed GitHub Actions jobs and review pull request diffs in your terminal.</p>
+<p align="center">Inspect failed GitHub Actions jobs, compare logs, and rerun jobs from your terminal.</p>
 
 <p align="center">
   <a href="README.ja.md">日本語</a> ·
+  <a href="#install">Install</a> ·
+  <a href="#manage-actions">Actions</a> ·
   <a href="#keys">Keys</a> ·
   <a href="#replay-a-workflow">Replay</a> ·
+  <a href="#use-with-agents-and-scripts">AI &amp; JSON</a> ·
   <a href="#send-ci-failures-to-codex">Codex</a> ·
   <a href="#theme-reference">Themes</a>
 </p>
@@ -28,7 +31,7 @@
 
 ## Quick start
 
-Use Go 1.27.5 or later on macOS or Linux. The demo uses sample data and needs no GitHub sign-in.
+Try the demo on macOS or Linux without signing in to GitHub. If you already have ghatop, run `ghatop demo --lang en`. To run from source, use Git and Go 1.27.5 or later.
 
 ```sh
 git clone https://github.com/anton-fuji/ghatop.git
@@ -45,9 +48,15 @@ Press `?` for help and `/` to search by key or description. Press `Esc` to clear
 
 ## Install
 
-Run `go install ./cmd/ghatop` from the checkout and add the Go binary directory to your `PATH`.
+From the checkout above, run `go install ./cmd/ghatop`. Add `GOBIN` (by default, `$(go env GOPATH)/bin`) to your `PATH`.
 
-After the first release, download an archive from [GitHub Releases](https://github.com/anton-fuji/ghatop/releases) or run `go install github.com/anton-fuji/ghatop/cmd/ghatop@latest`. The release formula will be available with `brew install anton-fuji/tap/ghatop` once the tap is updated.
+After the first release, choose one of these options.
+
+| Method | Installation |
+| --- | --- |
+| [GitHub Releases](https://github.com/anton-fuji/ghatop/releases) | Download the archive for your OS (`darwin` for macOS or `linux`) and CPU (`arm64` or `amd64`). Verify its SHA-256 against `checksums.txt`, extract it, and place `ghatop` in a directory on your `PATH`. |
+| Go 1.27.5+ | `go install github.com/anton-fuji/ghatop/cmd/ghatop@latest` |
+| Homebrew | `brew install anton-fuji/tap/ghatop` once the tap is updated |
 
 <details>
 <summary>Try the development build with Homebrew or Nix</summary>
@@ -71,7 +80,7 @@ nix profile install github:anton-fuji/ghatop
 
 Install the GitHub CLI (`gh`) and sign in with `gh auth login`. Homebrew includes `gh` as a dependency.
 
-Switch to the repository you want to review and choose a command. Press `Space` then `l` to switch between Japanese and English.
+In the repository you want to review, run `ghatop` to see open PRs and their diffs. Type `:runs` and press `Enter` to open Actions. Press `Space` then `l` to switch between Japanese and English.
 
 | Command | Pull requests fetched |
 | --- | --- |
@@ -81,7 +90,7 @@ Switch to the repository you want to review and choose a command. Press `Space` 
 
 Run `ghatop` anywhere in a Git checkout to use its GitHub `origin`. Outside Git, press `Enter` to exit or `y` to try the demo. ghatop never initializes a repository.
 
-**Use `:runs` to see the latest 30 GitHub Actions runs** across the repository, including pushes and scheduled workflows. This list opens automatically when there are no open PRs.
+Actions lists the latest 30 runs across the repository, including pushes and scheduled workflows. This list opens automatically when there are no open PRs.
 
 The first launch shows all open PRs. Press `f` to filter by CI status. Later sessions restore your last filter and pane width. The legacy `ghatop github` command defaults to `--scope requested`.
 
@@ -312,7 +321,7 @@ After a report, ghatop watches for a new commit and passing checks while the PR 
 <details>
 <summary>Restarting ghatop</summary>
 
-With `--agent`, ghatop saves delivery history and queued manual reports under `$XDG_STATE_HOME/ghatop/ci` (default `~/.local/state/ghatop/ci`). State is private to the current user and scoped by repository, PR scope and agent setting. Only one instance can use the same state at a time. Run without `--agent` to open another view.
+With `--agent` or `--agent-command`, ghatop saves delivery history and queued manual reports under `$XDG_STATE_HOME/ghatop/ci` (default `~/.local/state/ghatop/ci`). State is private to the current user and scoped by repository, PR scope and destination. Only one instance can use the same state at a time. To open another view, omit the destination flag and `--watch-ci`.
 
 After a PR or failed job has been absent for 30 days, the next successful refresh removes its history if it is still absent. Pending deliveries keep their history. If the same failure returns after removal, ghatop treats it as new.
 
