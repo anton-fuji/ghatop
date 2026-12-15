@@ -38,11 +38,7 @@ func (a *app) countedMove(action rune, n int) {
 		if absolute {
 			// G addresses the numbered log line, including when long lines wrap.
 			n = max(0, n-a.pages[v.key()].log.OmittedBefore)
-			row := 0
-			for row < len(v.Rows) && v.Rows[row].Line < n {
-				row++
-			}
-			v.Top = row
+			v.Top = v.RowAt(n)
 		} else {
 			v.Top = max(0, v.Top+n)
 		}

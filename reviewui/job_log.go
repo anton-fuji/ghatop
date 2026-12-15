@@ -224,7 +224,7 @@ func (a *app) searchJobLog(query string) {
 func (a *app) nextLogMatch(backward, includeCurrent bool) {
 	view := a.jobLog
 	log := a.pages[view.key()].log
-	if len(log.Lines) == 0 || len(view.Rows) == 0 {
+	if len(log.Lines) == 0 || view.RowCount() == 0 {
 		return
 	}
 	if view.Find(log, backward, includeCurrent) {
@@ -345,7 +345,7 @@ func (a *app) drawJobLog(c *screen.Canvas) {
 	}
 	c.Text(left, start-1, space, step, style(yellow, base, false))
 	if view.original != nil {
-		c.Text(width-2, start-1, 1, scrollIndicator(view.Top, len(view.Rows), page), style(link, base, true))
+		c.Text(width-2, start-1, 1, scrollIndicator(view.Top, view.RowCount(), page), style(link, base, true))
 	}
 	for i, row := range visible {
 		y := start + i

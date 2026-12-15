@@ -29,8 +29,8 @@ func (a *app) jumpSource(ctx context.Context) {
 	line := v.Match
 	if v.ErrorIndex >= 0 && v.ErrorIndex < len(v.Errors) {
 		line = v.Errors[v.ErrorIndex]
-	} else if line < 0 && v.Top >= 0 && v.Top < len(v.Rows) {
-		line = v.Rows[v.Top].Line
+	} else if line < 0 && v.Top >= 0 && v.Top < v.RowCount() {
+		line = v.LineAt(v.Top)
 	}
 	var location string
 	if ok && data.err == nil && line >= 0 && line < len(data.log.Lines) {

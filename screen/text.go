@@ -3,6 +3,8 @@ package screen
 import (
 	"strings"
 	"unicode"
+
+	"github.com/anton-fuji/ghatop/internal/celltext"
 )
 
 func combining(r rune) bool {
@@ -67,7 +69,7 @@ func DefaultWidth(cluster string) int {
 
 // TextWidth returns the width of a line using the default terminal width policy.
 func TextWidth(line string) int {
-	if printableASCII(line) {
+	if celltext.PrintableASCII(line) {
 		return len(line)
 	}
 	var scratch [64]string
@@ -78,17 +80,6 @@ func TextWidth(line string) int {
 	return width
 }
 
-// Printable ASCII logs need no per-character cluster or width calculations.
-// Check the whole line first since a combining mark may follow an ASCII base.
-func printableASCII(line string) bool {
-	for i := 0; i < len(line); i++ {
-		if line[i] < ' ' || line[i] > '~' {
-			return false
-		}
-	}
-	return true
-}
-
 // WrapText wraps text at display-cell boundaries, preserving line breaks.
 func WrapText(text string, width int) []string {
 	if width < 2 {
@@ -97,7 +88,7 @@ func WrapText(text string, width int) []string {
 	text = strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\t", "    ")
 	var lines []string
 	for line := range strings.SplitSeq(text, "\n") {
-		if printableASCII(line) {
+		if celltext.PrintableASCII(line) {
 			// Keep rows independent so one short row cannot pin a large log.
 			for len(line) > width {
 				lines = append(lines, strings.Clone(line[:width]))

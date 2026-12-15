@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/anton-fuji/ghatop/review"
-	"github.com/anton-fuji/ghatop/screen"
 )
 
 type Row struct {
@@ -18,7 +17,10 @@ type Row struct {
 
 type Viewport struct {
 	Top        int
-	Rows       []Row
+	source     []string
+	lines      []lineLayout
+	count      int
+	page       []Row
 	Query      string
 	Match      int
 	Errors     []int
@@ -51,34 +53,32 @@ func (v *Viewport) indexErrors(log review.JobLog) {
 	}
 }
 
-func (v *Viewport) rowAt(line int) int {
-	index, _ := slices.BinarySearchFunc(v.Rows, line, func(row Row, line int) int {
-		return row.Line - line
-	})
-	return index
-}
-
 // Layout keeps the initial failure in context and clamps the visible window
-// after scrolling or resizing. Diff lines are not additional diagnostics.
+// after scrolling or resizing. Returned rows are valid until the next layout.
+// Diff lines are not additional diagnostics.
 func (v *Viewport) Layout(log review.JobLog, width, page int, diff bool) []Row {
+	// A replaced log can have shorter lines even at the same terminal width.
+	if len(v.source) != len(log.Lines) || len(v.source) > 0 && &v.source[0] != &log.Lines[0] {
+		v.Reset()
+	}
 	page = max(1, page)
-	initial := len(v.Rows) == 0
+	initial := v.count == 0
 	v.wrap(log, max(2, width), diff)
 	if initial && diff {
-		if len(v.Rows) <= page {
+		if v.count <= page {
 			v.Top = 0
 		} else {
-			failure := v.rowAt(log.FailedLine)
+			failure := v.RowAt(log.FailedLine)
 			v.Top = max(0, v.Top-page/3)
-			for v.Top > 0 && v.Top < len(v.Rows) && !v.Rows[v.Top].First && failure-v.Top < page/2 {
+			for v.Top > 0 && v.Top < v.count && v.Top != v.RowAt(v.LineAt(v.Top)) && failure-v.Top < page/2 {
 				v.Top--
 			}
 		}
 	} else if initial && v.ErrorIndex >= 0 {
 		v.Top = max(0, v.Top-min(2, page-1))
 	}
-	v.Top = min(v.Top, max(0, len(v.Rows)-page))
-	return v.Rows[v.Top:min(v.Top+page, len(v.Rows))]
+	v.Top = max(0, min(v.Top, v.count-page))
+	return v.visible(page)
 }
 
 func (v *Viewport) wrap(log review.JobLog, width int, diff bool) {
@@ -86,7 +86,7 @@ func (v *Viewport) wrap(log review.JobLog, width int, diff bool) {
 		return
 	}
 	line := log.FailedLine
-	if len(v.Rows) == 0 {
+	if v.count == 0 {
 		if !diff {
 			v.indexErrors(log)
 		}
@@ -94,25 +94,20 @@ func (v *Viewport) wrap(log review.JobLog, width int, diff bool) {
 			line = v.Errors[v.ErrorIndex]
 		}
 	} else {
-		line = v.Rows[min(v.Top, len(v.Rows)-1)].Line
+		line = v.LineAt(min(v.Top, v.count-1))
 	}
-	v.width, v.Rows = width, v.Rows[:0]
-	for i, text := range log.Lines {
-		for chunk, part := range screen.WrapText(text, width) {
-			v.Rows = append(v.Rows, Row{Line: i, Text: part, First: chunk == 0})
-		}
-	}
-	v.Top = v.rowAt(max(0, line))
+	v.indexLines(log.Lines, width)
+	v.Top = v.RowAt(max(0, line))
 }
 
 // Find moves to the row containing the first character of a matching line.
 func (v *Viewport) Find(log review.JobLog, backward, includeCurrent bool) bool {
-	if len(log.Lines) == 0 || len(v.Rows) == 0 || v.Query == "" {
+	if len(log.Lines) == 0 || v.count == 0 || v.Query == "" {
 		return false
 	}
 	start := v.Match
 	if start < 0 {
-		start = v.Rows[min(v.Top, len(v.Rows)-1)].Line
+		start = v.LineAt(min(v.Top, v.count-1))
 	}
 	step := 1
 	if backward {
@@ -133,27 +128,19 @@ func (v *Viewport) Find(log review.JobLog, backward, includeCurrent bool) bool {
 		}
 		v.ErrorIndex = -1
 		v.Match = line
-		v.Top = v.rowAt(line)
-		for i := v.Top; i < len(v.Rows) && v.Rows[i].Line == line; i++ {
-			size := len(strings.ToLower(v.Rows[i].Text))
-			if offset < size {
-				v.Top = i
-				break
-			}
-			offset -= size
-		}
+		v.Top = v.matchRow(line, offset)
 		return true
 	}
 	return false
 }
 
 func (v *Viewport) JumpError(back bool, page int) bool {
-	if len(v.Errors) == 0 || len(v.Rows) == 0 {
+	if len(v.Errors) == 0 || v.count == 0 {
 		return false
 	}
 	i := v.ErrorIndex
 	if i < 0 {
-		line := v.Rows[min(v.Top, len(v.Rows)-1)].Line
+		line := v.LineAt(min(v.Top, v.count-1))
 		if v.Match >= 0 {
 			line = v.Match
 		}
@@ -170,6 +157,6 @@ func (v *Viewport) JumpError(back bool, page int) bool {
 	}
 	v.ErrorIndex = (i + len(v.Errors)) % len(v.Errors)
 	v.Match = v.Errors[v.ErrorIndex]
-	v.Top = max(0, v.rowAt(v.Match)-min(2, max(0, page-1)))
+	v.Top = max(0, v.RowAt(v.Match)-min(2, max(0, page-1)))
 	return true
 }
