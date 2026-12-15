@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/anton-fuji/ghatop/internal/actionsview"
 	"github.com/anton-fuji/ghatop/internal/term"
 	"github.com/anton-fuji/ghatop/review"
 )
@@ -62,17 +63,17 @@ esac`), 0755); err != nil {
 				t.Fatal(link)
 			}
 			if size[0] == 32 {
-				a.runs.rows[1].event = "workflow_dispatch"
+				a.runs.Rows[1].Event = "workflow_dispatch"
 				if f := dashboardText(t, a); !strings.Contains(f, "workflow_dispatch") {
 					t.Fatal(f)
 				}
 			}
 			press("gg")
-			if a.runs.index != 0 || a.prefix != 0 {
+			if a.runs.Index != 0 || a.prefix != 0 {
 				t.Fatal("jump to top")
 			}
-			a.acceptRuns(runsResult{rows: []review.RepositoryRun{{ID: 19}, {ID: 18}, {ID: 17}}})
-			if a.runs.index != 1 {
+			a.acceptRuns(actionsview.Result{Runs: []review.RepositoryRun{{ID: 19}, {ID: 18}, {ID: 17}}})
+			if a.runs.Index != 1 {
 				t.Fatal("selection changed on refresh")
 			}
 			press("\x1b")
@@ -111,7 +112,7 @@ func TestActionsSelectionAndSearch(t *testing.T) {
 		start := time.Date(2026, 1, 1, 1, 2, 3, 0, time.UTC)
 		ci := review.RepositoryRun{ID: 101, Name: "CI build", Branch: "main", Event: "push", Conclusion: "failure", Started: start, Updated: start.Add(78 * time.Second)}
 		nightly := review.RepositoryRun{ID: 102, Name: "Nightly", Branch: "dev", Event: "schedule", Conclusion: "success"}
-		a.acceptRuns(runsResult{rows: []review.RepositoryRun{nightly, ci}})
+		a.acceptRuns(actionsview.Result{Runs: []review.RepositoryRun{nightly, ci}})
 		if f := step("j"); !strings.Contains(f, "~01:18") {
 			t.Fatal(f)
 		}
@@ -119,42 +120,42 @@ func TestActionsSelectionAndSearch(t *testing.T) {
 			t.Fatal(f)
 		}
 		step("\x1b\x1b")
-		if !a.runs.open || a.helpOpen || a.runs.index != 1 {
+		if !a.runs.open || a.helpOpen || a.runs.Index != 1 {
 			t.Fatal("help lost selection")
 		}
 		for _, query := range []string{"workflow:CI branch:main status:failure", "main 失敗", "build PUSH"} {
 			step("/" + query + "\r")
-			if link, _ := a.currentLink(); !strings.HasSuffix(link.url, "/101") || len(a.runs.rows) != 1 {
+			if link, _ := a.currentLink(); !strings.HasSuffix(link.url, "/101") || len(a.runs.Rows) != 1 {
 				t.Fatalf("search %q: %+v", query, a.runs)
 			}
 			step("\x1b")
 		}
 		step("/missing\r\r")
-		if a.runs.parent != nil || len(a.runs.rows) != 0 {
+		if a.runs.Parent() != nil || len(a.runs.Rows) != 0 {
 			t.Fatal("empty filter opened a job")
 		}
 		step("\x1bG")
-		a.acceptRuns(runsResult{rows: []review.RepositoryRun{nightly}})
+		a.acceptRuns(actionsview.Result{Runs: []review.RepositoryRun{nightly}})
 		for i := 0; i < 2; i++ {
-			if f := step("oy\r"); !strings.Contains(f, a.tr("再選択", "reselect")) || a.linkResult != nil || a.runs.parent != nil {
+			if f := step("oy\r"); !strings.Contains(f, a.tr("再選択", "reselect")) || a.linkResult != nil || a.runs.Parent() != nil {
 				t.Fatal(f)
 			}
 			if link, _ := a.currentLink(); link.url != "" {
 				t.Fatal("link was retargeted")
 			}
-			a.acceptRuns(runsResult{rows: []review.RepositoryRun{nightly}})
+			a.acceptRuns(actionsview.Result{Runs: []review.RepositoryRun{nightly}})
 		}
 		step("j\r")
-		if a.runs.parent == nil {
+		if a.runs.Parent() == nil {
 			t.Fatal("cannot reselect")
 		}
 		job := review.RepositoryJob{ID: 301, RunID: 102, Name: "unit", Status: "completed", Conclusion: "success", Started: start, Completed: start.Add(12 * time.Second)}
-		a.acceptRuns(runsResult{jobs: []review.RepositoryJob{job}})
+		a.acceptRuns(actionsview.Result{Jobs: []review.RepositoryJob{job}})
 		if f := step(""); !strings.Contains(f, "00:12") {
 			t.Fatal(f)
 		}
 		job.ID = 302
-		a.acceptRuns(runsResult{jobs: []review.RepositoryJob{job}})
+		a.acceptRuns(actionsview.Result{Jobs: []review.RepositoryJob{job}})
 		step("oy\r")
 		if a.jobLog != nil || a.linkResult != nil {
 			t.Fatal("replacement job opened")
@@ -168,7 +169,7 @@ func TestActionsSelectionAndSearch(t *testing.T) {
 			t.Fatal(target)
 		}
 		step("\x1b\x1b")
-		if !a.runs.open || a.runs.parent != nil || a.runs.rows[a.runs.index].id != 102 {
+		if !a.runs.open || a.runs.Parent() != nil || a.runs.Rows[a.runs.Index].ID != 102 {
 			t.Fatal("lost parent run")
 		}
 	}
@@ -178,13 +179,13 @@ func TestActionsFilteredSelectionDropsOnRecovery(t *testing.T) {
 	a := linkApp(t)
 	a.width, a.height = 32, 12
 	a.runs.open = true
-	a.runs.query = "status:failure"
+	a.runs.SetQuery("status:failure")
 	first := review.RepositoryRun{ID: 100, Name: "build", Conclusion: "failure"}
 	next := review.RepositoryRun{ID: 101, Name: "test", Conclusion: "failure"}
-	a.acceptRuns(runsResult{rows: []review.RepositoryRun{first, next}})
+	a.acceptRuns(actionsview.Result{Runs: []review.RepositoryRun{first, next}})
 	first.Conclusion = "success"
-	a.acceptRuns(runsResult{rows: []review.RepositoryRun{first, next}})
-	if len(a.runs.rows) != 1 || !a.runs.missing {
+	a.acceptRuns(actionsview.Result{Runs: []review.RepositoryRun{first, next}})
+	if len(a.runs.Rows) != 1 || !a.runs.Missing {
 		t.Fatal("failure filter silently changed target")
 	}
 	for _, k := range "?\x1b\x1b" {
@@ -204,14 +205,12 @@ func TestActionsNarrowEnterHints(t *testing.T) {
 		a := linkApp(t)
 		a.width, a.height, a.View.Locale = 32, 12, lang
 		a.runs.open = true
-		a.acceptRuns(runsResult{rows: []review.RepositoryRun{{ID: 12, Name: "build"}}})
+		a.acceptRuns(actionsview.Result{Runs: []review.RepositoryRun{{ID: 12, Name: "build"}}})
 		if got := dashboardText(t, a); !strings.Contains(got, "Enter "+a.tr("ジョブ", "Jobs")) {
 			t.Fatal(got)
 		}
-		parent := a.runs.actionList
-		a.runs.parent = &parent
-		a.runs.actionList = actionList{}
-		a.acceptRuns(runsResult{jobs: []review.RepositoryJob{{ID: 13, RunID: 12, Name: "unit"}}})
+		a.runs.OpenJobs()
+		a.acceptRuns(actionsview.Result{Jobs: []review.RepositoryJob{{ID: 13, RunID: 12, Name: "unit"}}})
 		if got := dashboardText(t, a); !strings.Contains(got, "Enter "+a.tr("ログ", "Log")) {
 			t.Fatal(got)
 		}
@@ -233,7 +232,7 @@ esac`), 0700); err != nil {
 	}
 	a := linkApp(t)
 	a.runs.open = true
-	a.acceptRuns(runsResult{rows: []review.RepositoryRun{{ID: 17, WorkflowID: 10, Name: "CI", Attempt: 1, Status: "in_progress"}}})
+	a.acceptRuns(actionsview.Result{Runs: []review.RepositoryRun{{ID: 17, WorkflowID: 10, Name: "CI", Attempt: 1, Status: "in_progress"}}})
 	press := func(key rune) { a.handleKey(t.Context(), key, nil, nil) }
 	fetch := func(key rune) {
 		t.Helper()
@@ -242,8 +241,8 @@ esac`), 0700); err != nil {
 			t.Fatal("expected jobs request")
 		}
 		a.acceptRuns(<-a.runs.pending)
-		if a.runs.err != nil {
-			t.Fatal(a.runs.err)
+		if a.runs.Err != nil {
+			t.Fatal(a.runs.Err)
 		}
 	}
 	t.Setenv("JOBS", `{"jobs":[{"id":31,"run_id":17,"run_attempt":1,"name":"lint","status":"in_progress"}]}`)
@@ -266,7 +265,7 @@ esac`), 0700); err != nil {
 	t.Setenv("PARENT", `{"id":17,"workflow_id":10,"name":"CI","run_attempt":2,"status":"completed","conclusion":"failure"}`)
 	fetch('r')
 	press('a')
-	if !a.runs.missing || a.runs.op.stage != opClosed {
+	if !a.runs.Missing || a.runs.op.stage != opClosed {
 		t.Fatal("new job silently selected")
 	}
 	press('j')

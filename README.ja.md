@@ -387,6 +387,9 @@ Linux の CI では文字の配置と端末入力のファズテストを各5秒
 | [`review`](review) | レビューのデータ型、GitHub からの取得、デモデータ、エージェントへの共有 |
 | [`reviewui`](reviewui) | TUI のイベントループ、キー操作、各画面の表示 |
 | [`screen`](screen) | 文字セルの配置、文字幅の計算、ANSI 描画 |
+| [`internal/actionsview`](internal/actionsview) | Actions の実行・ジョブの選択、検索、更新 |
+| [`internal/citrends`](internal/citrends) | CI 履歴の集計と Flaky Radar の判定 |
+| [`internal/logview`](internal/logview) | ジョブログの折り返し、検索、エラー行への移動 |
 | [`internal/notification`](internal/notification) | CI 通知の送信待ちキュー、再試行、送信履歴の保存 |
 | [`internal/term`](internal/term) | 端末入力、画面サイズ、OS ごとの端末設定 |
 | [`internal/workflowgraph`](internal/workflowgraph) | ワークフロー図のジョブ配置と依存線の経路計算 |

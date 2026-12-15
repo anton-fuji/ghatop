@@ -7,18 +7,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/anton-fuji/ghatop/internal/logview"
 	"github.com/anton-fuji/ghatop/internal/term"
 	"github.com/anton-fuji/ghatop/review"
 	"github.com/anton-fuji/ghatop/screen"
 )
 
 const logBodyTop = 5
-
-type logRow struct {
-	line  int
-	text  string
-	first bool
-}
 
 type jobLogView struct {
 	repository bool // A repository Actions run is independent of the selected PR.
@@ -27,23 +22,20 @@ type jobLogView struct {
 	workflow   review.Workflow
 	targets    []review.CIFailure
 	index      int
-	top        int
-	width      int
-	rows       []logRow
-	query      string
-	match      int
-	errors     []int
-	errorIndex int
-	bracket    rune
-	timeout    <-chan time.Time
+	logview.Viewport
+	bracket rune
+	timeout <-chan time.Time
+}
+
+func newJobLogView(targets []review.CIFailure, index int) *jobLogView {
+	v := &jobLogView{targets: targets, index: index}
+	v.Reset()
+	return v
 }
 
 func (a *app) openRunLog(check review.Check) {
-	a.jobLog = &jobLogView{
-		repository: true,
-		targets:    []review.CIFailure{{Check: check}},
-		match:      -1,
-	}
+	a.jobLog = newJobLogView([]review.CIFailure{{Check: check}}, 0)
+	a.jobLog.repository = true
 	a.runs.open = false
 	a.status = message{}
 }
@@ -74,7 +66,7 @@ func (a *app) jobLogHints(width int) string {
 	if width < 65 {
 		keys = "jk / nN Esc"
 	}
-	if len(a.jobLog.errors) > 0 {
+	if len(a.jobLog.Errors) > 0 {
 		keys = a.tr("jk スクロール  [e ]e エラー  / 検索  n/N 次/前  Esc 戻る", "jk Scroll  [e ]e Errors  / Find  n/N Match  Esc Back")
 		if screen.TextWidth(keys)+14 > width {
 			keys = "jk [e ]e / nN Esc"
@@ -121,7 +113,7 @@ func (a *app) jobLogHints(width int) string {
 		if screen.TextWidth(keys+share) > width-4 {
 			share = "  " + shortcut(sendCI)
 		}
-		if screen.TextWidth(keys+share) > width-4 && len(a.jobLog.errors) > 0 && a.jobLog.original == nil {
+		if screen.TextWidth(keys+share) > width-4 && len(a.jobLog.Errors) > 0 && a.jobLog.original == nil {
 			keys = "jk / gd gf Esc"
 			if width >= 41 {
 				keys = "jk [e ]e / gd gf Esc"
@@ -148,7 +140,7 @@ func (a *app) handleJobLogKey(key rune) {
 			return
 		}
 	}
-	if a.zoom.top == &view.top && (key == 27 || key == 'r' || key == '[' || key == ']') {
+	if a.zoom.top == &view.Top && (key == 27 || key == 'r' || key == '[' || key == ']') {
 		a.zoom.top = nil
 	}
 	switch key {
@@ -167,8 +159,7 @@ func (a *app) handleJobLogKey(key rune) {
 			a.reloadHistory()
 		}
 		delete(a.pages, view.key())
-		view.rows, view.width, view.top, view.match = nil, 0, 0, -1
-		view.errors, view.errorIndex = nil, -1
+		view.Reset()
 		a.status = message{}
 	case '[', ']':
 		if len(view.targets) < 2 {
@@ -181,24 +172,23 @@ func (a *app) handleJobLogKey(key rune) {
 		}
 		view.index = (view.index + step + len(view.targets)) % len(view.targets)
 		a.checkChoice = view.target().Key()
-		view.rows, view.width, view.top, view.match = nil, 0, 0, -1
-		view.errors, view.errorIndex = nil, -1
+		view.Reset()
 		a.status = message{}
 	case '/':
-		a.openPrompt(logSearchPrompt, view.query)
+		a.openPrompt(logSearchPrompt, view.Query)
 	case 'n', 'N':
-		if view.query != "" {
+		if view.Query != "" {
 			a.nextLogMatch(key == 'N', false)
 		}
 	case term.Up, term.Down, term.PageUp, term.PageDown, term.Home, term.End, 'j', 'k', 4, 21, 6, 2:
-		view.errorIndex, view.match = -1, -1
-		view.top = max(0, view.top+scrollOffset(key, max(1, a.height-2-a.logStart())))
+		view.ErrorIndex, view.Match = -1, -1
+		view.Top = max(0, view.Top+scrollOffset(key, max(1, a.height-2-a.logStart())))
 	}
 }
 
 func (a *app) searchJobLog(query string) {
-	a.jobLog.query = query
-	a.jobLog.match = -1
+	a.jobLog.Query = query
+	a.jobLog.Match = -1
 	a.status = message{}
 	if query != "" {
 		a.nextLogMatch(false, true)
@@ -208,79 +198,15 @@ func (a *app) searchJobLog(query string) {
 func (a *app) nextLogMatch(backward, includeCurrent bool) {
 	view := a.jobLog
 	log := a.pages[view.key()].log
-	if len(log.Lines) == 0 || len(view.rows) == 0 {
+	if len(log.Lines) == 0 || len(view.Rows) == 0 {
 		return
 	}
-	start := view.match
-	if start < 0 {
-		start = view.rows[min(view.top, len(view.rows)-1)].line
-	}
-	step := 1
-	if backward {
-		step = -1
-	}
-	first := 1
-	if includeCurrent {
-		first = 0
-	}
-	query := strings.ToLower(view.query)
-	for offset := first; offset < len(log.Lines)+first; offset++ {
-		line := (start + step*offset + len(log.Lines)) % len(log.Lines)
-		// Use the same tab expansion as WrapText. A match can span several rows.
-		text := strings.ReplaceAll(log.Lines[line], "\t", "    ")
-		offset := strings.Index(strings.ToLower(text), query)
-		if offset < 0 {
-			continue
-		}
-		view.errorIndex = -1
-		view.match = line
-		view.top = view.rowAt(line)
-		for i := view.top; i < len(view.rows) && view.rows[i].line == line; i++ {
-			size := len(strings.ToLower(view.rows[i].text))
-			if offset < size {
-				view.top = i
-				break
-			}
-			offset -= size
-		}
-		number := log.OmittedBefore + line + 1
+	if view.Find(log, backward, includeCurrent) {
+		number := log.OmittedBefore + view.Match + 1
 		a.status = message{fmt.Sprintf("検索結果 · %d行", number), fmt.Sprintf("Match · line %d", number)}
 		return
 	}
 	a.status = message{"ログに一致する行がありません", "No matching log lines"}
-}
-
-func (v *jobLogView) rowAt(line int) int {
-	index, _ := slices.BinarySearchFunc(v.rows, line, func(row logRow, line int) int {
-		return row.line - line
-	})
-	return index
-}
-
-func (v *jobLogView) wrap(log review.JobLog, width int) {
-	if v.width == width {
-		return
-	}
-	line := log.FailedLine
-	first := len(v.rows) == 0
-	if first {
-		if v.original == nil {
-			v.indexErrors(log)
-		}
-		if v.errorIndex >= 0 && v.errorIndex < len(v.errors) {
-			line = v.errors[v.errorIndex]
-		}
-	}
-	if len(v.rows) > 0 {
-		line = v.rows[min(v.top, len(v.rows)-1)].line
-	}
-	v.width, v.rows = width, v.rows[:0]
-	for i, text := range log.Lines {
-		for chunk, part := range screen.WrapText(text, width) {
-			v.rows = append(v.rows, logRow{line: i, text: part, first: chunk == 0})
-		}
-	}
-	v.top = v.rowAt(max(0, line))
 }
 
 func (a *app) drawJobLog(c *screen.Canvas) {
@@ -362,21 +288,8 @@ func (a *app) drawJobLog(c *screen.Canvas) {
 	if compactDiff {
 		textX = 3
 	}
-	initial := len(view.rows) == 0
-	view.wrap(log, max(2, width-textX-2))
-	if initial && view.original != nil {
-		page := max(1, height-start-2)
-		if len(view.rows) <= page {
-			view.top = 0
-		} else {
-			view.top = max(0, view.top-page/3)
-			for view.top > 0 && !view.rows[view.top].first && view.rowAt(log.FailedLine)-view.top < page/2 {
-				view.top--
-			}
-		}
-	} else if initial && view.errorIndex >= 0 {
-		view.top = max(0, view.top-min(2, max(0, height-start-3)))
-	}
+	page := max(1, height-2-start)
+	visible := view.Layout(log, max(2, width-textX-2), page, view.original != nil)
 	if log.Truncated && a.zoom.active {
 		c.Text(left, start-1, width-4, flag, style(yellow, base, true))
 		left += min(width-6, screen.TextWidth(flag)+1)
@@ -391,32 +304,30 @@ func (a *app) drawJobLog(c *screen.Canvas) {
 		space -= size + 2
 	}
 	c.Text(left, start-1, space, step, style(yellow, base, false))
-	page := max(1, height-2-start)
-	view.top = min(view.top, max(0, len(view.rows)-page))
 	if view.original != nil {
-		c.Text(width-2, start-1, 1, scrollIndicator(view.top, len(view.rows), page), style(link, base, true))
+		c.Text(width-2, start-1, 1, scrollIndicator(view.Top, len(view.Rows), page), style(link, base, true))
 	}
-	for i, row := range view.rows[view.top:min(view.top+page, len(view.rows))] {
+	for i, row := range visible {
 		y := start + i
-		_, isError := slices.BinarySearch(view.errors, row.line)
+		_, isError := slices.BinarySearch(view.Errors, row.Line)
 		bg := base
 		tone := muted
 		if isError {
 			tone = red
 		}
-		if view.match == row.line {
+		if view.Match == row.Line {
 			bg = selectionBG
 			c.Fill(2, y, width-4, 1, style(ink, bg, false))
 			c.Text(2, y, 1, "›", style(link, bg, true))
 		}
-		if row.first {
+		if row.First {
 			markerX := 2
-			if view.match == row.line {
+			if view.Match == row.Line {
 				markerX++
 			}
 			if isError {
 				c.Text(markerX, y, 1, "!", style(red, bg, true))
-			} else if view.original == nil && log.FailedLine == row.line {
+			} else if view.original == nil && log.FailedLine == row.Line {
 				c.Text(markerX, y, 1, "×", style(red, bg, true))
 			}
 		}
@@ -424,32 +335,32 @@ func (a *app) drawJobLog(c *screen.Canvas) {
 			c.Text(textX-2, y, 1, "│", style(rule, bg, false))
 		}
 		if compactDiff {
-			if !row.first && view.match != row.line {
+			if !row.First && view.Match != row.Line {
 				c.Text(2, y, 1, "↳", style(muted, bg, false))
 			}
-		} else if row.first {
-			c.Text(4, y, digits, fmt.Sprintf("%*d", digits, log.OmittedBefore+row.line+1), style(tone, bg, isError))
+		} else if row.First {
+			c.Text(4, y, digits, fmt.Sprintf("%*d", digits, log.OmittedBefore+row.Line+1), style(tone, bg, isError))
 		} else {
 			c.Text(4, y, 1, "↳", style(muted, bg, false))
 		}
 		fg := ink
 		if view.original != nil {
 			switch {
-			case strings.HasPrefix(log.Lines[row.line], "+ "):
+			case strings.HasPrefix(log.Lines[row.Line], "+ "):
 				fg = green
-			case strings.HasPrefix(log.Lines[row.line], "- "):
+			case strings.HasPrefix(log.Lines[row.Line], "- "):
 				fg = red
-			case strings.HasPrefix(log.Lines[row.line], "@@"):
+			case strings.HasPrefix(log.Lines[row.Line], "@@"):
 				fg = link
 			}
 		}
 		if view.original != nil && a.Theme != "dark" && (fg == green || fg == red) {
-			c.Text(textX, y, width-textX-2, row.text, style(ink, bg, view.match == row.line))
-			if row.first {
-				c.Text(textX, y, 1, log.Lines[row.line][:1], style(fg, bg, true))
+			c.Text(textX, y, width-textX-2, row.Text, style(ink, bg, view.Match == row.Line))
+			if row.First {
+				c.Text(textX, y, 1, log.Lines[row.Line][:1], style(fg, bg, true))
 			}
 		} else {
-			c.Text(textX, y, width-textX-2, row.text, style(fg, bg, isError || view.match == row.line))
+			c.Text(textX, y, width-textX-2, row.Text, style(fg, bg, isError || view.Match == row.Line))
 		}
 	}
 }

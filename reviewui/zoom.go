@@ -17,7 +17,7 @@ type zoomState struct {
 
 func (a *app) zoomTop() *int {
 	if a.jobLog != nil {
-		return &a.jobLog.top
+		return &a.jobLog.Top
 	}
 	if !a.detailFocus {
 		return &a.listTop

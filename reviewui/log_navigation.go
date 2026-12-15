@@ -2,7 +2,6 @@ package reviewui
 
 import (
 	"fmt"
-	"slices"
 	"strconv"
 	"time"
 
@@ -44,28 +43,12 @@ func (a *app) finishLogChord() {
 
 func sourceLocation(line string) string { return review.JobLogLocation(line) }
 
-func (v *jobLogView) indexErrors(log review.JobLog) {
-	v.errors = nil
-	v.errorIndex = -1
-	for n, line := range log.Lines {
-		if logDiagnostic(line) {
-			v.errors = append(v.errors, n)
-		}
-	}
-	if len(v.errors) > 0 {
-		i, _ := slices.BinarySearch(v.errors, log.FailedLine)
-		if i < len(v.errors) {
-			v.errorIndex = i
-		}
-	}
-}
-
 func (v *jobLogView) errorLabel(log review.JobLog) string {
-	if v.errorIndex < 0 || v.errorIndex >= len(v.errors) {
+	if v.ErrorIndex < 0 || v.ErrorIndex >= len(v.Errors) {
 		return ""
 	}
-	line := v.errors[v.errorIndex]
-	label := fmt.Sprintf("! %d/%d", v.errorIndex+1, len(v.errors))
+	line := v.Errors[v.ErrorIndex]
+	label := fmt.Sprintf("! %d/%d", v.ErrorIndex+1, len(v.Errors))
 	if loc := sourceLocation(log.Lines[line]); loc != "" {
 		return label + "  " + loc
 	}
@@ -73,34 +56,9 @@ func (v *jobLogView) errorLabel(log review.JobLog) string {
 }
 
 func (a *app) jumpError(back bool) {
-	v := a.jobLog
-	if len(v.errors) == 0 || len(v.rows) == 0 {
+	if !a.jobLog.JumpError(back, a.height-a.logStart()-2) {
 		a.status = message{"エラー行なし", "No error lines"}
 		return
 	}
-	i := v.errorIndex
-	if i < 0 {
-		line := v.rows[min(v.top, len(v.rows)-1)].line
-		if v.match >= 0 {
-			line = v.match
-		}
-		pos, found := slices.BinarySearch(v.errors, line)
-		i = pos
-		if !back && !found {
-			i--
-		}
-	}
-	if back {
-		i--
-	} else {
-		i++
-	}
-	v.errorIndex = (i + len(v.errors)) % len(v.errors)
-	v.match = v.errors[v.errorIndex]
-	v.top = max(0, v.rowAt(v.match)-min(2, max(0, a.height-a.logStart()-3)))
 	a.status = message{}
-}
-
-func logDiagnostic(line string) bool {
-	return review.IsJobLogError(line) || sourceLocation(line) != ""
 }

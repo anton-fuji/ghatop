@@ -1,9 +1,10 @@
 # Changelog
 
-## Unreleased
+## v0.1.0
 
 ### Added
 
+- Rerun failed jobs, cancel runs and dispatch workflows from the Actions list with explicit confirmation.
 - Browse repository Actions runs with `:runs`, filter by branch or status, and open jobs and logs with Enter.
 - Inspect CI failures with workflow history, replay, flaky job indicators and a comparison against a successful job.
 - Read structured reports with `ghatop status`, `ghatop failures` and `ghatop logs` using `--json`.
@@ -11,6 +12,7 @@
 
 ### Changed
 
+- Separate Actions selection, CI history analysis and log navigation from the TUI rendering code.
 - Startup uses the checkout’s GitHub origin. Outside Git, ghatop asks before opening the demo.
 - Repositories with no open pull requests open the Actions list automatically.
 

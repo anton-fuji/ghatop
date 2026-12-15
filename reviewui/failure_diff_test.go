@@ -37,7 +37,7 @@ func TestTriageRoundTrip(t *testing.T) {
 				}
 				press("/TestListFilters\r")
 				orig := a.jobLog
-				match, top := orig.match, orig.top
+				match, top := orig.Match, orig.Top
 				text := press("gd")
 				if !strings.Contains(text, "✓ 7 → × 8") || !strings.Contains(text, "filters_test.go") {
 					t.Fatal(text)
@@ -46,11 +46,11 @@ func TestTriageRoundTrip(t *testing.T) {
 					t.Fatal("log view was overwritten")
 				}
 				press("/exit code\rnN")
-				if a.jobLog.match < 0 {
+				if a.jobLog.Match < 0 {
 					t.Fatal("search failed")
 				}
 				press("\x1b")
-				if a.jobLog != orig || orig.match != match || orig.top != top {
+				if a.jobLog != orig || orig.Match != match || orig.Top != top {
 					t.Fatal("lost the original position")
 				}
 				press(":failure-diff\rgd\x1b")

@@ -385,6 +385,9 @@ Linux CI fuzzes text layout and terminal input for five seconds each. The job su
 | [`review`](review) | Review models, GitHub data, demo fixtures, and agent handoff |
 | [`reviewui`](reviewui) | TUI event loop, key bindings, and views |
 | [`screen`](screen) | Cell canvas, text measurement, and ANSI rendering |
+| [`internal/actionsview`](internal/actionsview) | Run and job selection, filtering, and refresh |
+| [`internal/citrends`](internal/citrends) | Workflow history aggregation and Flaky Radar analysis |
+| [`internal/logview`](internal/logview) | Log wrapping, search, and diagnostic navigation |
 | [`internal/notification`](internal/notification) | CI notification queue, retries, and delivery history |
 | [`internal/term`](internal/term) | Terminal input, dimensions, and OS-specific settings |
 | [`internal/workflowgraph`](internal/workflowgraph) | Job placement and dependency line routing |

@@ -37,9 +37,8 @@ func (a *app) paste(event term.Event) {
 			o.notice = ""
 			o.input = append(o.input, []rune(text)...)
 		case opClosed:
-			if s.editing && !event.PasteRejected && len(s.query)+len(text) <= 500 {
-				s.query += text
-				s.filter(s.originalID, false)
+			if s.Editing && !event.PasteRejected && len(s.Query)+len(text) <= 500 {
+				s.SetQuery(s.Query + text)
 			}
 		}
 	case a.prompt != noPrompt:

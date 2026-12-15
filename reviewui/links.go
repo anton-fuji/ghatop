@@ -28,13 +28,13 @@ func (a *app) currentLink() (githubLink, message) {
 	pr, ok := a.selectedPR()
 	var run, job int64
 	if a.runs.open {
-		row, valid := a.runs.selected()
+		row, valid := a.runs.Selected()
 		if !valid {
 			return githubLink{}, unavailable
 		}
-		run = row.id
-		if parent := a.runs.parent; parent != nil {
-			run, job = parent.rows[parent.index].id, row.id
+		run = row.ID
+		if parent := a.runs.Parent(); parent != nil {
+			run, job = parent.ID, row.ID
 		}
 		if run <= 0 {
 			return githubLink{}, unavailable

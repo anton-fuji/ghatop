@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/anton-fuji/ghatop/internal/logview"
 	"github.com/anton-fuji/ghatop/review"
 )
 
@@ -58,9 +59,9 @@ func TestJumpSource(t *testing.T) {
 		t.Fatal("origin mismatch opened a file")
 	}
 	t.Setenv("EDITOR", "nvim -u NONE")
-	v := &jobLogView{targets: []review.CIFailure{{}}, match: -1}
+	v := newJobLogView([]review.CIFailure{{}}, 0)
 	log := review.JobLog{Lines: []string{"start", "filter_test.go:24: error", `File "file with spaces.go", line 9`, "b/app.ts(7,15): error TS2345"}, FailedLine: 1}
-	v.wrap(log, 40)
+	v.Layout(log, 40, 10, false)
 	a := app{jobLog: v, pages: map[pageKey]pageData{v.key(): {log: log}}}
 	a.View = review.DefaultView()
 	a.jumpSource(t.Context())
@@ -140,8 +141,8 @@ func TestSourceDiagnostics(t *testing.T) {
 		"src/app.ts(7,broken)":                                        "",
 		"https://docs.example.org:443":                                "",
 	} {
-		if got := sourceLocation(line); got != want || logDiagnostic(line) != (want != "") {
-			t.Errorf("%q: got %q diagnostic=%v, want %q", line, got, logDiagnostic(line), want)
+		if got := sourceLocation(line); got != want || logview.Diagnostic(line) != (want != "") {
+			t.Errorf("%q: got %q diagnostic=%v, want %q", line, got, logview.Diagnostic(line), want)
 		}
 	}
 }
@@ -149,11 +150,11 @@ func TestSourceDiagnostics(t *testing.T) {
 func TestDiagnosticLineAfterOmission(t *testing.T) {
 	v := jobLogView{}
 	log := review.JobLog{Lines: []string{"setup", "##[error]failed", "test.go:7: mismatch"}, OmittedBefore: 3000}
-	v.indexErrors(log)
+	v.Layout(log, 40, 10, false)
 	if got := v.errorLabel(log); got != "! 1/2  L3002" {
 		t.Fatalf("unexpected original log number: %q", got)
 	}
-	v.errorIndex = 1
+	v.ErrorIndex = 1
 	if got := v.errorLabel(log); got != "! 2/2  test.go:7" {
 		t.Fatalf("source location offset incorrectly: %q", got)
 	}

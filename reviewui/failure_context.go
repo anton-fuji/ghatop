@@ -2,7 +2,9 @@ package reviewui
 
 import (
 	"encoding/json"
+	"strings"
 
+	"github.com/anton-fuji/ghatop/internal/citrends"
 	"github.com/anton-fuji/ghatop/review"
 )
 
@@ -40,7 +42,7 @@ func (a *app) failureSnapshot() string {
 			}
 			log := a.pages[v.key()].log
 			entry.Step = log.FailedStep
-			for _, i := range v.errors {
+			for _, i := range v.Errors {
 				if i >= 0 && i < len(log.Lines) {
 					entry.Location = review.JobLogLocation(log.Lines[i])
 					if entry.Location != "" {
@@ -52,23 +54,14 @@ func (a *app) failureSnapshot() string {
 		if f.PRNumber > 0 {
 			base := historyBase(f.PRNumber, review.Workflow{RunID: c.RunID, Name: c.Workflow})
 			runs := a.pages[base].history.Runs
-			for _, trend := range historyTrends(runs) {
-				if trend.name != c.Name {
-					continue
-				}
-				entry.History = string(trend.marks)
-				var prior int64
-				for i, r := range runs {
-					if r.ID == c.RunID {
-						if entry.LastPass == 0 {
-							entry.LastPass = prior
-						}
-						break
-					}
-					if trend.marks[i] == '✓' {
-						prior = r.ID
-					}
-				}
+			results, baseline := citrends.JobHistory(runs, c.Name, c.RunID)
+			var history strings.Builder
+			for _, result := range results {
+				history.WriteRune(historyMarks[result])
+			}
+			entry.History = history.String()
+			if entry.LastPass == 0 {
+				entry.LastPass = baseline
 			}
 		}
 		report.Failures = append(report.Failures, entry)
