@@ -55,7 +55,7 @@ func (a *app) handleKey(ctx context.Context, key rune, refresh func(bool), deliv
 	switch a.prompt {
 	case commandPrompt:
 		var run bool
-		key, run = a.commandKey(key)
+		key, run = a.dispatchCommand(key)
 		if !run {
 			return false
 		}
@@ -105,6 +105,8 @@ func (a *app) handleKey(ctx context.Context, key rune, refresh func(bool), deliv
 		return true
 	case key == sendCI:
 		a.manualCI(ctx, delivered)
+	case key == toggleSync:
+		a.setSync("toggle")
 	case key == toggleLanguage:
 		a.toggleLocale()
 	case key == 'r' && a.poll.limited(time.Now()):

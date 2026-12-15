@@ -19,26 +19,48 @@ func countdown(d time.Duration) string {
 	return fmt.Sprintf("%d:%02d", seconds/60, seconds%60)
 }
 
+func (a *app) syncFailed() bool {
+	if a.runs.open {
+		return a.runs.Err != nil || (a.WatchCI > 0 && a.refreshFailed)
+	}
+	return a.refreshFailed
+}
+
 // The small header display shares the scheduler's deadline. No separate
 // animation timer or background colour is needed.
 func (a *app) drawSync(c *screen.Canvas, start, repoWidth int, source string, now time.Time) int {
 	if a.View.Source != "github" {
 		return repoWidth
 	}
-	room := repoWidth - start + 1 - 6
+	// A repository log is a snapshot. Only an explicit CI watch keeps
+	// polling here, but a rate limit still applies to manual log reads.
+	if a.jobLog != nil && a.jobLog.repository && a.WatchCI == 0 && !a.poll.limited(now) {
+		return repoWidth
+	}
+	// Keep at least five cells for the repository even at the 22-column minimum.
+	room := repoWidth - start + 1 - 5
 	free := repoWidth - screen.TextWidth(source) - start
 	label, fg := a.freshnessLabel(now, room)
 	remaining := a.poll.deadline().Sub(now)
-	mode := "SYNC"
+	mode, interval := a.syncMode(now)
 	color := green
 	switch {
 	case a.poll.limited(now):
 		remaining = a.poll.limitedUntil.Sub(now)
 		mode, color = "LIMIT", yellow
-	case a.loading:
+	case a.loading || a.runs.pending != nil:
 		mode = "FETCH"
-	case a.refreshFailed && !a.poll.next.IsZero():
+	case a.syncFailed() && interval > 0 && !a.poll.next.IsZero():
 		mode, color = "RETRY", yellow
+	case a.syncFailed():
+		// Preserve the failure message when no retry is scheduled.
+		mode = ""
+	case mode == "IDLE" || mode == "MANUAL":
+		color = muted
+	case mode == "PAUSED" || mode == "SAVER":
+		color = yellow
+	case mode == "WATCH":
+		color = link
 	}
 	if mode == "LIMIT" || mode == "RETRY" {
 		wait := countdown(remaining)
@@ -61,8 +83,11 @@ func (a *app) drawSync(c *screen.Canvas, start, repoWidth int, source string, no
 			label = age + "  " + label
 		}
 		fg = color
-	} else if mode == "FETCH" && free >= 7 {
-		label, fg = a.motion.spinner()+" FETCH", link
+	} else if mode == "FETCH" {
+		label, fg = "FETCH", link
+		if room >= 7 {
+			label = a.motion.spinner() + " FETCH"
+		}
 		if free >= 26 {
 			// Request length is unknown, so sweep a short pulse rather than
 			// claiming a completion percentage.
@@ -72,27 +97,37 @@ func (a *app) drawSync(c *screen.Canvas, start, repoWidth int, source string, no
 			}
 			label += " " + strings.Repeat("─", pos) + "━━━" + strings.Repeat("─", 6-pos)
 		}
-	}
-	end := repoWidth + 2
-	if mode == "SYNC" && remaining > 0 && a.pollInterval() > 0 {
+	} else if mode != "" && (interval == 0 || !a.lastSync().IsZero() || !a.poll.next.IsZero()) {
+		// Show the policy even when there is no countdown, or the bar won't fit.
+		wait := ""
+		if interval > 0 && remaining > 0 && a.idleFor(now) < pauseAfter {
+			wait = countdown(remaining)
+		}
 		const cells = 9
-		wait := countdown(remaining)
 		span := len(mode) + cells + len(wait) + 4
-		// Reserve room for the mode if it cannot fit next to the keys.
 		name, _ := a.mode()
-		if free >= span+screen.TextWidth(label)+2+len(name) {
-			x := end - span
+		if wait != "" && free >= span+screen.TextWidth(label)+2+len(name) {
+			x := repoWidth + 2 - span
+			if a.jobLog == nil && !a.titleOpen && a.prompt == noPrompt {
+				a.mouse.add(x, 0, span, 1, mouseTarget{key: 'r'})
+			}
 			c.Text(x, 0, len(mode), mode, style(color, chrome, true))
 			x += len(mode) + 1
-			progress := 1 - float64(remaining)/float64(a.pollInterval())
+			progress := 1 - float64(remaining)/float64(interval)
 			filled := min(cells-1, max(0, int(progress*cells)))
 			c.Text(x, 0, cells, strings.Repeat("━", filled)+"╸", style(link, chrome, true))
 			c.Text(x+filled+1, 0, cells-filled-1, strings.Repeat("─", cells-filled-1), style(wire, chrome, false))
 			c.Text(x+cells+1, 0, len(wait), wait, style(ink, chrome, true))
-			if a.jobLog == nil && !a.titleOpen && a.prompt == noPrompt {
-				a.mouse.add(end-span, 0, span, 1, mouseTarget{key: 'r'})
-			}
 			repoWidth -= span + 1
+		} else {
+			compact := mode
+			if wait != "" && len(mode)+1+len(wait) <= free {
+				compact += " " + wait
+			}
+			if label != "" && screen.TextWidth(label)+2+len(compact) <= free {
+				compact = label + "  " + compact
+			}
+			label, fg = compact, color
 		}
 	}
 	size := screen.TextWidth(label)

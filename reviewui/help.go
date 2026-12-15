@@ -21,6 +21,14 @@ type helpGroup struct {
 
 func withCommand(action rune) string { return helpKey(action) + " · " + commandName(action) }
 
+var syncHelp = helpGroup{message{"自動更新", "Auto refresh"}, []helpBinding{
+	{helpKey(toggleSync), message{"自動更新を切り替え（再生中は除く）", "Toggle auto refresh outside replay"}},
+	{":sync", message{"更新モードを確認", "Show refresh mode"}},
+	{":sync auto", message{"利用状況に合わせて更新", "Use adaptive refresh"}},
+	{":sync 10s", message{"更新間隔を指定（最短5秒）", "Set the interval (5s minimum)"}},
+	{":sync off", message{"手動更新に切り替え", "Switch to manual refresh"}},
+}}
+
 var helpGroups = []helpGroup{
 	{message{"移動", "Navigation"}, []helpBinding{
 		{"j / k · ↓ / ↑", message{"下 / 上へ移動", "Move down / up"}},
@@ -64,6 +72,7 @@ var helpGroups = []helpGroup{
 		{"Drag", message{"境界をドラッグして幅を調整", "Drag the divider to resize panes"}},
 		{"Click outside", message{"ヘルプ・パレットを閉じる", "Dismiss help or the palette"}},
 	}},
+	syncHelp,
 	{message{"画面設定", "View settings"}, []helpBinding{
 		{": · Ctrl+P", message{"コマンドパレット", "Open the command palette"}},
 		{commandName(showTimeline), keymap.byAction[showTimeline].description},
@@ -248,6 +257,7 @@ var actionsHelp = []helpGroup{
 		{"Esc", message{"検索を解除・前の画面に戻る", "Clear filter or go back"}},
 		{"? / q", message{"ヘルプ / 終了", "Help / quit"}},
 	}},
+	syncHelp,
 }
 
 var actionsLogHelp = []helpGroup{
@@ -264,4 +274,5 @@ var actionsLogHelp = []helpGroup{
 		{"Esc", message{"ジョブ一覧へ戻る", "Return to jobs"}},
 		{"? / q", message{"ヘルプ / 終了", "Help / quit"}},
 	}},
+	syncHelp,
 }

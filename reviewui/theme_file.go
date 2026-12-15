@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/anton-fuji/ghatop/review"
 	"github.com/anton-fuji/ghatop/screen"
@@ -55,7 +56,25 @@ func (c uiConfig) mouseEnabled(override *bool) bool {
 	return c.mouse == nil || *c.mouse
 }
 
+type syncSettings struct {
+	Mode     string
+	Interval *time.Duration
+}
+
+func (s syncSettings) validate() error {
+	switch s.Mode {
+	case "", "adaptive", "fixed", "manual":
+	default:
+		return errors.New("sync.mode must be adaptive, fixed or manual")
+	}
+	if s.Interval != nil && *s.Interval < 5*time.Second {
+		return errors.New("sync.interval must be at least 5s (use sync.mode: manual to disable polling)")
+	}
+	return nil
+}
+
 type displaySettings struct {
+	Sync    syncSettings
 	Mouse   *bool
 	Lang    *string
 	Details []review.Field
@@ -73,11 +92,30 @@ func (s displaySettings) apply(view *review.View) {
 // ApplyViewConfig applies startup settings after locale detection and before
 // CLI overrides. Theme validation waits until the theme flags are known.
 func ApplyViewConfig(path string, view *review.View) error {
-	config, err := readConfig(path, true)
+	opts := Options{ConfigPath: path, View: *view}
+	if err := opts.ApplyStartupConfig(); err != nil {
+		return err
+	}
+	*view = opts.View
+	return nil
+}
+
+// ApplyStartupConfig loads display settings and the default GitHub refresh
+// policy before the CLI applies explicit flags. Demo mode disables polling.
+func (opts *Options) ApplyStartupConfig() error {
+	config, err := readConfig(opts.ConfigPath, true)
 	if err != nil {
 		return err
 	}
-	config.Display.apply(view)
+	config.Display.apply(&opts.View)
+	policy := config.Display.Sync
+	opts.Adaptive = policy.Mode == "" || policy.Mode == "adaptive"
+	opts.RefreshInterval = 30 * time.Second
+	if policy.Mode == "manual" {
+		opts.RefreshInterval = 0
+	} else if policy.Interval != nil {
+		opts.RefreshInterval = *policy.Interval
+	}
 	return nil
 }
 
@@ -120,6 +158,9 @@ func readConfig(path string, skipTheme bool) (fileConfig, error) {
 	}
 	// Validate the same settings on startup, in doctor and on theme reload,
 	// independently of which repository the caller is opening.
+	if err := config.Display.Sync.validate(); err != nil {
+		return config, fmt.Errorf("config file %q: %w", path, err)
+	}
 	view := review.DefaultView()
 	config.Display.apply(&view)
 	if err := view.Validate(); err != nil {

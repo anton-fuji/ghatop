@@ -138,3 +138,24 @@ func TestOmittedLogLineNumbers(t *testing.T) {
 		t.Fatal(a.status)
 	}
 }
+
+func TestQuotaSaverBoundary(t *testing.T) {
+	a := demoDashboard(t, "en", 120, 28)
+	a.View.Source, a.View.Repo = "github", "example/repo"
+	a.Adaptive, a.RefreshInterval = true, 30*time.Second
+	now := time.Now()
+	a.lastRefresh = now
+	for _, tc := range []struct {
+		remaining   int
+		label, mode string
+	}{
+		{501, "API >10%", "SYNC"}, {500, "! API 10%", "SAVER"}, {499, "! API 9%", "SAVER"},
+	} {
+		a.acceptQuota(quotaResult{data: review.APIQuota{REST: review.Quota{Remaining: &tc.remaining, Limit: 5000}}})
+		a.scheduleSync(now, nil)
+		got := dashboardText(t, a)
+		if !strings.Contains(got, tc.label) || !strings.Contains(got, tc.mode) {
+			t.Fatalf("remaining %d: %s", tc.remaining, got)
+		}
+	}
+}

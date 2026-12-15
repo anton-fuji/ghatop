@@ -51,9 +51,13 @@ func (l *eventLoop) run(ctx context.Context, size func() (int, int, error), draw
 	}
 	defer l.page.cancel()
 	defer l.stopReplay()
+	a.syncState.input = time.Now()
 	a.startRuns(ctx)
 	defer a.runs.stop()
-	l.refresh(ctx, false)
+	// Agent sessions also reconcile any pending deliveries from a previous run.
+	if !a.runs.open || a.Agent != "" || a.WatchCI > 0 {
+		l.refresh(ctx, false)
+	}
 	for {
 		if a.editor != nil {
 			if err := l.runEditor(ctx); err != nil {
@@ -72,6 +76,7 @@ func (l *eventLoop) run(ctx context.Context, size func() (int, int, error), draw
 		if a.View.Source == "demo" && a.Sources["demo"] == nil && l.fetchedLocale != a.View.Locale {
 			l.refresh(ctx, true)
 		}
+		a.reconcileSync(time.Now())
 		a.releaseLimit(time.Now())
 		a.checkDetailRetry(time.Now())
 		l.page.sync(ctx, a)
@@ -101,17 +106,29 @@ func (l *eventLoop) next(ctx context.Context, refreshTick, manualTick <-chan tim
 	case <-ctx.Done():
 		return true
 	case <-a.freshnessTick(time.Now()):
+	case <-a.idleTick(time.Now()):
 	case theme := <-l.themes:
 		l.applyTheme(theme)
 	case <-l.resizes:
 		a.cancelPointer()
 	case now := <-replayTick:
 		a.tickReplay(now)
-	case <-refreshTick:
-		l.refresh(ctx, true)
-		if a.runs.open {
+	case <-a.watchDisplayTick(time.Now()):
+		// Recheck at idle boundaries before fetching.
+		now := time.Now()
+		if _, d := a.displayMode(now); d > 0 && !now.Before(a.runs.lastAttempt.Add(d)) {
 			a.refreshRuns(ctx)
 		}
+	case <-refreshTick:
+		now := time.Now()
+		// An idle boundary and a poll can become due simultaneously.
+		if a.Adaptive {
+			a.reconcileSync(now)
+			if a.poll.next.IsZero() || now.Before(a.poll.deadline()) {
+				break
+			}
+		}
+		l.pollVisible(ctx)
 	case <-manualTick:
 		a.notifications.Retry()
 		a.dispatchRoute(ctx, l.delivered)
@@ -127,6 +144,9 @@ func (l *eventLoop) next(ctx context.Context, refreshTick, manualTick <-chan tim
 		a.finishOperation(ctx, err)
 	case result := <-a.runs.pending:
 		a.acceptRuns(result)
+		if a.runs.Err == nil {
+			a.requestQuota(ctx, false)
+		}
 	case result := <-a.quota.pending:
 		a.acceptQuota(result)
 	case notice := <-a.linkResult:
@@ -147,6 +167,43 @@ func (a *app) cancelPointer() {
 }
 
 func (l *eventLoop) input(ctx context.Context, event term.Event) bool {
+	a := l.app
+	now := time.Now()
+	idle := a.idleFor(now) >= idleAfter
+	a.syncState.input = now
+	wasRuns, wasActions := a.runs.open, a.viewingActions()
+	if l.handleInput(ctx, event) {
+		return true
+	}
+	if a.WatchCI > 0 && idle && wasRuns && a.runs.open && a.RefreshInterval > 0 {
+		a.refreshRuns(ctx)
+	}
+	if a.View.Source != "github" || a.WatchCI > 0 {
+		return false
+	}
+	switch {
+	case wasActions && !a.viewingActions():
+		// PRs are loaded lazily when starting on Actions.
+		a.poll.next = time.Time{}
+		if !a.poll.limited(now) {
+			l.refresh(ctx, false)
+		} else if a.pollInterval() > 0 {
+			a.poll.next = a.poll.limitedUntil
+		}
+	case !wasRuns && a.runs.open:
+		if a.runs.pending == nil && a.pollInterval() > 0 {
+			a.poll.next = now
+		}
+	case wasRuns && !a.runs.open:
+		a.poll.next = time.Time{}
+	case idle && a.pollInterval() > 0 && !a.loading && a.runs.pending == nil:
+		a.syncState.interval = a.pollInterval()
+		a.poll.next = now
+	}
+	return false
+}
+
+func (l *eventLoop) handleInput(ctx context.Context, event term.Event) bool {
 	a := l.app
 	if event.Paste != "" || event.PasteRejected {
 		a.cancelPointer()

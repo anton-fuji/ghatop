@@ -24,7 +24,7 @@ func (a *app) drawRuns(c *screen.Canvas) {
 	w, h := c.Size()
 	width, height := w-2, h-2
 	x, y := 1, 1
-	room, page := width-4, height-4
+	room := width - 4
 	// The run list is the main view, not a popup over a selected PR.
 	a.mouse.popup = image.Rect(0, 0, w, h)
 	count := len(s.Rows)
@@ -68,9 +68,9 @@ func (a *app) drawRuns(c *screen.Canvas) {
 		}
 		caption(actionDateOffset, a.tr(" 開始 ", " Started "))
 	}
-	start := max(0, min(count-page, s.Index-page/2))
+	start, end := s.visibleRange(h)
 	now := time.Now()
-	for i := start; i < min(count, start+page); i++ {
+	for i := start; i < end; i++ {
 		row := s.Rows[i]
 		line := y + 1 + i - start
 		a.mouse.add(x+1, line, width-2, 1, mouseTarget{run: i + 1})
@@ -98,6 +98,8 @@ func (a *app) drawRuns(c *screen.Canvas) {
 	switch {
 	case s.Editing:
 		hint = a.tr("Enter 確定  Esc", "Enter Apply  Esc")
+	case a.prefix == ' ':
+		hint = a.spaceHints(room)
 	case a.poll.limited(now):
 		hint = a.limitNotice(room, now)
 	case s.pending != nil:

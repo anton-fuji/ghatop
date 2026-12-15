@@ -81,7 +81,7 @@ If a refresh moves the selection to another PR, manual sharing pauses. Press `En
 
 ## Report new failures automatically
 
-With `--watch-ci 30s`, the first successful fetch sets a baseline. Subsequent fetches report new failures, including those still failing when you restart. The minimum interval is 15 seconds. `--watch-ci` takes precedence over `--refresh`.
+With `--watch-ci 30s`, the first successful fetch sets a baseline. Subsequent fetches report new failures, including those still failing when you restart. The minimum interval is 15 seconds. `--watch-ci` controls PR scans for notifications. The Actions list follows `--refresh` independently, so `--refresh 0` leaves notifications enabled.
 
 ghatop retries delivery when a session is busy. Up to four destinations can receive reports in parallel, one report at a time per destination.
 

@@ -46,7 +46,8 @@ func (c *Canvas) Text(x, y, limit int, value string, style Style) {
 	if y < 0 || y >= c.h || x < 0 || limit < 1 {
 		return
 	}
-	clusters := split(value)
+	var scratch [64]string
+	clusters := splitInto(scratch[:0], value)
 	total := 0
 	for _, cluster := range clusters {
 		total += c.clusterWidth(cluster)
@@ -78,6 +79,13 @@ func (c *Canvas) Text(x, y, limit int, value string, style Style) {
 
 // Fill writes spaces with style within the given rectangle.
 func (c *Canvas) Fill(x, y, width, height int, style Style) {
+	if x == 0 && y == 0 && width == c.w && height == c.h {
+		// A full repaint overwrites both halves of every wide glyph.
+		for i := range c.cells {
+			c.cells[i] = cell{text: " ", style: style}
+		}
+		return
+	}
 	for row := max(0, y); row < min(c.h, y+height); row++ {
 		for col := max(0, x); col < min(c.w, x+width); col++ {
 			c.put(col, row, 1, " ", style)

@@ -50,11 +50,6 @@ func (a *app) footerStatus(w int) string {
 	switch {
 	case a.jobLog != nil && a.jobLog.repository && a.prefix == 'g':
 		status = a.label(hint(shortcut(term.Home), "先頭", "top"))
-	case a.jobLog != nil && a.jobLog.repository && a.prefix == ' ':
-		status = a.label(hint(shortcut(toggleLanguage), "言語", "language"))
-		if a.canSendRunLog() {
-			status = a.label(hint(shortcut(sendCI), "CI共有", "send CI")) + "  " + status
-		}
 	case a.prefix == 'g':
 		status = a.joinHints("   ",
 			hint(shortcut(term.Home), "先頭", "top"),
@@ -62,9 +57,7 @@ func (a *app) footerStatus(w int) string {
 			hint(shortcut(toggleGraph), "フロー", "graph"), hint(shortcut(toggleReplay), "再生", "replay"), historyHint,
 		)
 	case a.prefix == ' ':
-		suffix := func(action rune, ja, en string) message { return hint(keyName(keymap.byAction[action].key), ja, en) }
-		send, lang := suffix(sendCI, "CI共有", "send CI"), suffix(toggleLanguage, "言語", "language")
-		status = "Space + " + a.joinHints("   ", send, lang)
+		status = a.spaceHints(w - 4)
 	case a.prefix == 23:
 		status = a.tr("Ctrl+W + h 一覧   l 詳細   w 切替", "Ctrl+W + h list   l details   w switch")
 	case a.poll.limited(time.Now()):
@@ -94,6 +87,21 @@ func (a *app) footerStatus(w int) string {
 		status = a.refreshStatus(w)
 	}
 	return status
+}
+
+func (a *app) spaceHints(room int) string {
+	entries := []message{hint(shortcut(toggleSync), "自動更新", "Sync")}
+	if !a.runs.open && (a.jobLog == nil || !a.jobLog.repository || a.canSendRunLog()) {
+		entries = append(entries, shareHint)
+	}
+	entries = append(entries, hint(shortcut(toggleLanguage), "言語", "Lang"))
+	if full := a.hints(entries...); screen.TextWidth(full) <= room {
+		return full
+	}
+	for i, entry := range entries {
+		entries[i] = message{strings.TrimPrefix(entry.ja, "Space+"), strings.TrimPrefix(entry.en, "Space+")}
+	}
+	return a.hints(entries...)
 }
 
 // Keep display keys and click targets in sync. These labels are built once,

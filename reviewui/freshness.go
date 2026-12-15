@@ -67,8 +67,9 @@ func (a *app) jobChanged(job review.Job) bool {
 // Wake when the age, countdown or change marker needs repainting.
 func (a *app) freshnessTick(now time.Time) <-chan time.Time {
 	var delay time.Duration
-	if a.View.Source == "github" && !a.lastRefresh.IsZero() {
-		age := max(0, now.Sub(a.lastRefresh))
+	paused := a.idleFor(now) >= pauseAfter
+	if last := a.lastSync(); !paused && a.View.Source == "github" && !last.IsZero() {
+		age := max(0, now.Sub(last))
 		unit := time.Second
 		if age >= time.Minute {
 			unit = time.Minute
@@ -82,7 +83,7 @@ func (a *app) freshnessTick(now time.Time) <-chan time.Time {
 	if a.poll.limited(now) {
 		deadline = a.poll.limitedUntil
 	}
-	if left := deadline.Sub(now); left > 0 {
+	if left := deadline.Sub(now); left > 0 && (!paused || a.poll.limited(now)) {
 		// Align ticks with the countdown, including a partial last second.
 		delay = (left-time.Nanosecond)%time.Second + time.Nanosecond
 	}
@@ -97,14 +98,19 @@ func (a *app) freshnessTick(now time.Time) <-chan time.Time {
 			delay = max(time.Nanosecond, until.Sub(now))
 		}
 	}
-	if tick := a.runs.clockDelay(now, a.width); !a.helpOpen && tick > 0 && (delay == 0 || delay > tick) {
-		delay = tick
-	}
-	if a.motion.active && !a.quota.open && !a.helpOpen && a.prompt == noPrompt {
-		tick := motionInterval - time.Duration(now.Nanosecond())%motionInterval
-		if delay == 0 || tick < delay {
+	if !paused && !a.helpOpen {
+		if tick := a.runs.clockDelay(now, a.width, a.height); tick > 0 && (delay == 0 || delay > tick) {
 			delay = tick
 		}
+		if a.motion.active && !a.quota.open && a.prompt == noPrompt {
+			tick := motionInterval - time.Duration(now.Nanosecond())%motionInterval
+			if delay == 0 || tick < delay {
+				delay = tick
+			}
+		}
+	}
+	if left := a.syncState.noticeUntil.Sub(now); left > 0 && (delay == 0 || left < delay) {
+		delay = left
 	}
 	if delay == 0 {
 		return nil
@@ -113,12 +119,12 @@ func (a *app) freshnessTick(now time.Time) <-chan time.Time {
 }
 
 func (a *app) freshnessLabel(now time.Time, room int) (string, int) {
-	if a.View.Source != "github" {
+	if a.View.Source != "github" || (a.jobLog != nil && a.jobLog.repository && a.WatchCI == 0) {
 		return "", muted
 	}
 	age := ""
-	if !a.lastRefresh.IsZero() {
-		elapsed := max(0, now.Sub(a.lastRefresh))
+	if last := a.lastSync(); !last.IsZero() {
+		elapsed := max(0, now.Sub(last))
 		switch {
 		case elapsed >= time.Hour:
 			age = fmt.Sprintf("%dh", elapsed/time.Hour)
@@ -128,7 +134,7 @@ func (a *app) freshnessLabel(now time.Time, room int) (string, int) {
 			age = fmt.Sprintf("%ds", elapsed/time.Second)
 		}
 	}
-	if a.refreshFailed && a.poll.next.IsZero() && !a.poll.limited(now) {
+	if a.syncFailed() && a.poll.next.IsZero() && !a.poll.limited(now) {
 		label := a.tr("! 更新失敗", "! Refresh failed")
 		if age != "" {
 			label += " " + age

@@ -11,14 +11,14 @@ func combining(r rune) bool {
 
 func flag(r rune) bool { return r >= 0x1f1e6 && r <= 0x1f1ff }
 
-func split(value string) []string {
+func splitInto(clusters []string, value string) []string {
 	value = strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) {
 			return ' '
 		}
 		return r
 	}, value)
-	var clusters []string
+
 	start, prev := 0, rune(0)
 	regional := 0
 	for i, r := range value {
@@ -67,8 +67,12 @@ func DefaultWidth(cluster string) int {
 
 // TextWidth returns the width of a line using the default terminal width policy.
 func TextWidth(line string) int {
+	if printableASCII(line) {
+		return len(line)
+	}
+	var scratch [64]string
 	width := 0
-	for _, cluster := range split(line) {
+	for _, cluster := range splitInto(scratch[:0], line) {
 		width += DefaultWidth(cluster)
 	}
 	return width
@@ -102,9 +106,10 @@ func WrapText(text string, width int) []string {
 			lines = append(lines, strings.Clone(line))
 			continue
 		}
+		var scratch [64]string
 		var current strings.Builder
 		cells := 0
-		for _, cluster := range split(line) {
+		for _, cluster := range splitInto(scratch[:0], line) {
 			size := DefaultWidth(cluster)
 			if cells+size > width {
 				lines = append(lines, current.String())
@@ -128,7 +133,8 @@ func WrapWords(text string, width int) []string {
 	text = strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\t", "    ")
 	var rows []string
 	for _, line := range strings.Split(text, "\n") {
-		clusters := split(line)
+		var scratch [64]string
+		clusters := splitInto(scratch[:0], line)
 		if len(clusters) == 0 {
 			rows = append(rows, "")
 			continue
@@ -173,7 +179,8 @@ func TailText(value string, width int) string {
 	if TextWidth(value) <= width {
 		return value
 	}
-	clusters := split(value)
+	var scratch [64]string
+	clusters := splitInto(scratch[:0], value)
 	start, cells := len(clusters), 1
 	for start > 0 {
 		size := DefaultWidth(clusters[start-1])

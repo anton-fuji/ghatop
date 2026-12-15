@@ -12,6 +12,18 @@ Actions とジョブの一覧では、選択行の左端に `▌` が付き、�
 
 `details` で PR 概要に表示する項目と順序を指定します。既定は `[ci, branches]` です。
 
+## 自動更新
+
+`~/.config/ghatop/config.yaml` のトップレベルに指定します。変更は次回起動時に反映されます。
+
+```yaml
+sync:
+  mode: adaptive
+  interval: 30s
+```
+
+`mode` は `adaptive`（既定）、`fixed`（固定）、`manual`（手動）から選べます。`interval` は通常時の間隔で、最短は5秒です。自動調整中の CI 実行時は設定値と15秒の短い方を使い、操作がないときや API 残量が少ないときは間隔を延ばします。[更新モードとキー操作](actions.ja.md#更新間隔と-api-の残量)
+
 ## 配色リファレンス
 
 起動時に `~/.config/ghatop/config.yaml` を読み込みます。`XDG_CONFIG_HOME` に絶対パスを指定している場合は、その配下の `ghatop/config.yaml` を使います。`theme.colors` に変えたい色を指定します。

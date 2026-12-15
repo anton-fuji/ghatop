@@ -19,6 +19,7 @@ const (
 	showRuns
 	showTimeline
 	showContext
+	toggleSync
 )
 
 // A binding describes an action across input, the palette, help and footer.
@@ -59,6 +60,7 @@ var bindings = []binding{
 	{name: "filter", action: 'f', description: message{"CIフィルターを切り替え", "Cycle the CI filter"}},
 	{name: "refresh", action: 'r', clickable: true, description: message{"PRを再取得", "Refresh pull requests"}},
 	{name: "noh", aliases: []string{"nohlsearch"}, action: clearSearch, description: message{"PR検索を解除", "Clear the PR search"}},
+	{name: "sync", action: toggleSync, prefix: ' ', key: 's', explicit: true, description: message{"自動更新 · auto / off / 10s", "Refresh · auto / off / 10s"}},
 	{name: "lang", action: toggleLanguage, prefix: ' ', key: 'l', description: message{"日本語 / 英語の切り替え", "Switch Japanese / English"}},
 	{name: "help", aliases: []string{"h"}, action: '?', description: message{"キー操作のヘルプ", "Open keyboard help"}},
 	{name: "q", aliases: []string{"quit"}, action: 'q', description: message{"終了", "Quit"}, explicit: true},

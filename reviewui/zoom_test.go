@@ -71,22 +71,22 @@ func TestZoomClickAndSearch(t *testing.T) {
 	}
 }
 
-func TestLiveRequiresSuccessfulPolling(t *testing.T) {
+func TestSyncRequiresSuccessfulPolling(t *testing.T) {
 	a := demoDashboard(t, "en", 120, 28)
 	a.View.Source = "github"
 	a.View.Repo = "team/repo"
 	a.RefreshInterval = 30 * time.Second
-	live := func() bool { return strings.Contains(dashboardText(t, a), "● LIVE") }
-	if live() {
-		t.Fatal("live before initial refresh")
+	synced := func() bool { return strings.Contains(dashboardText(t, a), "SYNC") }
+	if synced() {
+		t.Fatal("sync before initial refresh")
 	}
 	a.lastRefresh = time.Now()
-	if !live() {
-		t.Fatal("missing live indicator")
+	if !synced() {
+		t.Fatal("missing sync indicator")
 	}
 	a.refreshFailed = true
-	if live() {
-		t.Fatal("live after failed refresh")
+	if synced() {
+		t.Fatal("sync after failed refresh")
 	}
 }
 

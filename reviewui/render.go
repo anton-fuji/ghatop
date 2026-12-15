@@ -110,7 +110,15 @@ func (a *app) frame() *screen.Canvas {
 	}
 	a.mouse.beginFrame()
 	a.replay.track = image.Rectangle{}
-	canvas := screen.New(w, h, nil)
+	canvas := a.canvas
+	var cw, ch int
+	if canvas != nil {
+		cw, ch = canvas.Size()
+	}
+	if canvas == nil || cw != w || ch != h {
+		canvas = screen.New(w, h, nil)
+		a.canvas = canvas
+	}
 	canvas.Fill(0, 0, w, h, style(ink, base, false))
 	if w < 22 || h < 9 {
 		canvas.Text(0, 0, w, a.tr("端末を広げてください", "Enlarge the terminal"), style(yellow, base, true))
@@ -296,10 +304,6 @@ func scrollIndicator(top, total, height int) string {
 // Optional context always yields to repository identity and sync warnings.
 func (a *app) drawHeaderContext(c *screen.Canvas, x, end int) {
 	x += 2
-	if a.View.Source == "github" && a.pollInterval() > 0 && !a.lastRefresh.IsZero() && !a.loading && !a.refreshFailed && !a.poll.limited(time.Now()) && end-x >= 10 {
-		c.Text(x, 0, 6, "● LIVE", style(green, chrome, true))
-		x += 8
-	}
 	if a.titleOpen || a.jobLog != nil || (a.detailFocus && !a.zoom.active) {
 		return
 	}

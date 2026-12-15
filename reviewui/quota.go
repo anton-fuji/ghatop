@@ -56,6 +56,15 @@ func (a *app) acceptQuota(result quotaResult) {
 	q.data, q.sampled = result.data, time.Now()
 }
 
+func quotaLow(q review.Quota) bool { return *q.Remaining <= q.Limit/10 }
+
+func quotaLabel(pct int, low bool) string {
+	if pct == 10 && !low {
+		return ">10%"
+	}
+	return fmt.Sprintf("%d%%", pct)
+}
+
 func quotaPercent(q review.Quota) int {
 	if *q.Remaining == 0 {
 		return 0
@@ -78,9 +87,10 @@ func (a *app) drawQuotaHint(c *screen.Canvas, start, end int, source string) int
 	if pct > 100 {
 		return end
 	}
-	label := fmt.Sprintf("API %d%%", pct)
+	low := a.lowQuota(now)
+	label := "API " + quotaLabel(pct, low)
 	fg := muted
-	if pct <= 10 {
+	if low {
 		label = "! " + label
 		fg = yellow
 	}
@@ -94,7 +104,7 @@ func (a *app) drawQuotaHint(c *screen.Canvas, start, end int, source string) int
 	}
 	size := screen.TextWidth(label)
 	x := end + 2 - size
-	c.Text(x, 0, size, label, style(fg, chrome, pct <= 10))
+	c.Text(x, 0, size, label, style(fg, chrome, low))
 	if a.prompt == noPrompt && !a.helpOpen && !a.titleOpen {
 		a.mouse.add(x, 0, size, 1, mouseTarget{key: showAPI})
 	}
@@ -132,16 +142,16 @@ func (a *app) drawQuota(c *screen.Canvas) {
 		label, fg := b.name+"  —", muted
 		v := b.value
 		if v.Valid() {
-			pct := quotaPercent(v)
+			pct := quotaLabel(quotaPercent(v), quotaLow(v))
 			fg = ink
-			if pct <= 10 {
+			if quotaLow(v) {
 				fg = yellow
 			}
 			label = fmt.Sprintf("%-7s %d/%d", b.name, *v.Remaining, v.Limit)
 			if len(label) > room {
-				label = fmt.Sprintf("%s %d%%", b.name, pct)
+				label = b.name + " " + pct
 			} else if room >= 26 {
-				label += fmt.Sprintf("  %3d%%", pct)
+				label += fmt.Sprintf("  %4s", pct)
 			}
 			if stride == 2 && v.Reset > 0 {
 				reset := time.Unix(v.Reset, 0).Local().Format("15:04:05")

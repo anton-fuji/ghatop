@@ -73,13 +73,29 @@ esac
 	t.Setenv("TEST_AGENT", "working")
 	loop.input(ctx, term.Event{Key: ' '})
 	loop.input(ctx, term.Event{Key: 'c'})
-	if loop.next(ctx, nil, nil) || !a.notifications.HasRetry() || a.ciStatus.en != "Agent busy · delivery queued · triage" {
+	// A freshness tick can wake the event loop before the fixture returns.
+	waitForDelivery := func() {
+		t.Helper()
+		for strings.HasPrefix(a.ciStatus.en, "Sending") {
+			if loop.next(ctx, nil, nil) {
+				t.Fatalf("delivery interrupted: %v", ctx.Err())
+			}
+		}
+	}
+	waitForDelivery()
+	if !a.notifications.HasRetry() || a.ciStatus.en != "Agent busy · delivery queued · triage" {
 		t.Fatalf("manual failure was not queued: %s", a.ciStatus.en)
 	}
 	t.Setenv("TEST_AGENT", "idle")
 	retry := make(chan time.Time, 1)
 	retry <- time.Now()
-	if loop.next(ctx, nil, retry) || loop.next(ctx, nil, nil) || a.notifications.HasRetry() {
+	for a.notifications.HasRetry() {
+		if loop.next(ctx, nil, retry) {
+			t.Fatalf("retry interrupted: %v", ctx.Err())
+		}
+	}
+	waitForDelivery()
+	if a.notifications.HasRetry() {
 		t.Fatal("retry did not finish")
 	}
 	loop.acceptRefresh(ctx, result)

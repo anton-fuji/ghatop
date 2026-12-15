@@ -35,9 +35,16 @@ type list struct {
 	Editing       bool
 	originalQuery string
 	originalID    int64
+	completedJobs bool
 }
 
 func (m *Model) Total() int { return len(m.all) }
+
+// CompletedJobs checks the entire pinned run, including filtered-out jobs.
+func (m *Model) CompletedJobs() bool {
+	parent := m.Parent()
+	return parent != nil && parent.Status == "completed" && m.Err == nil && m.completedJobs
+}
 
 func (m *Model) Running() bool {
 	return slices.ContainsFunc(m.Rows, func(r Row) bool { return r.Status == "in_progress" })
@@ -216,7 +223,9 @@ func (m *Model) Apply(result Result) {
 	for _, r := range result.Runs {
 		m.all = append(m.all, runRow(r))
 	}
+	m.completedJobs = len(result.Jobs) > 0
 	for _, j := range result.Jobs {
+		m.completedJobs = m.completedJobs && j.Status == "completed"
 		m.all = append(m.all, Row{
 			ID: j.ID, Name: j.Name, Status: j.Status, Conclusion: j.Conclusion,
 			Created: j.Created, Started: j.Started, Duration: j.Duration, State: j.State(),

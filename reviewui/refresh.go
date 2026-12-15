@@ -7,13 +7,6 @@ import (
 	"github.com/anton-fuji/ghatop/review"
 )
 
-func (opts Options) pollInterval() time.Duration {
-	if opts.WatchCI > 0 {
-		return opts.WatchCI
-	}
-	return opts.RefreshInterval
-}
-
 // applyRefresh retains identities before replacing a snapshot. It returns true
 // when the pending page request should be canceled.
 func (a *app) applyRefresh(result fetchResult, pending pageKey) bool {

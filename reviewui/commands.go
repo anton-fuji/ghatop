@@ -9,6 +9,10 @@ import (
 )
 
 func (c binding) matchesExactly(query string) bool {
+	if c.action == toggleSync {
+		// Arguments belong to :sync only after the command name is complete.
+		query, _, _ = strings.Cut(query, " ")
+	}
 	return c.name == query || slices.Contains(c.aliases, query)
 }
 
@@ -25,7 +29,7 @@ func (a *app) paletteMatches(query string) []binding {
 			{name: "refresh", action: 'r', description: message{"一覧を再取得", "Refresh this list"}},
 			{name: "noh", aliases: []string{"nohlsearch"}, action: clearSearch, description: message{"検索を解除", "Clear filter"}},
 		}
-		for _, key := range []rune{showRuns, 'o', 'y', showAPI, showTimeline, toggleLanguage, '?', 'q'} {
+		for _, key := range []rune{showRuns, 'o', 'y', showAPI, showTimeline, toggleSync, toggleLanguage, '?', 'q'} {
 			commands = append(commands, keymap.byAction[key])
 		}
 		return matchCommands(commands, query, a.View.Locale)
@@ -35,7 +39,7 @@ func (a *app) paletteMatches(query string) []binding {
 	}
 	// Only offer commands that can run without leaving the displayed job.
 	var commands []binding
-	for _, key := range []rune{'/', compareLogs, jumpFile, showContext, showTimeline, showAPI, sendCI, 'z', 'r', 'o', 'y', toggleLanguage, '?', 'q'} {
+	for _, key := range []rune{'/', compareLogs, jumpFile, showContext, showTimeline, showAPI, sendCI, 'z', 'r', 'o', 'y', toggleSync, toggleLanguage, '?', 'q'} {
 		if a.jobLog.repository && (key == jumpFile || key == compareLogs || (key == sendCI && !a.canSendRunLog())) {
 			continue
 		}
@@ -79,6 +83,18 @@ func matchCommands(commands []binding, query, locale string) []binding {
 	return append(append(exact, prefix...), related...)
 }
 
+// Argument-bearing commands are handled here before dispatching ordinary
+// actions to the current view. Space+s always toggles, regardless of input.
+func (a *app) dispatchCommand(key rune) (rune, bool) {
+	action, execute := a.commandKey(key)
+	if execute && action == toggleSync {
+		_, arg, _ := strings.Cut(commandQuery(a.input), " ")
+		a.setSync(strings.TrimSpace(arg))
+		return 0, false
+	}
+	return action, execute
+}
+
 func (a *app) commandKey(key rune) (rune, bool) {
 	query := commandQuery(a.input)
 	matches := a.paletteMatches(query)
@@ -97,6 +113,9 @@ func (a *app) commandKey(key rune) (rune, bool) {
 			return 0, false
 		}
 		command := matches[a.commandIndex]
+		if key == '\t' && command.action == toggleSync && strings.Contains(query, " ") {
+			return 0, false // Never discard an interval during completion.
+		}
 		if key == '\t' || command.explicit && !command.matchesExactly(strings.ToLower(query)) {
 			a.openPrompt(commandPrompt, command.name)
 			return 0, false

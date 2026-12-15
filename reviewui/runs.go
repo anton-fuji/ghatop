@@ -11,10 +11,11 @@ import (
 
 type runsState struct {
 	actionsview.Model
-	op      operation
-	open    bool
-	pending <-chan actionsview.Result
-	cancel  context.CancelFunc
+	lastAttempt, retryAfter time.Time
+	op                      operation
+	open                    bool
+	pending                 <-chan actionsview.Result
+	cancel                  context.CancelFunc
 }
 
 // Start the repository request independently of the PR list. PR access
@@ -35,11 +36,16 @@ func (s *runsState) stop() {
 	s.pending = nil
 }
 
-func (a *app) refreshRuns(ctx context.Context) {
+func (a *app) canRefreshRuns(now time.Time) bool {
 	s := &a.runs
-	if (s.op.stage != opClosed && s.op.stage != opResult) || a.View.Source != "github" || a.Sources["github"] != nil || s.pending != nil || a.poll.limited(time.Now()) {
+	return (s.op.stage == opClosed || s.op.stage == opResult) && a.View.Source == "github" && a.Sources["github"] == nil && s.pending == nil && !a.poll.limited(now)
+}
+
+func (a *app) refreshRuns(ctx context.Context) {
+	if !a.canRefreshRuns(time.Now()) {
 		return
 	}
+	s := &a.runs
 	var parent actionsview.Row
 	if run := s.Parent(); run != nil {
 		parent = *run
@@ -47,6 +53,9 @@ func (a *app) refreshRuns(ctx context.Context) {
 	ch := make(chan actionsview.Result, 1)
 	req, cancel := context.WithTimeout(ctx, 30*time.Second)
 	s.pending, s.cancel = ch, cancel
+	if a.WatchCI == 0 {
+		a.poll.next = time.Time{}
+	}
 	view := a.View
 	go func() {
 		defer cancel()
@@ -57,8 +66,17 @@ func (a *app) refreshRuns(ctx context.Context) {
 func (a *app) acceptRuns(result actionsview.Result) {
 	a.runs.stop()
 	a.runs.Apply(result)
-	if result.Err != nil {
-		a.poll.throttle(time.Now(), result.Err)
+	now := time.Now()
+	a.runs.lastAttempt = now
+	a.runs.retryAfter = time.Time{}
+	if a.runs.Err == nil {
+		a.syncState.runsUpdated = now
+	}
+	if a.WatchCI == 0 && a.runs.open {
+		a.scheduleSync(now, a.runs.Err)
+	} else if a.runs.Err != nil {
+		a.poll.throttle(now, a.runs.Err)
+		a.runs.retryAfter = now.Add(2 * a.RefreshInterval)
 	}
 }
 
@@ -94,7 +112,7 @@ func (a *app) runsKey(ctx context.Context, key rune) bool {
 	}
 	if a.prompt == commandPrompt {
 		var execute bool
-		key, execute = a.commandKey(key)
+		key, execute = a.dispatchCommand(key)
 		if !execute {
 			return false
 		}
@@ -117,6 +135,8 @@ func (a *app) runsKey(ctx context.Context, key rune) bool {
 		a.refreshRuns(ctx)
 	case clearSearch:
 		s.SetQuery("")
+	case toggleSync:
+		a.setSync("toggle")
 	case toggleLanguage:
 		a.toggleLocale()
 	case showAPI:
@@ -166,24 +186,28 @@ func (a *app) runsKey(ctx context.Context, key rune) bool {
 	return false
 }
 
+func (s *runsState) visibleRange(height int) (int, int) {
+	page := max(0, height-6)
+	start := max(0, min(len(s.Rows)-page, s.Index-page/2))
+	return start, min(len(s.Rows), start+page)
+}
+
 // The clock only redraws local data. It never schedules an API request.
-func (s *runsState) clockDelay(now time.Time, width int) time.Duration {
-	if !s.open {
+func (s *runsState) clockDelay(now time.Time, width, height int) time.Duration {
+	if !s.open || height < 9 || width < 22 {
 		return 0
 	}
-	if s.Running() {
-		return time.Second
-	}
-	if width-6 < actionDateMin {
-		return 0
-	}
+	start, end := s.visibleRange(height)
 	var next time.Duration
-	for _, row := range s.Rows {
-		if row.Started.IsZero() {
+	for _, row := range s.Rows[start:end] {
+		if row.Started.IsZero() || (row.Status != "in_progress" && width-6 < actionDateMin) {
 			continue
 		}
 		age := max(0, now.Sub(row.Started))
 		unit := ageUnit(age)
+		if row.Status == "in_progress" {
+			unit = time.Second
+		}
 		if d := unit - age%unit; next == 0 || d < next {
 			next = d
 		}

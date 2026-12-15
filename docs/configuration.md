@@ -12,6 +12,18 @@ ghatop uses Japanese for Japanese locales and English otherwise. It checks `LC_A
 
 Use `details` to choose and order fields in the PR overview. The default is `[ci, branches]`.
 
+## Automatic refresh
+
+Set these top-level options in `~/.config/ghatop/config.yaml`. Changes take effect on the next launch.
+
+```yaml
+sync:
+  mode: adaptive
+  interval: 30s
+```
+
+Choose `adaptive` (default), `fixed`, or `manual`. The normal interval must be at least 5 seconds. During active CI, adaptive mode uses the shorter of the configured interval and 15 seconds. It slows down when idle or low on quota. See [refresh controls](actions.md#refresh-and-api-quotas).
+
 ## Theme reference
 
 ghatop reads `~/.config/ghatop/config.yaml` by default. If `XDG_CONFIG_HOME` is an absolute path, it reads `ghatop/config.yaml` under that directory. Set just the color roles you want to change.

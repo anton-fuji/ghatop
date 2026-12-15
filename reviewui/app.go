@@ -6,6 +6,7 @@ import (
 
 	"github.com/anton-fuji/ghatop/internal/notification"
 	"github.com/anton-fuji/ghatop/review"
+	"github.com/anton-fuji/ghatop/screen"
 )
 
 // Options configures the view and optional data sources for an embedded review UI.
@@ -20,11 +21,13 @@ type Options struct {
 	Agent           string
 	AgentCommand    string // Executable accepting one CI failure report on stdin.
 	WatchCI         time.Duration
-	RefreshInterval time.Duration // Poll for display updates. WatchCI takes precedence.
+	Adaptive        bool          // Adapt the display interval to activity and API quota.
+	RefreshInterval time.Duration // Actions display interval. WatchCI sets the PR cadence.
 	Sources         map[string]review.Source
 }
 
 type app struct {
+	canvas        *screen.Canvas // borrowed by draw until the next frame
 	activity      ciActivity
 	panel         activityPanel
 	retry         detailRetry
@@ -53,6 +56,7 @@ type app struct {
 	refreshFailed      bool
 	refreshIssue       refreshIssue
 	poll               pollSchedule
+	syncState          syncState
 	changedChecks      map[checkID]time.Time
 	motion             motionState
 	headerEnd          int

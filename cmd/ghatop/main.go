@@ -13,7 +13,6 @@ import (
 	"runtime/debug"
 	"strings"
 	"syscall"
-	"time"
 
 	"github.com/anton-fuji/ghatop/internal/term"
 	"github.com/anton-fuji/ghatop/review"
@@ -34,8 +33,9 @@ GitHub:    Open recent Actions runs for the checkout's GitHub origin.
            --scope requested starts on PRs awaiting your review.
            Outside Git, prompts before opening a demo.
            Remembers the filter and pane width per repository on exit.
-Refresh:   --refresh 30s (GitHub views by default)
-           Use 0 to disable or an interval of at least 5s.
+Refresh:   Adaptive by default (30s normally, 15s during active runs).
+           --refresh 10s sets a fixed interval (at least 5s), 0 disables polling.
+           Space+s toggles polling · :sync auto|off|10s
 GitHub CI: --agent SESSION|auto OR --agent-command EXE [--watch-ci 30s]
            EXE reads one failure report as JSON on stdin. Exit 75 if busy.
            auto matches a unique local Herdr Codex session by Git worktree.
@@ -163,8 +163,9 @@ func parseArgs(args []string) (reviewui.Options, error) {
 			return opts, fmt.Errorf("unknown command %q (try ghatop --help)", command)
 		}
 	}
-	view, configErr := configuredView(opts.ConfigPath)
-	opts.View = view
+	opts.View = review.DefaultView()
+	opts.View.Locale = systemLanguage()
+	configErr := opts.ApplyStartupConfig()
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	mouse := flags.Bool("mouse", true, "enable mouse controls")
@@ -182,7 +183,7 @@ func parseArgs(args []string) (reviewui.Options, error) {
 		flags.StringVar(&opts.Agent, "agent", "", "Herdr target session or auto for worktree routing")
 		flags.StringVar(&opts.AgentCommand, "agent-command", "", "executable receiving a JSON report on stdin")
 		flags.DurationVar(&opts.WatchCI, "watch-ci", 0, "poll CI and report new failures after the first scan")
-		flags.DurationVar(&opts.RefreshInterval, "refresh", 30*time.Second, "refresh a GitHub view without sending notifications")
+		flags.DurationVar(&opts.RefreshInterval, "refresh", opts.RefreshInterval, "use a fixed refresh interval (at least 5s) or 0 for manual refresh")
 	}
 	if err := flags.Parse(args); err != nil {
 		return opts, err
@@ -208,11 +209,15 @@ func parseArgs(args []string) (reviewui.Options, error) {
 			agentSet, requiresRepo = true, true
 		case "agent-command":
 			commandSet, requiresRepo = true, true
-		case "scope", "watch-ci", "refresh":
+		case "refresh":
+			opts.Adaptive = false
+			requiresRepo = true
+		case "scope", "watch-ci":
 			requiresRepo = true
 		}
 	})
 	if command == "demo" {
+		opts.Adaptive, opts.RefreshInterval = false, 0
 		return opts, nil
 	}
 	if agentSet && commandSet {
@@ -225,7 +230,7 @@ func parseArgs(args []string) (reviewui.Options, error) {
 		var err error
 		repo, err = detectGitHubOrigin()
 		if errors.Is(err, errNoGitRepository) && !requiresRepo {
-			opts.RefreshInterval = 0
+			opts.Adaptive, opts.RefreshInterval = false, 0
 			return opts, errOfferDemo
 		}
 		if err != nil {

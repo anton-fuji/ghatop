@@ -374,7 +374,7 @@ func TestActionTimeLabels(t *testing.T) {
 	s.open = true
 	start := now.Add(-452 * time.Second)
 	s.Apply(actionsview.Result{Runs: []review.RepositoryRun{{ID: 1, Created: start.Add(-time.Hour), Started: start, Status: "in_progress"}, {ID: 2, Status: "queued"}, {ID: 3, Status: "in_progress"}}})
-	if d := s.clockDelay(now, 32); d != time.Second {
+	if d := s.clockDelay(now, 32, 12); d != time.Second {
 		t.Fatal(d)
 	}
 	for i, want := range []string{"◷ 7m 32s", "—", "—"} {
@@ -404,10 +404,10 @@ func TestActionStartedTime(t *testing.T) {
 		a.runs.open = true
 		start := now.Add(-125 * time.Second)
 		a.runs.Apply(actionsview.Result{Runs: []review.RepositoryRun{{ID: 1, Name: "CI", Created: start.Add(-time.Hour), Started: start, Updated: now, Status: "completed", Conclusion: "success"}}})
-		if d := a.runs.clockDelay(now, 120); d != 55*time.Second {
+		if d := a.runs.clockDelay(now, 120, 28); d != 55*time.Second {
 			t.Fatal(d)
 		}
-		if d := a.runs.clockDelay(now, 32); d != 0 {
+		if d := a.runs.clockDelay(now, 32, 12); d != 0 {
 			t.Fatal(d)
 		}
 		f := dashboardText(t, a)

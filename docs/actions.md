@@ -51,13 +51,24 @@ If PRs fail to load, follow the on-screen hint and press `r` to retry. A missing
 
 ## Refresh and API quotas
 
-GitHub data refreshes every 30 seconds. Press `r` to refresh now. Use `ghatop --refresh 10s` to change the interval (minimum 5 seconds) or `--refresh 0` to disable polling.
+Adaptive refresh is on by default. The interval is 30 seconds normally and 15 seconds when CI is running in the displayed list. After 3 minutes without input, it increases to 2 minutes. After 10 minutes it increases to 5 minutes. Polling pauses after 30 minutes. Returning from idle refreshes the visible list immediately unless GitHub is throttling requests.
+
+| Control | Action |
+| --- | --- |
+| `r` | Refresh now |
+| `Space` then `s` | Toggle polling. In Replay, Space controls playback. |
+| `:sync` / `:sync auto` | Show the current mode / restore adaptive refresh |
+| `:sync 10s` / `:sync off` | Poll every 10 seconds / switch to manual refresh |
+
+Changes apply to this session. Set [refresh defaults](configuration.md#automatic-refresh) to keep them. Start with `--refresh 10s` for a fixed interval (minimum 5 seconds) or `--refresh 0` for manual refresh. With `--watch-ci`, the header counts down to the next PR scan. Notifications continue while idle. Actions uses its own refresh schedule, so you can combine `--watch-ci 15s` with `--refresh 0` to update Actions only on demand.
+
+Adaptive mode keeps the job list for a completed run for at least five minutes once all jobs finish. Press `r` to check for a rerun sooner. After 30 minutes of inactivity, local clocks and animations stop until your next input.
 
 The header shows the time since the last successful refresh, e.g. `↻ 12s`. A failed refresh leaves a `!` until the next success. In Overview, Checks and Graph, a `✦` marks jobs whose status changed for three seconds.
 
-During automatic refresh, `● LIVE` indicates that the last GitHub update succeeded. A spinner marks running jobs.
+The header shows `SYNC` for normal or fixed polling, `LIVE` for active CI, `IDLE` for slower polling, `PAUSED` for inactivity, `MANUAL` for manual updates and `WATCH` for CI notifications. In adaptive mode, a REST or GraphQL quota at or below 10% triggers `SAVER`, which polls at most once every five minutes.
 
-Enter `:api` to see remaining REST and GraphQL quotas, local reset times and the sample time. On wide screens the header shows the lower remaining percentage, with `!` at 10% or less. ghatop samples quotas after a successful PR fetch at most once every five minutes. In the popup, press `r` for a fresh sample or `Esc` to return. The demo uses sample values.
+Enter `:api` to see remaining REST and GraphQL quotas, local reset times and the sample time. On wide screens the header shows the lower remaining percentage, with `!` at 10% or less. ghatop samples quotas after a successful list fetch at most once every five minutes. In the popup, press `r` for a fresh sample or `Esc` to return. The demo uses sample values.
 
 ## Polling, rate limits and saved display settings
 
@@ -65,7 +76,7 @@ The header shows the current polling state. On wide terminals, the `SYNC` bar co
 
 | State | What happens |
 | --- | --- |
-| `FETCH` | ghatop is fetching PRs. You can browse the last successful results. |
+| `FETCH` | ghatop is fetching a list. You can browse the last successful results. |
 | `RETRY` | After a failed poll, the interval doubles up to five minutes. Longer configured intervals stay unchanged. Press `r` to retry immediately. A successful refresh restores your interval. |
 | `LIMIT` | GitHub has throttled requests. Automatic refreshes, manual refreshes and new detail requests pause until the displayed countdown ends. |
 
@@ -73,6 +84,8 @@ If a detail request times out or encounters a temporary connection or server err
 
 When available, ghatop uses GitHub’s retry or reset time. If the CLI reports an exhausted primary quota without a reset time, ghatop checks the quota once. If the deadline is still unknown, the pause starts at one minute and doubles on repeated limits, up to 15 minutes. With polling disabled, press `r` after the pause.
 
-Each poll checks CI for all PRs in scope. For unchanged PRs, ghatop reuses labels, assignees, diff statistics and other details. New or updated PRs may require an extra fetch. Pressing `r` fetches all details, as does the first poll at least five minutes after the last full refresh.
+Actions and Jobs skip background PR polling unless CI notifications are enabled. Reading a repository job log also stops list polling unless watching CI.
+
+Each PR poll checks CI for all PRs in scope. For unchanged PRs, ghatop reuses labels, assignees, diff statistics and other details. New or updated PRs may require an extra fetch. Pressing `r` fetches all details, as does the first poll at least five minutes after the last full refresh.
 
 On exit, ghatop saves filter and pane width changes per repository under `$XDG_STATE_HOME/ghatop/views` (default `~/.local/state/ghatop/views`). The demo ignores these settings.
