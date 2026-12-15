@@ -87,6 +87,7 @@ ghatop
 
 ghatop detects the GitHub repository from your `origin` remote.
 
+> [!NOTE]
 > If you haven't signed in with the GitHub CLI (`gh`) yet, run `gh auth login` first.
 
 ### Manage Actions
@@ -97,7 +98,10 @@ ghatop opens the PR list by default. Type `:runs` and press `Enter` to see the l
 2. Select a run with `j` or `k`. Press `Enter` to see its jobs, then select a job and press `Enter` again to read its log.
 3. To rerun a job, press `Esc` to return to the job list and press `a`. Review the target before confirming with uppercase `Y`. Press `Esc` to cancel.
 
-Reruns require Actions write access and include dependent jobs. See the [Actions guide](docs/actions.md) for cancellation, manual dispatch and connection troubleshooting.
+> [!IMPORTANT]
+> Rerunning a job also reruns jobs that depend on it. You need Actions write access to rerun jobs.
+
+See the [Actions guide](docs/actions.md) for cancellation, manual dispatch and connection troubleshooting.
 
 ## Keys
 
