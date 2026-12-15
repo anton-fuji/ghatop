@@ -11,9 +11,10 @@ import (
 )
 
 type runsResult struct {
-	rows []review.RepositoryRun
-	jobs []review.RepositoryJob
-	err  error
+	parent *review.RepositoryRun
+	rows   []review.RepositoryRun
+	jobs   []review.RepositoryJob
+	err    error
 }
 
 // The run list stays pinned while drilling into a job and its log.
@@ -148,9 +149,9 @@ func (a *app) refreshRuns(ctx context.Context) {
 	if (s.op.stage != opClosed && s.op.stage != opResult) || a.View.Source != "github" || a.Sources["github"] != nil || s.pending != nil || a.poll.limited(time.Now()) {
 		return
 	}
-	var runID int64
+	var parent actionRow
 	if s.parent != nil {
-		runID = s.parent.rows[s.parent.index].id
+		parent = s.parent.rows[s.parent.index]
 	}
 	ch := make(chan runsResult, 1)
 	req, cancel := context.WithTimeout(ctx, 30*time.Second)
@@ -159,13 +160,40 @@ func (a *app) refreshRuns(ctx context.Context) {
 	go func() {
 		defer cancel()
 		var result runsResult
-		if runID != 0 {
-			result.jobs, result.err = review.LoadRunJobs(req, view, runID)
+		if parent.id != 0 {
+			result = refreshJobList(req, view, parent)
 		} else {
 			result.rows, result.err = review.RecentRuns(req, view)
 		}
 		ch <- result
 	}()
+}
+
+// Avoid a second API call on every tick. Refresh the parent when all jobs
+// finish or a newer attempt appears. Only the run API can confirm completion.
+func refreshJobList(ctx context.Context, view review.View, parent actionRow) runsResult {
+	jobs, err := review.LoadRunJobs(ctx, view, parent.id)
+	result := runsResult{jobs: jobs, err: err}
+	if err != nil || len(jobs) == 0 {
+		return result
+	}
+	complete, newer := true, false
+	for _, job := range jobs {
+		complete = complete && job.Status == "completed"
+		newer = newer || job.Attempt > parent.attempt
+	}
+	if newer || (complete && parent.status != "completed") {
+		run, err := review.LoadRepositoryRun(ctx, view, parent.id)
+		if err != nil {
+			return runsResult{err: err}
+		}
+		result.parent = &run
+	}
+	return result
+}
+
+func runRow(r review.RepositoryRun) actionRow {
+	return actionRow{id: r.ID, workflowID: r.WorkflowID, attempt: r.Attempt, name: r.Name, branch: r.Branch, event: r.Event, status: r.Status, conclusion: r.Conclusion, created: r.Created, duration: r.Duration, state: r.State()}
 }
 
 func (a *app) acceptRuns(result runsResult) {
@@ -176,10 +204,28 @@ func (a *app) acceptRuns(result runsResult) {
 		a.poll.throttle(time.Now(), s.err)
 		return
 	}
+	if r := result.parent; r != nil {
+		if s.parent == nil {
+			s.err = review.ErrActionChanged
+			return
+		}
+		parent, ok := s.parent.selected()
+		if !ok || parent.id != r.ID {
+			s.err = review.ErrActionChanged
+			return
+		}
+		s.parent.rows[s.parent.index] = runRow(*r)
+		for i, row := range s.parent.all {
+			if row.id == r.ID {
+				s.parent.all[i] = runRow(*r)
+				break
+			}
+		}
+	}
 	old, _ := s.selected()
 	s.all = s.all[:0]
 	for _, r := range result.rows {
-		s.all = append(s.all, actionRow{id: r.ID, workflowID: r.WorkflowID, attempt: r.Attempt, name: r.Name, branch: r.Branch, event: r.Event, status: r.Status, conclusion: r.Conclusion, created: r.Created, duration: r.Duration, state: r.State()})
+		s.all = append(s.all, runRow(r))
 	}
 	for _, j := range result.jobs {
 		s.all = append(s.all, actionRow{id: j.ID, name: j.Name, status: j.Status, conclusion: j.Conclusion, created: j.Created, duration: j.Duration, state: j.State()})

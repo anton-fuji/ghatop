@@ -147,6 +147,11 @@ func (a *app) cancelPointer() {
 
 func (l *eventLoop) input(ctx context.Context, event term.Event) bool {
 	a := l.app
+	if event.Paste != "" || event.PasteRejected {
+		a.cancelPointer()
+		a.paste(event)
+		return false
+	}
 	key := event.Key
 	if key == 3 {
 		return true

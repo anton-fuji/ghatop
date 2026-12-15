@@ -178,7 +178,7 @@ func (a *app) operationKey(ctx context.Context, key rune) {
 			o.input = nil
 		default:
 			if unicode.IsPrint(key) {
-				if len(o.input) >= 4096 {
+				if len(o.input) >= term.MaxPasteRunes {
 					o.overflow = true
 					o.notice = a.tr("4096文字まで · Ctrl+U", "4096 max · Ctrl+U")
 					return

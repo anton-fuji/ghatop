@@ -1,11 +1,12 @@
 package reviewui
 
 import (
-	"github.com/anton-fuji/ghatop/review"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/anton-fuji/ghatop/review"
 )
 
 func TestOperationRequiresExplicitConfirmation(t *testing.T) {

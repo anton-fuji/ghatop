@@ -15,8 +15,10 @@ import (
 )
 
 type Event struct {
-	Key   rune
-	Mouse Mouse
+	Key           rune
+	Mouse         Mouse
+	Paste         string // A single, complete bracketed paste, never a series of keys.
+	PasteRejected bool
 }
 
 type MouseKind uint8
@@ -240,12 +242,22 @@ func decodeEvents(ctx context.Context, in <-chan rune, out chan<- Event, mouse b
 					}
 				} else if key != 27 && key != 3 {
 					if event, complete := seq.feed(key); complete {
+						if seq.buf.String() == pasteStart {
+							event = readPaste(ctx, in)
+							if event.Key == 3 {
+								emit(event)
+								return
+							}
+						}
 						if event != (Event{}) && !emit(event) {
 							return
 						}
 						continue
 					}
-					timer.Reset(250 * time.Millisecond)
+					// Keep fragmented paste prefixes intact across delayed reads.
+					if !strings.HasPrefix(pasteStart, seq.buf.String()) {
+						timer.Reset(250 * time.Millisecond)
+					}
 					timeout = timer.C
 					continue
 				}

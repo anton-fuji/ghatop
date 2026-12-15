@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ghatop failures",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "command",
+    "repo",
+    "truncated",
+    "runs"
+  ],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "command": { "const": "failures" },
+    "repo": { "type": "string" },
+    "truncated": { "type": "boolean" },
+    "runs": {
+      "type": "array",
+      "maxItems": 30,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "run_id",
+          "workflow_id",
+          "workflow",
+          "attempt",
+          "branch",
+          "head_sha",
+          "event",
+          "status",
+          "conclusion",
+          "url",
+          "jobs"
+        ],
+        "properties": {
+          "run_id": { "type": "integer", "minimum": 1 },
+          "workflow_id": { "type": "integer", "minimum": 0 },
+          "workflow": { "type": "string" },
+          "attempt": { "type": "integer", "minimum": 0 },
+          "branch": { "type": "string" },
+          "head_sha": { "type": "string" },
+          "event": { "type": "string" },
+          "status": { "type": "string" },
+          "conclusion": { "type": "string" },
+          "url": { "type": "string" },
+          "jobs": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "job_id",
+                "name",
+                "attempt",
+                "status",
+                "conclusion",
+                "url"
+              ],
+              "properties": {
+                "job_id": { "type": "integer", "minimum": 1 },
+                "name": { "type": "string" },
+                "attempt": { "type": "integer", "minimum": 0 },
+                "status": { "type": "string" },
+                "conclusion": { "type": "string" },
+                "url": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

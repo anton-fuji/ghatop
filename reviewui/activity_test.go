@@ -2,9 +2,10 @@ package reviewui
 
 import (
 	"encoding/json"
-	"github.com/anton-fuji/ghatop/review"
 	"strings"
 	"testing"
+
+	"github.com/anton-fuji/ghatop/review"
 )
 
 func TestCIActivityTransitions(t *testing.T) {
@@ -55,5 +56,26 @@ func TestContextFromLog(t *testing.T) {
 	a.handleKey(t.Context(), 27, nil, nil)
 	if a.jobLog != v || a.panel.kind != 0 {
 		t.Fatal("lost log selection")
+	}
+}
+
+func TestContextRequiresExplicitRunAfterReplacement(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	a := linkApp(t)
+	a.openTab(checksTab)
+	pr := a.prs[0]
+	pr.Checks = []review.Check{{State: review.Failing, Name: "replacement", RunID: 22, JobID: 3}}
+	a.applyRefresh(fetchResult{automatic: true, prs: []review.PR{pr}}, pageKey{})
+	for _, key := range ":context\ry" {
+		a.handleKey(t.Context(), key, nil, nil)
+	}
+	if !a.runReplaced || a.panel.kind != showContext || a.panel.snapshot != "" || a.linkResult != nil || len(a.selectedFailures()) != 0 {
+		t.Fatal("replacement job was available for sharing")
+	}
+	for _, key := range "\x1b4:context\r" {
+		a.handleKey(t.Context(), key, nil, nil)
+	}
+	if !strings.Contains(a.panel.snapshot, "replacement") {
+		t.Fatal("explicit selection did not restore sharing")
 	}
 }

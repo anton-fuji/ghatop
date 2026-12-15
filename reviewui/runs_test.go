@@ -217,3 +217,61 @@ func TestActionsNarrowEnterHints(t *testing.T) {
 		}
 	}
 }
+
+func TestJobMenuRefreshesFinishedParent(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	t.Setenv("CALLS", filepath.Join(dir, "calls"))
+	if err := os.WriteFile(filepath.Join(dir, "gh"), []byte(`#!/bin/sh
+echo "$2" >> "$CALLS"
+case "$2" in
+ */runs/17/jobs\?*) echo "$JOBS";;
+ */runs/17) echo "$PARENT";;
+ *) exit 1;;
+esac`), 0700); err != nil {
+		t.Fatal(err)
+	}
+	a := linkApp(t)
+	a.runs.open = true
+	a.acceptRuns(runsResult{rows: []review.RepositoryRun{{ID: 17, WorkflowID: 10, Name: "CI", Attempt: 1, Status: "in_progress"}}})
+	press := func(key rune) { a.handleKey(t.Context(), key, nil, nil) }
+	fetch := func(key rune) {
+		t.Helper()
+		press(key)
+		if a.runs.pending == nil {
+			t.Fatal("expected jobs request")
+		}
+		a.acceptRuns(<-a.runs.pending)
+		if a.runs.err != nil {
+			t.Fatal(a.runs.err)
+		}
+	}
+	t.Setenv("JOBS", `{"jobs":[{"id":31,"run_id":17,"run_attempt":1,"name":"lint","status":"in_progress"}]}`)
+	fetch('\r')
+	t.Setenv("JOBS", `{"jobs":[{"id":31,"run_id":17,"run_attempt":1,"name":"lint","status":"completed","conclusion":"failure"}]}`)
+	t.Setenv("PARENT", `{"id":17,"workflow_id":10,"name":"CI","run_attempt":1,"status":"completed","conclusion":"failure"}`)
+	fetch('r')
+	fetch('r')
+	press('a')
+	op := a.runs.op
+	if len(op.choices) != 1 || op.choices[0] != "job" || op.request.JobID != 31 || op.request.Attempt != 1 {
+		t.Fatal(op)
+	}
+	calls, err := os.ReadFile(os.Getenv("CALLS"))
+	if err != nil || strings.Count(string(calls), "/runs/17\n") != 1 {
+		t.Fatalf("parent API count: %s %v", calls, err)
+	}
+	press(27)
+	t.Setenv("JOBS", `{"jobs":[{"id":32,"run_id":17,"run_attempt":2,"status":"completed","conclusion":"failure"}]}`)
+	t.Setenv("PARENT", `{"id":17,"workflow_id":10,"name":"CI","run_attempt":2,"status":"completed","conclusion":"failure"}`)
+	fetch('r')
+	press('a')
+	if !a.runs.missing || a.runs.op.stage != opClosed {
+		t.Fatal("new job silently selected")
+	}
+	press('j')
+	press('a')
+	if a.runs.op.request.Attempt != 2 || a.runs.op.request.JobID != 32 {
+		t.Fatal("old attempt reused")
+	}
+}

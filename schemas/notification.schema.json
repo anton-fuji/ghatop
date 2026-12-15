@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ghatop notification",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "repo",
+    "failures"
+  ],
+  "properties": {
+    "repo": { "type": "string" },
+    "failures": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "pr",
+          "job",
+          "conclusion"
+        ],
+        "properties": {
+          "baseline_run_id": { "type": "integer", "minimum": 1 },
+          "baseline_job_id": { "type": "integer", "minimum": 1 },
+          "pr": { "type": "integer", "minimum": 1 },
+          "head_oid": { "type": "string" },
+          "workflow": { "type": "string" },
+          "job": { "type": "string" },
+          "failed_step": { "type": "string" },
+          "conclusion": { "type": "string" },
+          "run_id": { "type": "integer", "minimum": 1 },
+          "job_id": { "type": "integer", "minimum": 1 },
+          "url": { "type": "string" }
+        }
+      }
+    }
+  }
+}

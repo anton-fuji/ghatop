@@ -168,3 +168,45 @@ func TestJSONJobLimit(t *testing.T) {
 		}
 	}
 }
+
+func TestJSONInProgressFailures(t *testing.T) {
+	for _, tc := range []struct {
+		command string
+		args    []string
+		calls   int
+	}{
+		{"failures", nil, 3},
+		{"failures", []string{"--run", "11"}, 2},
+		{"logs", []string{"--failed"}, 5},
+	} {
+		t.Run(tc.command+strings.Join(tc.args, ""), func(t *testing.T) {
+			dir := doctorEnvironment(t)
+			t.Setenv("GH_HOST", "")
+			doctorFake(t, dir, "gh", `
+echo "$2" >> "$DOCTOR_FIXTURE/calls"
+run='{"id":11,"status":"in_progress","conclusion":null}'
+failed='{"id":101,"run_id":11,"name":"test","status":"completed","conclusion":"failure"}'
+case "$2" in
+ */runs\?per_page=30) echo '{"workflow_runs":[{"id":12,"status":"in_progress"},{"id":13,"status":"queued"},{"id":14,"status":"completed","conclusion":"success"},'"$run"']}' ;;
+ */runs/11) echo "$run" ;;
+ */runs/11/jobs\?*) echo '{"total_count":2,"jobs":[{"id":102,"run_id":11,"status":"in_progress"},'"$failed"']}' ;;
+ */runs/12/jobs\?*) echo '{"total_count":1,"jobs":[{"id":103,"run_id":12,"status":"completed","conclusion":"success"}]}' ;;
+ */jobs/101) echo "$failed" ;;
+ */jobs/101/logs) echo 'test failed' ;;
+ *) exit 1 ;;
+esac`)
+			report := jsonCommand(t, tc.command, append([]string{"--repo", "team/repo"}, tc.args...)...)
+			if len(report.Runs) != 1 || report.Truncated {
+				t.Fatal(report)
+			}
+			run := report.Runs[0]
+			if run.RunID != 11 || run.Status != "in_progress" || run.Conclusion != "" || len(run.Jobs) != 1 || run.Jobs[0].JobID != 101 || (run.Jobs[0].Log != nil) != (tc.command == "logs") {
+				t.Fatal(run)
+			}
+			calls, err := os.ReadFile(filepath.Join(dir, "calls"))
+			if err != nil || strings.Count(string(calls), "\n") != tc.calls {
+				t.Fatalf("unexpected reads: %v %s", err, calls)
+			}
+		})
+	}
+}

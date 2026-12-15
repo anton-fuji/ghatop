@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"time"
-
-	"github.com/anton-fuji/ghatop/review"
 )
 
 const minCIInterval = 15 * time.Second
@@ -36,49 +34,6 @@ func (opts Options) validateCI() error {
 	return nil
 }
 
-func (a *app) selectedFailures() []review.CIFailure {
-	if a.prReplaced || (a.jobLog != nil && a.jobLog.repository) {
-		return nil
-	}
-	if a.jobLog != nil {
-		data, loaded := a.pages[a.jobLog.key()]
-		if !loaded || data.err != nil {
-			return nil
-		}
-		target := a.jobLog.target()
-		if orig := a.jobLog.original; orig != nil {
-			raw, ok := a.pages[orig.key()]
-			if !ok || raw.err != nil {
-				return nil
-			}
-			target.BaselineRunID, target.BaselineJobID = data.log.BaselineRunID, data.log.BaselineJobID
-			data = raw
-		}
-		target.FailedStep = data.log.FailedStep
-		return []review.CIFailure{target}
-	}
-	pr, ok := a.selectedPR()
-	if !ok {
-		return nil
-	}
-	failures := review.CIFailures([]review.PR{pr})
-	if !a.detailFocus || a.tab != checksTab {
-		return failures
-	}
-	workflow, _, count := a.currentWorkflow()
-	if count == 0 {
-		return failures
-	}
-	selected := failures[:0]
-	for _, failure := range failures {
-		check := failure.Check
-		if check.RunID == workflow.RunID && (workflow.RunID != 0 || check.Workflow == workflow.Name) {
-			selected = append(selected, failure)
-		}
-	}
-	return selected
-}
-
 func (a *app) manualCI(ctx context.Context, results chan<- deliveryResult) {
 	if a.jobLog != nil && a.jobLog.repository {
 		a.status = prLogOnly
@@ -89,12 +44,11 @@ func (a *app) manualCI(ctx context.Context, results chan<- deliveryResult) {
 		a.ciStatus = message{"--agent または --agent-command で起動", "Start with --agent or --agent-command"}
 		return
 	}
-	if a.prReplaced {
-		// The persistent re-selection hint is rendered by footerStatus.
-		return
-	}
-	if a.jobLog == nil && a.detailFocus && a.tab == checksTab && a.runReplaced {
-		a.ciStatus = message{"実行が変わりました · 4 または [ ] で選び直す", "Workflow changed · select it again with 4 or [ ]"}
+	if reason := a.failureSelectionIssue(); reason != (message{}) {
+		// PR replacement already has a persistent selection hint in the footer.
+		if !a.prReplaced {
+			a.ciStatus = reason
+		}
 		return
 	}
 	failures := a.selectedFailures()

@@ -30,7 +30,8 @@ const jsonUsage = `Usage:
   ghatop logs --json (--failed | --job ID) [--run ID] [--repo OWNER/REPO]
 
 Reads the latest 30 Actions runs, or a specific run or job by ID.
-status lists runs. Add --run to include jobs. failures lists failed runs and jobs.
+status lists runs. Add --run to include jobs.
+failures and logs --failed include jobs that failed while a run is still in progress.
 Only logs reads log text, which can contain sensitive or untrusted content.
 Output: schema_version 1, up to 100 jobs or 5 log excerpts (80 lines / 32 KiB each).
 Check truncated before assuming all jobs and lines were included.
@@ -212,7 +213,9 @@ func (opts jsonOptions) report(ctx context.Context) (actionsReport, error) {
 		if opts.failed && selected != nil && !actionable(selected.Conclusion, selected.State()) {
 			continue
 		}
-		if opts.failed && selected == nil && !actionable(run.Conclusion, run.State()) {
+		// A running workflow has no conclusion even when a job has already failed.
+		active := run.Status == "in_progress" && run.Conclusion == ""
+		if opts.failed && selected == nil && !active && !actionable(run.Conclusion, run.State()) {
 			continue
 		}
 		if remaining == 0 {
@@ -262,6 +265,9 @@ func (opts jsonOptions) report(ctx context.Context) (actionsReport, error) {
 			}
 			included = append(included, item)
 			remaining--
+		}
+		if opts.failed && active && len(included) == 0 {
+			continue
 		}
 		entry.Jobs = included
 		result.Runs = append(result.Runs, entry)

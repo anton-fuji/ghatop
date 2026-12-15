@@ -46,7 +46,7 @@ func (t *Terminal) Resume() error {
 	if err := ioctl(t.in.Fd(), writeTermios, unsafe.Pointer(&raw)); err != nil {
 		return err
 	}
-	enter := "\x1b[?1049h\x1b[?25l\x1b[?7l"
+	enter := "\x1b[?1049h\x1b[?25l\x1b[?7l\x1b[?2004h"
 	if t.mouse {
 		// Request SGR coordinates before enabling button and drag reports.
 		enter += "\x1b[?1006h\x1b[?1002h"
@@ -66,7 +66,7 @@ func (t *Terminal) Close() {
 	if t.mouse {
 		fmt.Fprint(t.out, "\x1b[?1002l\x1b[?1006l")
 	}
-	fmt.Fprint(t.out, "\x1b[0m\x1b[?7h\x1b[?25h\x1b[?1049l")
+	fmt.Fprint(t.out, "\x1b[?2004l\x1b[0m\x1b[?7h\x1b[?25h\x1b[?1049l")
 	restore(t.in.Fd(), &t.original)
 }
 
