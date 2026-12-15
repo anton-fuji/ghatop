@@ -74,7 +74,7 @@ func TestDashboardDistinguishesPRsFromChecks(t *testing.T) {
 	}})
 	a.height = 34
 	got := dashboardText(t, a)
-	for _, want := range []string{"PR CI", "×4  ○0  ✓1", "All PR checks  14", "− skipped", "NORMAL", "#1  × failed"} {
+	for _, want := range []string{"PR CI", "× 4  ○ 0  ✓ 1", "All PR checks  14", "− skipped", "NORMAL", "#1  × failed"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("missing %q: %s", want, got)
 		}

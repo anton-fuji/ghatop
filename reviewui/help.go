@@ -242,7 +242,7 @@ var actionsHelp = []helpGroup{
 		{"branch:main", message{"ブランチで絞る", "Match a branch"}},
 		{"workflow:ci", message{"ワークフロー名で絞る", "Match a workflow name"}},
 		{"status:failure", message{"失敗だけ表示。空白で条件を追加", "Failures only. Combine terms with spaces"}},
-		{"~mm:ss", message{"完了した実行の概算時間", "Estimated duration of completed runs"}},
+		{"7m 32s", message{"完了したワークフローの所要時間は概算", "Completed workflow durations are estimates"}},
 		{"r", message{"表示中の一覧を更新", "Refresh this list"}},
 		{"o / y", message{"GitHubで開く / URLをコピー", "Open on GitHub / copy URL"}},
 		{"Esc", message{"検索を解除・前の画面に戻る", "Clear filter or go back"}},

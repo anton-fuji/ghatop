@@ -107,7 +107,7 @@ func TestActionsSelectionAndSearch(t *testing.T) {
 		ci := review.RepositoryRun{ID: 101, Name: "CI build", Branch: "main", Event: "push", Conclusion: "failure", Started: start, Updated: start.Add(78 * time.Second)}
 		nightly := review.RepositoryRun{ID: 102, Name: "Nightly", Branch: "dev", Event: "schedule", Conclusion: "success"}
 		a.acceptRuns(actionsview.Result{Runs: []review.RepositoryRun{nightly, ci}})
-		if f := step("j"); !strings.Contains(f, "~01:18") {
+		if f := step("j"); !strings.Contains(f, "1m 18s") || strings.Contains(f, "~1m") {
 			t.Fatal(f)
 		}
 		if f := step("?/branch"); !strings.Contains(f, "branch:main") {
@@ -145,7 +145,7 @@ func TestActionsSelectionAndSearch(t *testing.T) {
 		}
 		job := review.RepositoryJob{ID: 301, RunID: 102, Name: "unit", Status: "completed", Conclusion: "success", Started: start, Completed: start.Add(12 * time.Second)}
 		a.acceptRuns(actionsview.Result{Jobs: []review.RepositoryJob{job}})
-		if f := step(""); !strings.Contains(f, "00:12") {
+		if f := step(""); !strings.Contains(f, "12s") {
 			t.Fatal(f)
 		}
 		job.ID = 302
@@ -351,5 +351,70 @@ func TestActionsStartExclusions(t *testing.T) {
 	a.startRuns(t.Context())
 	if a.runs.open {
 		t.Fatal("requested scope should open PRs")
+	}
+}
+
+func TestActionTimeLabels(t *testing.T) {
+	now := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		seconds int
+		want    string
+	}{
+		{5, "5s"}, {60, "1m"}, {452, "7m 32s"}, {3600, "1h"}, {3605, "1h 5s"}, {5025, "1h 23m 45s"},
+	} {
+		start := now.Add(-time.Duration(tc.seconds) * time.Second)
+		job := review.RepositoryJob{Started: start, Completed: now, Status: "completed", Conclusion: "success"}
+		row := actionsview.Row{Started: start, Duration: job.Duration, Status: job.Status, Conclusion: job.Conclusion}
+		if got := actionDuration(row, now, 14); got != tc.want {
+			t.Errorf("job: got %q want %q", got, tc.want)
+		}
+
+	}
+	var s runsState
+	s.open = true
+	start := now.Add(-452 * time.Second)
+	s.Apply(actionsview.Result{Runs: []review.RepositoryRun{{ID: 1, Created: start.Add(-time.Hour), Started: start, Status: "in_progress"}, {ID: 2, Status: "queued"}, {ID: 3, Status: "in_progress"}}})
+	if d := s.clockDelay(now, 32); d != time.Second {
+		t.Fatal(d)
+	}
+	for i, want := range []string{"◷ 7m 32s", "—", "—"} {
+		if got := actionDuration(s.Rows[i], now, 14); got != want {
+			t.Errorf("row %d: %q", i, got)
+		}
+	}
+	if got := actionDuration(s.Rows[0], now.Add(time.Second), 14); got != "◷ 7m 33s" {
+		t.Fatal(got)
+	}
+}
+
+func TestActionStartedTime(t *testing.T) {
+	now := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
+	for _, lang := range []string{"en", "ja"} {
+		a := demoDashboard(t, lang, 120, 28)
+		for _, tc := range []struct {
+			age    time.Duration
+			ja, en string
+		}{
+			{-time.Second, "0秒前", "0s ago"}, {59 * time.Second, "59秒前", "59s ago"}, {2 * time.Minute, "2分前", "2m ago"}, {time.Hour, "1時間前", "1h ago"}, {24 * time.Hour, "1日前", "1d ago"},
+		} {
+			if got := a.actionAge(now.Add(-tc.age), now); got != a.tr(tc.ja, tc.en) {
+				t.Fatal(got)
+			}
+		}
+		a.runs.open = true
+		start := now.Add(-125 * time.Second)
+		a.runs.Apply(actionsview.Result{Runs: []review.RepositoryRun{{ID: 1, Name: "CI", Created: start.Add(-time.Hour), Started: start, Updated: now, Status: "completed", Conclusion: "success"}}})
+		if d := a.runs.clockDelay(now, 120); d != 55*time.Second {
+			t.Fatal(d)
+		}
+		if d := a.runs.clockDelay(now, 32); d != 0 {
+			t.Fatal(d)
+		}
+		f := dashboardText(t, a)
+		for _, want := range []string{a.tr("開始", "Started"), start.Local().Format("2006/01/02 15:04:05"), "2m 5s"} {
+			if !strings.Contains(f, want) {
+				t.Fatalf("missing %q: %s", want, f)
+			}
+		}
 	}
 }

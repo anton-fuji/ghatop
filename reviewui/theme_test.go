@@ -257,7 +257,7 @@ func TestRunSelectionPalette(t *testing.T) {
 					continue
 				}
 				marked++
-				for _, part := range []string{tc.accent, tc.branch, tc.background, "CI", "main", "01:00"} {
+				for _, part := range []string{tc.accent, tc.branch, tc.background, "CI", "main", "1m"} {
 					if !strings.Contains(line, part) {
 						t.Fatalf("%q missing %q in %q", tc.theme, part, line)
 					}

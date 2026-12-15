@@ -20,7 +20,7 @@ type Row struct {
 	WorkflowID, ID                          int64
 	Attempt                                 int
 	Name, Branch, Event, Status, Conclusion string
-	Created                                 time.Time
+	Created, Started                        time.Time
 	Duration                                func(time.Time) time.Duration
 	State                                   review.Filter
 }
@@ -183,7 +183,7 @@ func runRow(r review.RepositoryRun) Row {
 		ID: r.ID, WorkflowID: r.WorkflowID, Attempt: r.Attempt,
 		Name: r.Name, Branch: r.Branch, Event: r.Event,
 		Status: r.Status, Conclusion: r.Conclusion,
-		Created: r.Created, Duration: r.Duration, State: r.State(),
+		Created: r.Created, Started: r.Started, Duration: r.Duration, State: r.State(),
 	}
 }
 
@@ -219,7 +219,7 @@ func (m *Model) Apply(result Result) {
 	for _, j := range result.Jobs {
 		m.all = append(m.all, Row{
 			ID: j.ID, Name: j.Name, Status: j.Status, Conclusion: j.Conclusion,
-			Created: j.Created, Duration: j.Duration, State: j.State(),
+			Created: j.Created, Started: j.Started, Duration: j.Duration, State: j.State(),
 		})
 	}
 	m.filter(old.ID, true)

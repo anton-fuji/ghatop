@@ -266,13 +266,20 @@ func (a *app) drawCICounts(c *screen.Canvas, width, headingWidth int) {
 		totalWidth += barWidth + 2
 	}
 	for _, state := range states {
-		text := fmt.Sprintf("%s%d", stateMark(state), counts[state])
+		text := fmt.Sprintf("%s %d", stateMark(state), counts[state])
 		segments = append(segments, text)
 		totalWidth += 2 + screen.TextWidth(text)
 	}
 	if width-2-totalWidth < headingWidth+4 {
 		totalWidth -= len(label) - 2
 		label = "CI"
+	}
+	// Keep all three counts visible when even the short label is tight.
+	if width-2-totalWidth < headingWidth+4 {
+		for i, segment := range segments {
+			segments[i] = strings.Replace(segment, " ", "", 1)
+		}
+		totalWidth -= len(segments)
 	}
 	x := width - 2 - totalWidth
 	if x < headingWidth+4 {

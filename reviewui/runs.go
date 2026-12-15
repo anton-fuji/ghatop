@@ -166,6 +166,27 @@ func (a *app) runsKey(ctx context.Context, key rune) bool {
 	return false
 }
 
-func (s *runsState) ticking() bool {
-	return s.open && s.Running()
+// The clock only redraws local data. It never schedules an API request.
+func (s *runsState) clockDelay(now time.Time, width int) time.Duration {
+	if !s.open {
+		return 0
+	}
+	if s.Running() {
+		return time.Second
+	}
+	if width-6 < actionDateMin {
+		return 0
+	}
+	var next time.Duration
+	for _, row := range s.Rows {
+		if row.Started.IsZero() {
+			continue
+		}
+		age := max(0, now.Sub(row.Started))
+		unit := ageUnit(age)
+		if d := unit - age%unit; next == 0 || d < next {
+			next = d
+		}
+	}
+	return next
 }

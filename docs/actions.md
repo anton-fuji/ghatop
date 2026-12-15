@@ -31,7 +31,7 @@ The header counts PRs by CI status. When space permits, a separate meter below t
 
 Press `Esc` to clear a filter or go back, and `?` for controls on the current screen. Use `o` to open the selected run or job on GitHub and `y` to copy its URL. If a refresh removes the selection, use `j` / `k` or click a row to select again.
 
-Active runs show elapsed time. A leading `~` marks an estimate from the run start to its last update. Job durations use start and completion times, excluding queue time. A dash (`—`) indicates missing timing data or a job that hasn't started.
+On wider screens, **Started** shows how long ago each run or job began. The footer shows the selected start time in local time. **Duration** uses units such as `7m 32s`. A clock (`◷`) marks a running timer. For completed workflows, ghatop estimates duration from the start time to the last update. Job durations use start and completion times, excluding queue time. A dash (`—`) indicates missing timing data or a job that hasn't started.
 
 ## Manage Actions
 

@@ -11,7 +11,9 @@ import (
 
 // Column offsets from the right edge of the row, including the duration.
 const (
-	actionDateOffset   = 22
+	actionDateOffset   = 25
+	actionDateWidth    = 10
+	actionDateMin      = 47
 	actionEventOffset  = 43
 	actionBranchOffset = 60
 	actionWide         = 76
@@ -39,10 +41,15 @@ func (a *app) drawRuns(c *screen.Canvas) {
 	}
 	if s.Parent() != nil {
 		name := s.Parent().Name
-		if width >= 48 {
-			name = screen.TailText(name, width-screen.TextWidth(title)-20)
+		limit := width - 6
+		if room >= actionDateMin {
+			limit = room - actionDateOffset - 2
+		} else if width >= 48 {
+			limit = width - 15
 		}
-		title += " · " + name
+		if n := limit - screen.TextWidth(title) - 3; n > 0 && name != "" {
+			title += " · " + screen.TailText(name, n)
+		}
 	}
 	drawPopupFrame(c, x, y, width, height, title, "")
 	clock := a.tr(" 所要時間 ", " Duration ")
@@ -50,14 +57,16 @@ func (a *app) drawRuns(c *screen.Canvas) {
 		size := screen.TextWidth(clock)
 		c.Text(x+width-size-1, y, size, clock, style(muted, popupBG, false))
 	}
-	if room >= actionWide && s.Parent() == nil {
+	if room >= actionDateMin {
 		right := x + 2 + room
 		caption := func(offset int, label string) {
 			c.Text(right-offset-1, y, screen.TextWidth(label), label, style(muted, popupBG, false))
 		}
-		caption(actionBranchOffset, a.tr(" ブランチ ", " Branch "))
-		caption(actionEventOffset, a.tr(" イベント ", " Event "))
-		caption(actionDateOffset, a.tr(" 作成日時 ", " Created "))
+		if room >= actionWide && s.Parent() == nil {
+			caption(actionBranchOffset, a.tr(" ブランチ ", " Branch "))
+			caption(actionEventOffset, a.tr(" イベント ", " Event "))
+		}
+		caption(actionDateOffset, a.tr(" 開始 ", " Started "))
 	}
 	start := max(0, min(count-page, s.Index-page/2))
 	now := time.Now()
@@ -72,7 +81,7 @@ func (a *app) drawRuns(c *screen.Canvas) {
 			c.Fill(x+1, line, width-2, 1, style(ink, bg, false))
 			c.Text(x+1, line, 1, "▌", style(selectionMarker, bg, true))
 		}
-		drawActionRow(row, c, x+2, line, room, bg, selected, now)
+		a.drawActionRow(row, c, x+2, line, room, bg, selected, now)
 	}
 	summary := s.summary(room)
 	tone := ink
@@ -181,20 +190,15 @@ func (s *runsState) summary(room int) string {
 	return summary
 }
 
-func drawActionRow(row actionsview.Row, c *screen.Canvas, x, y, room, bg int, selected bool, now time.Time) {
+func (a *app) drawActionRow(row actionsview.Row, c *screen.Canvas, x, y, room, bg int, selected bool, now time.Time) {
 	marker, fg := stateMark(row.State), stateColor(row.State)
 	if row.Conclusion == "skipped" || row.Conclusion == "cancelled" {
 		marker, fg = "−", muted
 	}
 	c.Text(x, y, 1, marker, style(fg, bg, true))
-	duration := "—"
-	if d := row.Duration(now); d > 0 || row.Status == "in_progress" {
-		duration = replayClock(d)
-		if row.Event != "" && row.Conclusion != "" {
-			duration = "~" + duration
-		}
-	}
-	c.Text(x+room-screen.TextWidth(duration), y, screen.TextWidth(duration), duration, style(ink, bg, selected))
+	duration := actionDuration(row, now, min(room-5, actionDateOffset-actionDateWidth-1))
+	durationWidth := screen.TextWidth(duration)
+	c.Text(x+room-durationWidth, y, durationWidth, duration, style(ink, bg, selected))
 	name := row.Name
 	if name == "" {
 		name = fmt.Sprintf("#%d", row.ID)
@@ -203,13 +207,9 @@ func drawActionRow(row actionsview.Row, c *screen.Canvas, x, y, room, bg int, se
 	if selected {
 		metadata, title = ink, link
 	}
-	available := room - 2 - max(6, screen.TextWidth(duration)) - 1
-	if room >= 47 {
-		stamp := "—"
-		if !row.Created.IsZero() {
-			stamp = row.Created.Local().Format("01/02 15:04")
-		}
-		c.Text(x+room-actionDateOffset, y, 11, stamp, style(metadata, bg, selected))
+	available := room - 2 - max(6, durationWidth) - 1
+	if room >= actionDateMin {
+		c.Text(x+room-actionDateOffset, y, actionDateWidth, a.actionAge(row.Started, now), style(metadata, bg, selected))
 		available = room - actionDateOffset - 4
 	}
 	if room >= actionWide && row.Event != "" {
@@ -229,17 +229,22 @@ func (a *app) drawActionsContext(c *screen.Canvas) {
 	w, h := c.Size()
 	c.Fill(0, h-1, w, 1, style(muted, chrome, false))
 	text := "Actions"
+	var stamp string
 	if row, ok := a.runs.Selected(); ok {
 		id := fmt.Sprintf("#%d", row.ID)
 		text = id + " · " + row.Name
-		if !row.Created.IsZero() {
-			stamp := row.Created.Local().Format("01/02 15:04")
-			if screen.TextWidth(text+" · "+stamp) <= w-4 {
-				text += " · " + stamp
+		if !row.Started.IsZero() {
+			layout := "2006/01/02 15:04:05"
+			if w < 60 {
+				layout = "01/02 15:04:05"
 			}
+			stamp = row.Started.Local().Format(layout)
+		} else if !row.Created.IsZero() {
+			stamp = a.tr("作成 ", "Created ") + row.Created.Local().Format("01/02 15:04")
 		}
 	}
 	if a.helpOpen {
+		stamp = ""
 		text = a.tr("ヘルプ · Esc で戻る", "Help · Esc Back")
 	}
 	if a.runs.op.stage != opClosed {
@@ -247,7 +252,7 @@ func (a *app) drawActionsContext(c *screen.Canvas) {
 	}
 	if !a.helpOpen && !a.runs.Editing && a.prompt == noPrompt && !a.quota.open && a.panel.kind == 0 {
 		hint := "Tab PRs"
-		if w >= 48 {
+		if w >= 60 || (w >= 48 && stamp == "") {
 			hint = "Tab PRs  ·  :prs"
 		}
 		size := screen.TextWidth(hint)
@@ -256,10 +261,19 @@ func (a *app) drawActionsContext(c *screen.Canvas) {
 		a.mouse.add(x, h-1, size, 1, mouseTarget{key: '\t'})
 		w = x
 		if a.status != (message{}) {
+			stamp = ""
 			text = a.label(a.status)
 		} else if notice := a.deliveryNotice(); notice != "" {
+			stamp = ""
 			text = notice
 		}
+	}
+	if stamp != "" && screen.TextWidth(text+" · "+stamp) <= w-4 {
+		text += " · " + stamp
+	} else if stamp != "" && w >= 34 {
+		size := screen.TextWidth(stamp)
+		c.Text(w-2-size, h-1, size, stamp, style(muted, chrome, false))
+		w -= size + 2
 	}
 	c.Text(2, h-1, w-4, text, style(link, chrome, true))
 }

@@ -1,5 +1,5 @@
   ◈ ghatop  [Demo]  │  feat/order-filters → main                                                    : Commands  ? Help
-  Pull requests  3/5                                                                          PR CI  ━━━━━  ×3  ○1  ✓1
+  Pull requests  3/5                                                                       PR CI  ━━━━━  × 3  ○ 1  ✓ 1
  ╭─ Queue ───────────────────────────────────────────╮ ╭─ Preview ────────────────────────────────────────────────────╮
  │  CI: failed                  f Filter · 2 hidden  │ │  #128  Filter orders by status                               │
  │▎ × Filter orders by status                   #128 │ │  @aoi Review required                           × CI failed  │
