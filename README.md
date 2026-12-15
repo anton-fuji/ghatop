@@ -79,23 +79,15 @@ nix run github:anton-fuji/ghatop -- demo --lang en
 
 ## Usage
 
-Try the demo without signing in to GitHub. On the first PR, press `4` then `Enter` to inspect the failed job. Press `gd` to compare it with the last successful run.
-
-```sh
-ghatop demo --lang en
-```
-
-For live data, sign in with the GitHub CLI (`gh`). Homebrew installs it with ghatop.
-
-```sh
-gh auth login
-```
-
-Run ghatop in a Git checkout with a GitHub `origin`. To open another repository, use `ghatop --repo OWNER/REPO`.
+Run this from anywhere in your Git repository, including subdirectories.
 
 ```sh
 ghatop
 ```
+
+ghatop detects the GitHub repository from your `origin` remote.
+
+> If you haven't signed in with the GitHub CLI (`gh`) yet, run `gh auth login` first.
 
 ### Manage Actions
 
@@ -108,6 +100,17 @@ ghatop opens the PR list by default. Type `:runs` and press `Enter` to see the l
 Reruns require Actions write access and include dependent jobs. See the [Actions guide](docs/actions.md) for cancellation, manual dispatch and connection troubleshooting.
 
 ## Keys
+
+<details>
+<summary>Try the keys in the offline demo</summary>
+
+Try the demo without signing in to GitHub. On the first PR, press `4` then `Enter` to inspect the failed job. Press `gd` to compare it with the last successful run.
+
+```sh
+ghatop demo --lang en
+```
+
+</details>
 
 | Keys | Action |
 | --- | --- |

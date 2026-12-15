@@ -79,23 +79,15 @@ nix run github:anton-fuji/ghatop -- demo --lang ja
 
 ## 使い方
 
-デモは GitHub にログインせずに試せます。最初の PR で `4` → `Enter` を押すと、失敗したジョブのログが開きます。`gd` で前回成功したときのログと比較できます。
-
-```sh
-ghatop demo --lang ja
-```
-
-実際のリポジトリを開くには、GitHub CLI（`gh`）でログインします。Homebrew で ghatop をインストールすると、`gh` も一緒にインストールされます。
-
-```sh
-gh auth login
-```
-
-GitHub のリポジトリを `origin` に設定した作業ディレクトリで起動します。別のリポジトリを開く場合は `ghatop --repo OWNER/REPO` を使います。
+確認したい Git リポジトリ内で、次のコマンドを実行します。サブディレクトリからでも起動できます。
 
 ```sh
 ghatop
 ```
+
+ghatop は `origin` から GitHub のリポジトリを自動判別します。
+
+> GitHub CLI（`gh`）にまだログインしていない場合は、先に `gh auth login` を実行してください。
 
 ### Actions を操作する
 
@@ -108,6 +100,17 @@ ghatop
 再実行には Actions の書き込み権限が必要です。選んだジョブに依存する後続のジョブも再実行されます。キャンセルや手動実行、接続のトラブルについては [Actions ガイド](docs/actions.ja.md)を参照してください。
 
 ## キー操作
+
+<details>
+<summary>デモでキー操作を試す</summary>
+
+デモは GitHub にログインせずに試せます。最初の PR で `4` → `Enter` を押すと、失敗したジョブのログが開きます。`gd` で前回成功したときのログと比較できます。
+
+```sh
+ghatop demo --lang ja
+```
+
+</details>
 
 | キー | 操作 |
 | --- | --- |
