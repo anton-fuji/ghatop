@@ -6,7 +6,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/anton-fuji/ghatop/internal/actionsview"
+	"github.com/anton-fuji/ghatop/review"
 	"github.com/anton-fuji/ghatop/screen"
 )
 
@@ -204,5 +207,141 @@ func TestMouseConfiguration(t *testing.T) {
 	}
 	if _, err := loadConfiguredTheme(config, ""); err == nil {
 		t.Error("accepted invalid mouse setting")
+	}
+}
+
+func TestRunSelectionPalette(t *testing.T) {
+	for _, tc := range []struct {
+		theme, colorTerm, colorFGBG, background, accent, branch string
+	}{
+		{"aurora", "truecolor", "", "48;2;40;52;87", "38;2;125;207;255", "38;2;187;154;247"},
+		{"light", "truecolor", "", "48;2;220;232;255", "38;2;0;94;135", "38;2;104;58;160"},
+		{"aurora", "", "", "48;5;", "38;5;", "38;5;"},
+		{"light", "", "", "48;5;", "38;5;", "38;5;"},
+		{"dark", "truecolor", "", "48;2;34;55;70", "38;2;131;199;239", "38;2;131;199;239"},
+		{"terminal", "truecolor", "", "48;5;236", "38;5;253", ""},
+		{"", "", "0;15", "48;5;253", "38;5;234", ""},
+	} {
+		t.Setenv("COLORFGBG", tc.colorFGBG)
+		var out bytes.Buffer
+		config, err := parseTheme(tc.theme, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		renderer, err := themeRenderer(&out, config.Base, "xterm-256color", tc.colorTerm, config.Colors)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a := demoDashboard(t, "ja", 120, 28)
+		row := actionsview.Row{Name: "CI", Branch: "main", Event: "push", Conclusion: "success", State: review.Passing, Duration: func(time.Time) time.Duration { return time.Minute }}
+		a.runs.Rows = []actionsview.Row{row, row}
+		for _, index := range []int{0, 1, -1} {
+			a.runs.Missing = index < 0
+			a.runs.Index = max(0, index)
+			c := screen.New(120, 28, nil)
+			a.drawRuns(c)
+			out.Reset()
+			if err := renderer.Draw(c); err != nil {
+				t.Fatal(err)
+			}
+			data := out.String()
+			if strings.ContainsAny(data, "❯❮") || strings.Contains(data, ";4m") || strings.Contains(data, ";4;") {
+				t.Fatal("obsolete selection decoration")
+			}
+			marked := 0
+			for _, line := range strings.Split(data, ";1H") {
+				if !strings.Contains(line, "▌") {
+					if strings.Contains(line, tc.background) {
+						t.Fatalf("%q: unselected row has highlight: %q", tc.theme, line)
+					}
+					continue
+				}
+				marked++
+				for _, part := range []string{tc.accent, tc.branch, tc.background, "CI", "main", "01:00"} {
+					if !strings.Contains(line, part) {
+						t.Fatalf("%q missing %q in %q", tc.theme, part, line)
+					}
+				}
+			}
+			if (index < 0 && marked != 0) || (index >= 0 && marked != 1) {
+				t.Fatalf("%q: selection %d marked %d rows", tc.theme, index, marked)
+			}
+		}
+	}
+}
+
+func TestRunSelectionOverrides(t *testing.T) {
+	config, err := parseTheme("aurora", map[string]string{"branch": "magenta", "selection_background": "236"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	r, err := themeRenderer(&out, config.Base, "xterm-256color", "truecolor", config.Colors)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := screen.New(4, 1, nil)
+	c.Text(0, 0, 4, "main", style(branchFG, runSelectionBG, true))
+	if err := r.Draw(c); err != nil || !strings.Contains(out.String(), "[0;1;35;48;5;236mmain") {
+		t.Fatalf("override: %q, %v", out.String(), err)
+	}
+}
+
+func TestTransparentRunSelection(t *testing.T) {
+	for _, theme := range []string{"terminal", "light", "aurora", "dark"} {
+		config, err := parseTheme(theme, map[string]string{"selection_background": "default"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out bytes.Buffer
+		r, err := themeRenderer(&out, theme, "xterm-256color", "truecolor", config.Colors)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c := screen.New(1, 1, nil)
+		c.Text(0, 0, 1, "▌", style(link, runSelectionBG, true))
+		if err := r.Draw(c); err != nil || strings.Contains(out.String(), ";48;") || !strings.Contains(out.String(), "▌") {
+			t.Fatalf("%s: %q, %v", theme, out.String(), err)
+		}
+	}
+}
+
+func TestConfiguredActionColors(t *testing.T) {
+	dir := t.TempDir()
+	config := filepath.Join(dir, "config.yaml")
+	if err := os.WriteFile(filepath.Join(dir, "colors.yaml"), []byte("base: aurora\ncolors: {selection_marker: red, selection_foreground: white, branch: yellow, success: green}\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(config, []byte(`theme:
+  file: colors.yaml
+  colors:
+    selection_background: 236
+    selection_marker: cyan
+    selection_branch: magenta
+    key_hint: bright-blue
+`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := loadConfiguredTheme(config, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	renderer, err := themeRenderer(&out, cfg.Base, "xterm-256color", "truecolor", cfg.Colors)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := demoDashboard(t, "en", 120, 28)
+	row := actionsview.Row{Name: "Build", Branch: "main", Event: "push", State: review.Passing, Duration: func(time.Time) time.Duration { return time.Minute }}
+	a.runs.Rows = []actionsview.Row{row, row}
+	c := screen.New(120, 28, nil)
+	a.drawRuns(c)
+	if err := renderer.Draw(c); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"[0;1;36;48;5;236m▌", "[0;1;32;48;5;236m✓", "[0;1;37;48;5;236mBuild", "[0;1;35;48;5;236mmain", "[0;33mmain", "[0;1;94mEnter"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("missing %q", want)
+		}
 	}
 }

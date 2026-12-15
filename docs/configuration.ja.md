@@ -4,7 +4,9 @@
 
 ## 配色と表示設定
 
-既定のテーマは透過を含めてターミナルの配色と背景を引き継ぎます。固定のダークテーマを使うには `--theme dark` を指定します。色を個別に変える方法は [配色リファレンス](#配色リファレンス) を参照してください。
+既定の `terminal` は端末の配色と透過設定を引き継ぎます。暗い背景なら `ghatop --theme aurora`、明るい背景なら `ghatop --theme light` で、背景を保ったまま文字や罫線の色を変えられます。背景も固定する場合は `ghatop --theme dark` を使います。
+
+Actions とジョブの一覧では、選択行の左端に `▌` が付き、行全体に背景色が付きます。色を変えるには `theme.colors.selection_background` を指定します。`default` にすると選択行も端末の背景を引き継ぎます。テーマを保存するには、[配色リファレンス](#配色リファレンス) の `theme.base` にテーマ名を指定します。
 
 端末の言語が日本語なら日本語、それ以外なら英語で起動します。`LC_ALL`、`LC_MESSAGES`、`LANG` の順に最初の空でない値を使います。言語を固定するには `config.yaml` の `lang` を指定します。`ghatop --lang en` のように起動時に指定すると、その回だけ設定を上書きできます。
 
@@ -21,10 +23,17 @@ theme:
   base: terminal
   colors:
     active_tab_foreground: cyan
-    selection_background: 236
+    selection_background: "#283457"
+    selection_foreground: "#e6edff"
+    selection_marker: "#7dcfff"
+    branch: "#bb9af7"
+    selection_branch: "#dfc8ff"
+    key_hint: "#80dfff"
     failure: bright-red
     dependency_line: "#708b9d"
 ```
+
+暗い背景向けの設定例です。選択中の行では、名前や所要時間に `selection_foreground`、左端の印に `selection_marker`、ブランチ名に `selection_branch` を使います。成功・失敗の記号には引き続き `success`・`failure` が適用されます。`key_hint` はフッターの操作キーの色です。
 
 ### 配色ファイルの読み込み
 
@@ -38,7 +47,8 @@ theme:
 
 | 用途 | 設定項目 |
 | --- | --- |
-| 文字・強調 | `foreground`, `muted`, `accent`, `border` |
-| 背景 | `background`, `panel_background`, `popup_background`, `active_background`, `selection_background` |
+| 文字・強調 | `foreground`, `muted`, `accent`, `branch`, `border`, `key_hint` |
+| 背景 | `background`, `panel_background`, `popup_background`, `active_background` |
+| 選択行 | `selection_background`, `selection_foreground`, `selection_marker`, `selection_branch` |
 | 選択中のタブ | `active_tab_foreground`, `active_tab_background` |
 | CI・差分 | `success`, `failure`, `pending`, `dependency_line`, `diff_added`, `diff_removed` |

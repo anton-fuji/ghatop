@@ -4,7 +4,9 @@
 
 ## Language and appearance
 
-The default theme inherits your terminal colors and background, including transparency. Use `--theme dark` for the built-in dark theme, or see the [theme reference](#theme-reference) for YAML configuration.
+The default `terminal` theme inherits your terminal colors and transparency. Try `ghatop --theme aurora` on a dark background or `ghatop --theme light` on a light one. Both preserve your background. Use `ghatop --theme dark` for a fixed dark background.
+
+In Actions and Jobs, `▌` marks the selected row, which is highlighted across its full width. Set `theme.colors.selection_background` to customize the highlight or use `default` to inherit the terminal background. Save your theme with `theme.base` as shown in the [theme reference](#theme-reference).
 
 ghatop uses Japanese for Japanese locales and English otherwise. It checks `LC_ALL`, `LC_MESSAGES` and `LANG` in that order. Set `lang` in `config.yaml` to override the locale or use `ghatop --lang ja` for one session.
 
@@ -21,10 +23,17 @@ theme:
   base: terminal
   colors:
     active_tab_foreground: cyan
-    selection_background: 236
+    selection_background: "#283457"
+    selection_foreground: "#e6edff"
+    selection_marker: "#7dcfff"
+    branch: "#bb9af7"
+    selection_branch: "#dfc8ff"
+    key_hint: "#80dfff"
     failure: bright-red
     dependency_line: "#708b9d"
 ```
+
+This example assumes a dark background. In the selected row, `selection_foreground` colors names and durations, `selection_marker` colors the left indicator, and `selection_branch` colors the branch name. CI symbols keep their `success` and `failure` colors. Use `key_hint` for the keys in the footer.
 
 ### Theme loading
 
@@ -38,7 +47,8 @@ Color changes appear within about a second. Invalid edits leave the last working
 
 | Surface | Roles |
 | --- | --- |
-| Text and accents | `foreground`, `muted`, `accent`, `border` |
-| Backgrounds | `background`, `panel_background`, `popup_background`, `active_background`, `selection_background` |
+| Text and accents | `foreground`, `muted`, `accent`, `branch`, `border`, `key_hint` |
+| Backgrounds | `background`, `panel_background`, `popup_background`, `active_background` |
+| Selected row | `selection_background`, `selection_foreground`, `selection_marker`, `selection_branch` |
 | Active tab | `active_tab_foreground`, `active_tab_background` |
 | CI and diffs | `success`, `failure`, `pending`, `dependency_line`, `diff_added`, `diff_removed` |

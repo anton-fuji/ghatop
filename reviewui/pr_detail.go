@@ -84,7 +84,7 @@ func (a *app) drawDetailRows(c *screen.Canvas, x, y, w, height int, lines []deta
 			if line.selected {
 				bg = selectionBG
 				c.Fill(x+1, row, w-2, 1, style(ink, bg, false))
-				c.Text(x+1, row, 1, "›", style(link, bg, true))
+				c.Text(x+1, row, 1, "›", style(selectionMarker, bg, true))
 			}
 			start := x + 2
 			if tree && line.stem != "" {

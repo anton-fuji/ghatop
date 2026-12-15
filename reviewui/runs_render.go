@@ -68,9 +68,9 @@ func (a *app) drawRuns(c *screen.Canvas) {
 		selected := !s.Missing && i == s.Index
 		bg := popupBG
 		if selected {
-			bg = selectionBG
+			bg = runSelectionBG
 			c.Fill(x+1, line, width-2, 1, style(ink, bg, false))
-			c.Text(x+1, line, 1, "▎", style(link, bg, true))
+			c.Text(x+1, line, 1, "▌", style(selectionMarker, bg, true))
 		}
 		drawActionRow(row, c, x+2, line, room, bg, selected, now)
 	}
@@ -84,7 +84,7 @@ func (a *app) drawRuns(c *screen.Canvas) {
 		tone = yellow
 	}
 	c.Text(x+2, y+height-3, room, summary, style(tone, popupBG, true))
-	hint := a.actionHints(room)
+	var hint string
 	fg := link
 	switch {
 	case s.Editing:
@@ -101,31 +101,43 @@ func (a *app) drawRuns(c *screen.Canvas) {
 	case count == 0:
 		hint = a.tr("データなし r Esc", "Empty  r Esc")
 	}
-	c.Text(x+2, y+height-2, room, hint, style(fg, popupBG, true))
+	if hint == "" {
+		a.drawActionHints(c, x+2, y+height-2, room)
+	} else {
+		c.Text(x+2, y+height-2, room, hint, style(fg, popupBG, true))
+	}
 	if s.op.stage != opClosed {
 		a.drawOperation(c)
 	}
 }
 
-func (a *app) actionHints(room int) string {
+func (a *app) drawActionHints(c *screen.Canvas, x, y, room int) {
 	target := a.tr("ジョブ", "Jobs")
 	if a.runs.Parent() != nil {
 		target = a.tr("ログ", "Log")
 	}
 	hint := "a " + a.tr("操作", "Manage") + "  jk  Enter " + target + a.tr("  / 検索  r 更新  o 開く  y コピー  ? ヘルプ  Esc 戻る", "  / Find  r Refresh  o Open  y Copy  ? Help  Esc Back")
 	if screen.TextWidth(hint) <= room {
-		return hint
+		drawHintText(c, x, y, room, hint, popupBG, nil)
+		return
 	}
+	// Only the Enter target has a label in the compact footer.
+	prefix, suffix := "jk Enter ", " / a ? Esc"
 	if room >= 36 {
-		return "jk  Enter " + target + "  / a r o/y ? Esc"
+		prefix, suffix = "jk  Enter ", "  / a r o/y ? Esc"
 	}
-	if short := "jk Enter " + target + " / a ? Esc"; screen.TextWidth(short) <= room {
-		return short
+	keys := style(keyHintFG, popupBG, true)
+	if screen.TextWidth(prefix+target+suffix) <= room {
+		c.Text(x, y, room, prefix, keys)
+		c.Text(x+len(prefix), y, screen.TextWidth(target), target, style(muted, popupBG, false))
+		c.Text(x+len(prefix)+screen.TextWidth(target), y, len(suffix), suffix, keys)
+		return
 	}
+	hint = "jk Enter a ? Esc"
 	if room >= 22 {
-		return "jk Enter / a r ? Esc"
+		hint = "jk Enter / a r ? Esc"
 	}
-	return "jk Enter a ? Esc"
+	c.Text(x, y, room, hint, keys)
 }
 
 func (s *runsState) summary(room int) string {
@@ -187,23 +199,29 @@ func drawActionRow(row actionsview.Row, c *screen.Canvas, x, y, room, bg int, se
 	if name == "" {
 		name = fmt.Sprintf("#%d", row.ID)
 	}
+	metadata, title := muted, ink
+	if selected {
+		metadata, title = ink, link
+	}
 	available := room - 2 - max(6, screen.TextWidth(duration)) - 1
 	if room >= 47 {
 		stamp := "—"
 		if !row.Created.IsZero() {
 			stamp = row.Created.Local().Format("01/02 15:04")
 		}
-		c.Text(x+room-actionDateOffset, y, 11, stamp, style(muted, bg, false))
+		c.Text(x+room-actionDateOffset, y, 11, stamp, style(metadata, bg, selected))
 		available = room - actionDateOffset - 4
 	}
 	if room >= actionWide && row.Event != "" {
 		available = room - actionBranchOffset - 4
-		c.Text(x+room-actionBranchOffset, y, 16, row.Branch, style(link, bg, false))
-		c.Text(x+room-actionEventOffset, y, 17, row.Event, style(muted, bg, false))
+		c.Text(x+room-actionBranchOffset, y, 16, row.Branch, style(branchFG, bg, selected))
+		c.Text(x+room-actionEventOffset, y, 17, row.Event, style(metadata, bg, selected))
 	} else if row.Branch != "" && available >= screen.TextWidth(name)+6 {
-		name += " · " + row.Branch
+		offset := screen.TextWidth(name)
+		c.Text(x+2+offset, y, 3, " · ", style(metadata, bg, selected))
+		c.Text(x+5+offset, y, available-offset-3, row.Branch, style(branchFG, bg, selected))
 	}
-	c.Text(x+2, y, available, name, style(ink, bg, selected))
+	c.Text(x+2, y, available, name, style(title, bg, selected))
 }
 
 // Keep the PR switch visible even when no runs were returned.

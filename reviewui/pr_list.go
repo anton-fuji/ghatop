@@ -122,7 +122,7 @@ func (a *app) drawPRListRow(c *screen.Canvas, x, y, w, stride int, pr review.PR)
 		bg = selectionBG
 		c.Fill(x, y, w, stride, style(ink, bg, false))
 		for i := 0; i < stride; i++ {
-			c.Text(x, y+i, 1, "▎", style(link, bg, true))
+			c.Text(x, y+i, 1, "▎", style(selectionMarker, bg, true))
 		}
 	}
 	state := pr.State()

@@ -3,20 +3,49 @@ package reviewui
 import (
 	"fmt"
 	"io"
+	"os"
 	"strings"
 
 	"github.com/anton-fuji/ghatop/screen"
 )
 
+// Only the selected Actions or Jobs row receives a background in these presets.
+var themePresets = map[string]map[int]uint32{
+	"aurora": {
+		runSelectionBG: 0x283457,
+		link:           0x7dcfff, branchFG: 0xbb9af7, green: 0x9ece6a, red: 0xf7768e, yellow: 0xe0af68,
+		muted: 0x9aa5bb, rule: 0x56637d, wire: 0x899bbb,
+	},
+	"light": {
+		runSelectionBG: 0xdce8ff,
+		link:           0x005e87, branchFG: 0x683aa0, green: 0x176437, red: 0xb21e40, yellow: 0x895000,
+		muted: 0x515d70, rule: 0x8592a4, wire: 0x566580,
+	},
+}
+
+func validTheme(name string) bool {
+	return name == "" || name == "terminal" || name == "dark" || themePresets[name] != nil
+}
+
 func themeRenderer(out io.Writer, theme, term, colorTerm string, colors map[int]themeColor) (*screen.Renderer, error) {
-	if theme != "" && theme != "terminal" && theme != "dark" {
-		return nil, fmt.Errorf("unknown theme %q (choose terminal or dark)", theme)
+	if !validTheme(theme) {
+		return nil, fmt.Errorf("unknown theme %q (choose terminal, dark, aurora or light)", theme)
 	}
 	palette := make(map[int]screen.RGB)
 	builtInRGB := terminalPalette(term, colorTerm)
 	if theme == "dark" {
 		for id, rgb := range builtInRGB {
 			palette[id+256] = rgb
+		}
+	}
+	preset := make(map[int]int)
+	for role, hex := range themePresets[theme] {
+		rgb := screen.RGB{R: uint8(hex >> 16), G: uint8(hex >> 8), B: uint8(hex)}
+		if builtInRGB != nil {
+			preset[role] = role + 512
+			palette[role+512] = rgb
+		} else {
+			preset[role] = nearestANSI(rgb) + 1
 		}
 	}
 	overrides := make(map[int]int, len(colors))
@@ -32,27 +61,72 @@ func themeRenderer(out io.Writer, theme, term, colorTerm string, colors map[int]
 	if value, ok := overrides[tabFG]; ok {
 		overrides[tabKeyFG] = value
 	}
-	resolve := func(role, fallback int, background bool) int {
+	resolve := func(role int, background bool, defaultText int) int {
+		fallback := fallbackRole(role)
 		if value, ok := overrides[role]; ok {
 			return value
 		}
 		if value, ok := overrides[fallback]; ok {
 			return value
 		}
+		if value, ok := preset[role]; ok {
+			return value
+		}
+		if value, ok := preset[fallback]; ok {
+			return value
+		}
 		if theme != "dark" {
 			if background {
 				return 0
 			}
-			return terminalForeground(fallback)
+			if fg := terminalForeground(fallback); fg != 0 {
+				return fg
+			}
+			return defaultText
 		}
 		if _, ok := builtInRGB[fallback]; ok {
 			return fallback + 256
 		}
 		return fallback
 	}
+	// Resolve overrides first, including an explicit "default" (transparent).
+	selection := resolve(selectionBG, true, 0)
+	_, customSelection := overrides[selectionBG]
+	_, customActive := overrides[active]
+	selectionText := 0
+	if !customSelection && !customActive && theme != "dark" {
+		if bg, ok := preset[runSelectionBG]; ok {
+			selection = bg
+		} else {
+			selection, selectionText = 237, ink // ANSI 236, charcoal
+			parts := strings.Split(os.Getenv("COLORFGBG"), ";")
+			switch parts[len(parts)-1] {
+			case "7", "15", "231", "255":
+				selection, selectionText = 254, chrome // ANSI 253, pale gray
+			}
+		}
+	}
+	// Apply selection colors only to text. Status markers retain their CI colors.
+	selectedRoles := map[int]int{}
+	if _, ok := overrides[selectionFG]; ok {
+		selectedRoles[ink], selectedRoles[link] = selectionFG, selectionFG
+	}
+	if _, ok := overrides[selectionBranch]; ok {
+		selectedRoles[branchFG] = selectionBranch
+	}
 	mapStyle := func(s screen.Style) screen.Style {
-		s.FG = resolve(s.FG, fallbackRole(s.FG), false)
-		s.BG = resolve(s.BG, fallbackRole(s.BG), true)
+		if s.BG == selectionBG || s.BG == runSelectionBG {
+			if role, ok := selectedRoles[s.FG]; ok {
+				s.FG = role
+			}
+		}
+		if s.BG == runSelectionBG {
+			s.FG = resolve(s.FG, false, selectionText)
+			s.BG = selection
+		} else {
+			s.FG = resolve(s.FG, false, 0)
+			s.BG = resolve(s.BG, true, 0)
+		}
 		return s
 	}
 	return screen.NewRendererWithMappedPalette(out, mapStyle, palette), nil
@@ -64,7 +138,7 @@ func fallbackRole(role int) int {
 		return active
 	case tabFG:
 		return ink
-	case tabKeyFG:
+	case tabKeyFG, branchFG, selectionMarker, keyHintFG:
 		return link
 	case popupBG:
 		return chrome

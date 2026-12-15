@@ -35,6 +35,12 @@ const (
 	popupBG
 	additionFG
 	deletionFG
+	branchFG
+	runSelectionBG
+	selectionFG
+	selectionMarker
+	selectionBranch
+	keyHintFG
 )
 
 func style(fg, bg int, bold bool) screen.Style { return screen.Style{FG: fg, BG: bg, Bold: bold} }
@@ -306,5 +312,5 @@ func (a *app) drawHeaderContext(c *screen.Canvas, x, end int) {
 		branch += " → " + pr.Base
 	}
 	c.Text(x, 0, 1, "│", style(rule, chrome, false))
-	c.Text(x+3, 0, end-x-5, branch, style(link, chrome, false))
+	c.Text(x+3, 0, end-x-5, branch, style(branchFG, chrome, false))
 }

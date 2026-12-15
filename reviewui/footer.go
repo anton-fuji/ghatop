@@ -273,19 +273,26 @@ func (a *app) checkKeyHints(width int, graph bool) string {
 }
 
 func (a *app) drawKeyHints(c *screen.Canvas, x, y, width int, hints string, bg int) {
+	drawHintText(c, x, y, width, hints, bg, &a.mouse)
+}
+
+// Actions handles mouse events separately from the PR footer.
+func drawHintText(c *screen.Canvas, x, y, width int, hints string, bg int, mouse *mouseState) {
 	for _, segment := range strings.Split(hints, "  ") {
 		if width <= 0 {
 			return
 		}
 		segmentWidth := screen.TextWidth(segment)
-		a.mouse.footerTargets(x, y, min(width, segmentWidth), segment)
+		if mouse != nil {
+			mouse.footerTargets(x, y, min(width, segmentWidth), segment)
+		}
 		if segmentWidth > width {
 			c.Text(x, y, width, segment, style(muted, bg, false))
 			return
 		}
 		key, _, _ := strings.Cut(segment, " ")
 		c.Text(x, y, segmentWidth, segment, style(muted, bg, false))
-		c.Text(x, y, screen.TextWidth(key), key, style(ink, bg, true))
+		c.Text(x, y, screen.TextWidth(key), key, style(keyHintFG, bg, true))
 		x += segmentWidth + 2
 		width -= segmentWidth + 2
 	}

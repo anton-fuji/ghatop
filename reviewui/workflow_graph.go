@@ -101,7 +101,7 @@ func (a *app) drawCompactWorkflow(c *screen.Canvas, x, y, width, height int, wor
 		if row.selected {
 			bg = selectionBG
 			c.Fill(x, y+i, width, 1, style(ink, bg, false))
-			c.Text(x+1, y+i, 1, "›", style(link, bg, true))
+			c.Text(x+1, y+i, 1, "›", style(selectionMarker, bg, true))
 		}
 		if row.changed {
 			c.Text(x-1, y+i, 1, "✦", style(yellow, bg, true))
@@ -156,7 +156,7 @@ func (a *app) drawGraph(c *screen.Canvas, x, y, height, top int, jobs []review.J
 				}
 				c.Fill(col, y+row, layout.Box, 1, style(ink, bg, false))
 				if focused {
-					c.Text(col, y+row, 1, "▎", style(link, bg, true))
+					c.Text(col, y+row, 1, "▎", style(selectionMarker, bg, true))
 				}
 				c.Text(col+1, y+row, 1, mark, style(color, bg, true))
 				if a.jobChanged(job) {
@@ -201,7 +201,7 @@ func (a *app) drawGraph(c *screen.Canvas, x, y, height, top int, jobs []review.J
 				c.Text(slot, y+row, 1, "✦", style(yellow, bg, true))
 			}
 			if focused {
-				c.Text(col+2, y+row, 1, "›", style(link, bg, true))
+				c.Text(col+2, y+row, 1, "›", style(selectionMarker, bg, true))
 			}
 			nameWidth := layout.Box - 4
 			if focused && a.jobChanged(job) {

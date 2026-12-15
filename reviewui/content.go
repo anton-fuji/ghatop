@@ -170,7 +170,7 @@ func (a *app) drawFileList(c *screen.Canvas, x, y, w, h int, files []review.Chan
 		if i+start == a.fileIndex {
 			bg = selectionBG
 			c.Fill(x, y+i, w, 1, style(ink, bg, false))
-			c.Text(x, y+i, 1, "▎", style(link, bg, true))
+			c.Text(x, y+i, 1, "▎", style(selectionMarker, bg, true))
 		}
 		mark, color := "M", yellow
 		switch file.Status {

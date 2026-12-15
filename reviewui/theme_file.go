@@ -26,9 +26,11 @@ type themeColor struct {
 }
 
 var themeRoles = map[string]int{
-	"foreground": ink, "background": base, "muted": muted, "accent": link,
+	"foreground": ink, "background": base, "muted": muted, "accent": link, "branch": branchFG,
 	"panel_background": chrome, "popup_background": popupBG, "border": rule,
 	"active_background": active, "selection_background": selectionBG,
+	"selection_foreground": selectionFG, "selection_marker": selectionMarker,
+	"selection_branch": selectionBranch, "key_hint": keyHintFG,
 	"active_tab_background": tabBG, "active_tab_foreground": tabFG,
 	"success": green, "failure": red, "pending": yellow, "dependency_line": wire,
 	"diff_added": additionFG, "diff_removed": deletionFG,
@@ -208,8 +210,8 @@ func decodeSingleYAML(in io.Reader, out any) error {
 }
 
 func parseTheme(base string, overrides map[string]string) (themeFile, error) {
-	if base != "" && base != "terminal" && base != "dark" {
-		return themeFile{}, fmt.Errorf("unknown base %q (choose terminal or dark)", base)
+	if !validTheme(base) {
+		return themeFile{}, fmt.Errorf("unknown base %q (choose terminal, dark, aurora or light)", base)
 	}
 	colors := make(map[int]themeColor, len(overrides))
 	for name, value := range overrides {

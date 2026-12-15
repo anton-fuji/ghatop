@@ -317,7 +317,21 @@ func (a *app) drawJobLog(c *screen.Canvas) {
 		if size+12 > space {
 			size = space
 		}
-		c.Text(width-2-size, start-1, size, screen.TailText(label, size), style(red, base, true))
+		x := width - 2 - size
+		count, location, _ := strings.Cut(label, "  ")
+		prefix := screen.TextWidth(count) + 2
+		if size < screen.TextWidth(label) {
+			// Keep the source line visible even if the counter has to disappear.
+			location = screen.TailText(label, size)
+		} else {
+			c.Text(x, start-1, prefix, count, style(red, base, true))
+			x += prefix
+		}
+		c.Text(x, start-1, width-2-x, location, style(link, base, true))
+		if i := strings.LastIndexByte(location, ':'); i >= 0 {
+			offset := screen.TextWidth(location[:i])
+			c.Text(x+offset, start-1, width-2-x-offset, location[i:], style(yellow, base, true))
+		}
 		space -= size + 2
 	}
 	c.Text(left, start-1, space, step, style(yellow, base, false))
@@ -335,7 +349,7 @@ func (a *app) drawJobLog(c *screen.Canvas) {
 		if view.Match == row.Line {
 			bg = selectionBG
 			c.Fill(2, y, width-4, 1, style(ink, bg, false))
-			c.Text(2, y, 1, "›", style(link, bg, true))
+			c.Text(2, y, 1, "›", style(selectionMarker, bg, true))
 		}
 		if row.First {
 			markerX := 2

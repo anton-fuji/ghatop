@@ -1,6 +1,12 @@
 # Cool accents for a dark terminal. Keep the terminal's own background.
 base: terminal
 colors:
+  selection_background: "#283457"
+  selection_foreground: "#e6edff"
+  selection_marker: "#7dcfff"
+  branch: "#bb9af7"
+  selection_branch: "#dfc8ff"
+  key_hint: "#80dfff"
   accent: "#80dfff"
   active_tab_foreground: "#a5f3fc"
   border: "#7489a7"

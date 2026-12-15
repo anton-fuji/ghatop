@@ -139,12 +139,12 @@ func (a *app) drawCommandPalette(c *screen.Canvas) {
 	for i, command := range matches[start:min(len(matches), start+shown)] {
 		row := y + 2 + i
 		a.mouse.add(x+1, row, width-2, 1, mouseTarget{command: start + i + 1})
-		bg, fg, marker := popupBG, ink, " "
+		bg, fg := popupBG, ink
 		if start+i == a.commandIndex {
-			bg, fg, marker = selectionBG, link, "›"
+			bg, fg = selectionBG, link
 			c.Fill(x+1, row, width-2, 1, style(fg, bg, false))
+			c.Text(x+2, row, 1, "›", style(selectionMarker, bg, true))
 		}
-		c.Text(x+2, row, 1, marker, style(fg, bg, true))
 		c.Text(x+4, row, width-6, command.name, style(fg, bg, true))
 		if width >= 40 {
 			c.Text(x+19, row, width-21, command.description.text(a.View.Locale), style(muted, bg, false))
