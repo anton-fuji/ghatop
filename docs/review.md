@@ -19,7 +19,7 @@ Run `ghatop demo --lang en` to try these keys without signing in to GitHub. On t
 | `:runs` | See the latest 30 Actions runs across the repository |
 | `:api` | View GitHub API quotas |
 | `:reset` | Clear search and reset the filter and pane width |
-| `gw` / `Space b` | Workflow graph / CI Booth |
+| `gw` | Workflow graph |
 | `gd` / `gf` | Compare logs / open the source location from a failed job log |
 | `ga` / `:radar` | Find jobs with inconsistent results |
 | `gh` / `gr` | Compare CI history / replay the selected run |
@@ -30,13 +30,13 @@ Run `ghatop demo --lang en` to try these keys without signing in to GitHub. On t
 
 ### Open or copy a GitHub link
 
-Use `o` (`:open`) or `y` (`:copy`) in a GitHub view. The list targets the selected PR, even when the preview shows Checks. Checks and Graph target the selected failed job. With no failed job selected, they target the workflow run, as do Replay and CI Booth. The log targets the displayed job, including the selected matrix instance.
+Use `o` (`:open`) or `y` (`:copy`) in a GitHub view. The list targets the selected PR, even when the preview shows Checks. Checks and Graph target the selected failed job. With no failed job selected, they target the workflow run, as does Replay. The log targets the displayed job, including the selected matrix instance.
 
 macOS uses `open` and `pbcopy`. On Linux, install `xdg-open` for browser access and one of `wl-copy`, `xclip` or `xsel` for clipboard access.
 
 ### Inspect a failed job
 
-Press `4` to open Checks. The first visit prioritizes a run with failed jobs. Switch runs with `[` / `]` to keep following that run across refreshes. When the workflow definition is available, `gw` shows job dependencies. Press `Space` then `b` to open the CI Booth for a rundown of failed and skipped jobs.
+Press `4` to open Checks. The first visit prioritizes a run with failed jobs. Switch runs with `[` / `]` to keep following that run across refreshes. When the workflow definition is available, `gw` shows job dependencies.
 
 1. In Checks or the graph, select a failed job with `{` / `}` and press `Enter`. The log opens near the first diagnostic in the failed step when available. The header shows the source file and line if detected.
 2. Press `]e` or `[e` to jump to the next or previous diagnostic marked with `!`.

@@ -57,8 +57,6 @@ func (a *app) checkPaneLabel() string {
 		return a.tr("履歴", "History")
 	case replayPane:
 		return a.tr("再生", "Replay")
-	case boothPane:
-		return a.tr("実況", "Booth")
 	case graphPane:
 		return a.tr("依存図", "Graph")
 	default:

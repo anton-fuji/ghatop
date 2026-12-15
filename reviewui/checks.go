@@ -48,7 +48,7 @@ func (a *app) retainWorkflow(previous review.Workflow) {
 		}
 	}
 	a.replay = replayState{}
-	a.workflowIndex, a.graphTop, a.checksTop, a.boothTop = 0, 0, 0, 0
+	a.workflowIndex, a.graphTop, a.checksTop = 0, 0, 0
 	a.checkChoice, a.revealCheck = "", false
 	a.historyTop = 0
 	a.runReplaced = true
@@ -70,7 +70,7 @@ func (a *app) cycleWorkflow(key rune) {
 	a.replay = replayState{}
 	a.workflowIndex = (index + change) % count
 	a.historyTop = 0
-	a.graphTop, a.checksTop, a.boothTop = 0, 0, 0
+	a.graphTop, a.checksTop = 0, 0
 	a.checkChoice, a.revealCheck = "", false
 }
 
@@ -145,15 +145,10 @@ func (a *app) drawChecks(c *screen.Canvas, x, y, width, height int) {
 		indicator = a.drawWorkflow(c, x, y+1, width, height-1, workflow, notice)
 	default:
 		top := &a.checksTop
-		var lines []detailLine
-		if a.checkView == boothPane {
-			top, lines = &a.boothTop, a.boothLines(workflow, width-4)
-		} else {
-			lines = a.checkLines(workflow, width-4)
-			if a.revealCheck {
-				if row := slices.IndexFunc(lines, func(line detailLine) bool { return line.selected }); row >= 0 {
-					revealRow(top, row, height-1)
-				}
+		lines := a.checkLines(workflow, width-4)
+		if a.revealCheck {
+			if row := slices.IndexFunc(lines, func(line detailLine) bool { return line.selected }); row >= 0 {
+				revealRow(top, row, height-1)
 			}
 		}
 		if notice.text != "" {

@@ -25,7 +25,6 @@ type checkPane uint8
 const (
 	summaryPane checkPane = iota
 	graphPane
-	boothPane
 	replayPane
 	historyPane
 )
@@ -83,7 +82,7 @@ func (a *app) showChecks(view checkPane) {
 
 func (a *app) resetPagePositions() {
 	a.replay = replayState{}
-	a.workflowIndex, a.graphTop, a.checksTop, a.boothTop = 0, 0, 0, 0
+	a.workflowIndex, a.graphTop, a.checksTop = 0, 0, 0
 	a.runReplaced = false
 	a.workflowChosen = false
 	a.historyTop = 0

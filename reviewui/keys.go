@@ -236,8 +236,6 @@ func (a *app) handleNavigation(key rune) {
 		a.toggleChecksView(replayPane)
 	case toggleGraph:
 		a.toggleChecksView(graphPane)
-	case toggleBooth:
-		a.toggleChecksView(boothPane)
 	case '[', ']':
 		if a.tab == checksTab {
 			a.cycleWorkflow(key)
@@ -279,22 +277,9 @@ func (a *app) handleNavigation(key rune) {
 	}
 }
 
-// The booth is a temporary view over the current checks pane. Toggling
-// other panes off always returns to the summary.
 func (a *app) toggleChecksView(pane checkPane) {
 	if a.tab == checksTab && a.checkView == pane {
-		back := summaryPane
-		if pane == boothPane {
-			back = a.boothReturn
-		}
-		a.showChecks(back)
-		return
-	}
-	if pane == boothPane {
-		a.boothReturn = summaryPane
-		if a.tab == checksTab {
-			a.boothReturn = a.checkView
-		}
+		pane = summaryPane
 	}
 	a.showChecks(pane)
 }

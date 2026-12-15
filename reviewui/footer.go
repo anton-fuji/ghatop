@@ -63,13 +63,8 @@ func (a *app) footerStatus(w int) string {
 		)
 	case a.prefix == ' ':
 		suffix := func(action rune, ja, en string) message { return hint(keyName(keymap.byAction[action].key), ja, en) }
-		booth := suffix(toggleBooth, "実況", "booth")
 		send, lang := suffix(sendCI, "CI共有", "send CI"), suffix(toggleLanguage, "言語", "language")
-		if a.Agent != "" {
-			status = "Space + " + a.joinHints("   ", send, booth, lang)
-		} else {
-			status = "Space + " + a.joinHints("   ", booth, send, lang)
-		}
+		status = "Space + " + a.joinHints("   ", send, lang)
 	case a.prefix == 23:
 		status = a.tr("Ctrl+W + h 一覧   l 詳細   w 切替", "Ctrl+W + h list   l details   w switch")
 	case a.poll.limited(time.Now()):
@@ -121,7 +116,6 @@ var (
 	runsHint         = hint("[ ]", "実行", "Runs")
 	jobsHint         = hint("{}", "ジョブ", "Jobs")
 	graphHint        = hint(shortcut(toggleGraph), "図", "Graph")
-	boothHint        = hint(shortcut(toggleBooth), "実況", "Booth")
 	historyHint      = hint(shortcut(toggleHistory), "履歴", "History")
 	replayHint       = hint(shortcut(toggleReplay), "再生", "Replay")
 	shareHint        = hint(shortcut(sendCI), "共有", "Send")
@@ -232,11 +226,6 @@ func (a *app) detailHints(w int) string {
 				return "Space h/l jk Esc"
 			}
 			return "Space h/l jk " + endKeys + " [ ] Esc"
-		case boothPane:
-			if w < 42 {
-				return "jk [ ] Esc h K"
-			}
-			return a.hints(hint("jk", "実況全文", "Read all"), runsHint, backToChecksHint, listHint)
 		default:
 			return a.checkKeyHints(w, a.checkView == graphPane)
 		}
@@ -257,14 +246,14 @@ func (a *app) checkKeyHints(width int, graph bool) string {
 	if !a.hasCheckJobs() {
 		if graph {
 			if width < 50 {
-				return "jk [ ] " + shortcut(toggleBooth) + " Esc h K"
+				return "jk [ ] Esc h K"
 			}
-			return a.hints(scrollHint, runsHint, boothHint, backToChecksHint, listHint)
+			return a.hints(scrollHint, runsHint, backToChecksHint, listHint)
 		}
 		if width < 50 {
-			return "jk [ ] " + shortcut(toggleGraph) + " " + shortcut(toggleBooth) + " h K"
+			return "jk [ ] " + shortcut(toggleGraph) + " h K"
 		}
-		return a.hints(graphHint, boothHint, listHint, runsHint)
+		return a.hints(graphHint, listHint, runsHint)
 	}
 	var navigation string
 	switch {
@@ -273,9 +262,9 @@ func (a *app) checkKeyHints(width int, graph bool) string {
 	case width < 57:
 		navigation = "{} [ ] " + shortcut(toggleGraph) + " h"
 	case graph:
-		navigation = a.hints(jobsHint, runsHint, backToChecksHint, scrollHint, boothHint)
+		navigation = a.hints(jobsHint, runsHint, backToChecksHint, scrollHint)
 	default:
-		navigation = a.hints(jobsHint, runsHint, graphHint, listHint, boothHint)
+		navigation = a.hints(jobsHint, runsHint, graphHint, listHint)
 	}
 	if a.checkChoiceLost() {
 		return navigation

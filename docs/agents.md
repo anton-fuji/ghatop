@@ -73,7 +73,7 @@ In a PR view, press `Space` then `c`, or run `:ci-send`, to send failed job deta
 | View | What gets sent |
 | --- | --- |
 | List, Overview, Conversation, Files | Failed jobs on the selected PR |
-| Checks, Graph, History, Radar, Replay, CI Booth | Failed jobs in the selected run |
+| Checks, Graph, History, Radar, Replay | Failed jobs in the selected run |
 | PR job log | Only the open job, including the failed step name when available |
 | Log comparison | The failed job and the successful run and job IDs. Log text stays local. |
 

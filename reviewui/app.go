@@ -37,50 +37,50 @@ type app struct {
 	mouse         mouseState
 	replay        replayState
 	Options
-	prs                    []review.PR
-	selected               int
-	prReplaced             bool
-	listTop, detailTop     int
-	detailFocus            bool
-	width, height          int
-	prompt                 promptMode
-	commandIndex           int
-	prefix                 rune
-	input                  []rune
-	cursor                 int
-	loading                bool
-	lastRefresh            time.Time
-	refreshFailed          bool
-	refreshIssue           refreshIssue
-	poll                   pollSchedule
-	changedChecks          map[checkID]time.Time
-	motion                 motionState
-	headerEnd              int
-	status                 message
-	ciStatus               message
-	notifications          notification.Engine
-	recovered              []string
-	tab                    pageTab
-	checkView, boothReturn checkPane
-	checksTop, boothTop    int
-	workflowIndex          int
-	workflowChosen         bool
-	historyTop             int
-	radar                  bool
-	runReplaced            bool
-	graphTop               int
-	checkChoice            string
-	revealCheck            bool
-	jobLog                 *jobLogView
-	fileIndex, fileTop     int
-	talkTop                int
-	titleOpen              bool
-	titleTop               int
-	helpOpen               bool
-	helpSearch             helpSearchState
-	helpTop                int
-	query                  string
-	pages                  map[pageKey]pageData
+	prs                []review.PR
+	selected           int
+	prReplaced         bool
+	listTop, detailTop int
+	detailFocus        bool
+	width, height      int
+	prompt             promptMode
+	commandIndex       int
+	prefix             rune
+	input              []rune
+	cursor             int
+	loading            bool
+	lastRefresh        time.Time
+	refreshFailed      bool
+	refreshIssue       refreshIssue
+	poll               pollSchedule
+	changedChecks      map[checkID]time.Time
+	motion             motionState
+	headerEnd          int
+	status             message
+	ciStatus           message
+	notifications      notification.Engine
+	recovered          []string
+	tab                pageTab
+	checkView          checkPane
+	checksTop          int
+	workflowIndex      int
+	workflowChosen     bool
+	historyTop         int
+	radar              bool
+	runReplaced        bool
+	graphTop           int
+	checkChoice        string
+	revealCheck        bool
+	jobLog             *jobLogView
+	fileIndex, fileTop int
+	talkTop            int
+	titleOpen          bool
+	titleTop           int
+	helpOpen           bool
+	helpSearch         helpSearchState
+	helpTop            int
+	query              string
+	pages              map[pageKey]pageData
 }
 
 func (a *app) toggleLocale() {

@@ -54,9 +54,8 @@ var helpGroups = []helpGroup{
 		{"{ / } · Enter", message{"失敗ジョブを選ぶ / ログを開く", "Select failed job / open log"}},
 		{"[e / ]e", message{"ログの前・次のエラーへ", "Previous / next error in log"}},
 		{"/ · n / N", message{"ログを検索 / 次・前の一致", "Find in log / next or previous match"}},
-		{withCommand(toggleBooth), message{"CI実況席を切り替え", "Toggle the CI Booth"}},
 		{withCommand(sendCI), message{"失敗を指定したエージェントに共有", "Send failures to the configured agent"}},
-		{"Esc", message{"ログ・図・実況席から戻る", "Return from the log, graph or booth"}},
+		{"Esc", message{"ログや依存図から戻る", "Return from the log or graph"}},
 	}},
 	{message{"マウス", "Mouse"}, []helpBinding{
 		{"Click", message{"PR・タブ・失敗ジョブを選択", "Select a PR, tab or failed job"}},

@@ -3,8 +3,7 @@ package reviewui
 import "github.com/anton-fuji/ghatop/internal/term"
 
 const (
-	toggleBooth rune = -100 - iota
-	toggleLanguage
+	toggleLanguage rune = -100 - iota
 	toggleGraph
 	toggleReplay
 	toggleHistory
@@ -45,7 +44,6 @@ var bindings = []binding{
 	{name: "radar", action: toggleRadar, clickable: true, prefix: 'g', key: 'a', description: message{"ジョブの不安定さを調べる", "Inspect flaky jobs"}},
 	{name: "failure-diff", action: compareLogs, clickable: true, prefix: 'g', key: 'd', description: message{"ログで前回成功時と比較", "Compare job log with previous success"}},
 	{name: "source", action: jumpFile, explicit: true, prefix: 'g', key: 'f', description: message{"ログの該当行をエディタで開く", "Open log location in editor"}},
-	{name: "booth", action: toggleBooth, clickable: true, prefix: ' ', key: 'b', description: message{"CI実況席を切り替え", "Toggle the CI Booth"}},
 	{name: "ci-send", action: sendCI, prefix: ' ', key: 'c', description: message{"CI失敗をエージェントへ送る", "Send CI failures to the agent"}, explicit: true},
 	{name: "open", action: 'o', explicit: true, description: message{"GitHubで開く", "Open in browser"}},
 	{name: "copy", aliases: []string{"yank"}, action: 'y', explicit: true, description: message{"URLをコピー", "Copy URL"}},

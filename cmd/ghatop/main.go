@@ -52,7 +52,7 @@ Actions:   Enter jobs/log · a manage · / filter · Esc back
 Keys: ? help (/ to search) · : or Ctrl+P command palette · hjkl navigate
       gg/G top/end · Ctrl+U/D half-page · Ctrl+B/F page
       gt/gT next/previous tab · 1 Overview · 2 Talk · 3 Diff · 4 Checks
-      / find · n/N matches · Space+b booth · Space+l language
+      / find · n/N matches · Space+l language
       gw workflow graph · gr CI replay · [ ] switch file or run · K full PR title
       o open URL · y copy URL · :reset clear search and reset filter and pane width
       Tab switch panes · f filter · r refresh · :q quit

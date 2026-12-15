@@ -96,8 +96,6 @@ func (a *app) detailOffset() *int {
 			top = &a.replay.top
 		case graphPane:
 			top = &a.graphTop
-		case boothPane:
-			top = &a.boothTop
 		default:
 			top = &a.checksTop
 		}

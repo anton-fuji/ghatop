@@ -35,8 +35,6 @@ func (a *app) mode() (string, int) {
 		switch a.checkView {
 		case graphPane:
 			return "GRAPH", link
-		case boothPane:
-			return "BOOTH", yellow
 		case historyPane:
 			if a.radar {
 				return "RADAR", yellow

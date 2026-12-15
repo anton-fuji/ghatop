@@ -54,8 +54,8 @@ func TestFooterNavigationOnly(t *testing.T) {
 	if len(m.targets) != 0 {
 		t.Fatalf("dangerous footer targets: %v", m.targets)
 	}
-	m.footerTargets(0, 0, 100, "gw gr Space+b Esc")
-	want := []rune{toggleGraph, toggleReplay, toggleBooth, 27}
+	m.footerTargets(0, 0, 100, "gw gr gh Esc")
+	want := []rune{toggleGraph, toggleReplay, toggleHistory, 27}
 	if len(m.targets) != len(want) {
 		t.Fatal(m.targets)
 	}
@@ -107,12 +107,8 @@ func TestModalInputPrecedence(t *testing.T) {
 		t.Fatal("previous match or clear search")
 	}
 	press("r4gw b")
-	if refreshes != 1 || a.checkView != boothPane {
-		t.Fatal("failed to enter booth")
-	}
-	press(" b")
-	if a.checkView != graphPane {
-		t.Fatal("booth did not restore graph")
+	if refreshes != 1 || a.checkView != graphPane || a.prefix != 0 {
+		t.Fatal("unbound Space+b should leave the graph intact")
 	}
 	press("gr ")
 	if !a.inReplay() || a.prefix != 0 {
@@ -131,7 +127,7 @@ func TestFooterHintsMatchBindings(t *testing.T) {
 	for _, locale := range []string{"ja", "en"} {
 		a.View.Locale = locale
 		hints := a.footerHints(180)
-		for _, key := range []string{"Enter", "gw", "gr", "Space+b", "Space+c", "K"} {
+		for _, key := range []string{"Enter", "gw", "gr", "Space+c", "K"} {
 			if !strings.Contains(hints, key) {
 				t.Errorf("%q missing from %q", key, hints)
 			}
