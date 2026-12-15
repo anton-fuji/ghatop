@@ -6,22 +6,22 @@
 
 <p align="center">
   <a href="https://github.com/anton-fuji/ghatop/actions/workflows/ci.yml?query=branch%3Amain"><img src="https://github.com/anton-fuji/ghatop/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status on main"></a>
+  <a href="https://github.com/anton-fuji/ghatop/actions/workflows/security.yml?query=branch%3Amain"><img src="https://github.com/anton-fuji/ghatop/actions/workflows/security.yml/badge.svg?branch=main" alt="Security checks on main"></a>
   <a href="#development"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fanton-fuji%2Fghatop%2Fcoverage-badge%2Fcoverage.json" alt="Test coverage"></a>
-  <a href="#quick-start"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-555" alt="macOS / Linux"></a>
+  <a href="#install"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-555" alt="macOS / Linux"></a>
   <a href="https://github.com/anton-fuji/ghatop/commits/main/"><img src="https://img.shields.io/github/last-commit/anton-fuji/ghatop" alt="Last commit"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
 </p>
 
-<p align="center">Inspect failed GitHub Actions jobs, compare logs, and rerun jobs from your terminal.</p>
+<p align="center">A GitHub Actions TUI for macOS and Linux.<br>Compare logs, rerun jobs, and share failures with your AI agent as JSON.</p>
 
 <p align="center">
   <a href="README.ja.md">日本語</a> ·
   <a href="#install">Install</a> ·
   <a href="#manage-actions">Actions</a> ·
+  <a href="#use-with-agents-and-scripts">AI &amp; JSON</a> ·
   <a href="#keys">Keys</a> ·
   <a href="#replay-a-workflow">Replay</a> ·
-  <a href="#use-with-agents-and-scripts">AI &amp; JSON</a> ·
-  <a href="#send-ci-failures-to-codex">Codex</a> ·
   <a href="#theme-reference">Themes</a>
 </p>
 
@@ -29,52 +29,54 @@
   <a href="assets/ghatop-demo.gif"><img src="assets/ghatop-demo.gif" width="100%" alt="ghatop demo tracing a failed integration test on PR #128 through the dependency graph and job log, comparing eight runs, and replaying the workflow."></a>
 </p>
 
-## Quick start
-
-Try the demo on macOS or Linux without signing in to GitHub. If you already have ghatop, run `ghatop demo --lang en`. To run from source, use Git and Go 1.27.5 or later.
-
-```sh
-git clone https://github.com/anton-fuji/ghatop.git
-cd ghatop
-go run ./cmd/ghatop demo --lang en
-```
-
-**Inspect a failure in the demo**
-
-1. On the first PR, press `4` then `Enter` to open the failed job’s log.
-2. Press `Esc` to return to Checks. Use `gw` for the dependency graph or `gr` to replay the run.
-
-Press `?` for help and `/` to search by key or description. Press `Esc` to clear the search and again to close help. Press `q` to quit.
-
 ## Install
 
-From the checkout above, run `go install ./cmd/ghatop`. Add `GOBIN` (by default, `$(go env GOPATH)/bin`) to your `PATH`.
+[![Homebrew](https://img.shields.io/badge/Homebrew-292E36?style=flat-square&logo=homebrew&logoColor=FBB040)](#homebrew)
+[![Go](https://img.shields.io/badge/Go-292E36?style=flat-square&logo=go&logoColor=5AD6EF)](#go)
+[![Nix](https://img.shields.io/badge/Nix-292E36?style=flat-square&logo=nixos&logoColor=9CBFF5)](#nix)
+[![GitHub Releases](https://img.shields.io/badge/GitHub%20Releases-292E36?style=flat-square&logo=github&logoColor=white)](#github-releases)
 
-After the first release, choose one of these options.
+Choose an installation method for macOS or Linux.
 
-| Method | Installation |
-| --- | --- |
-| [GitHub Releases](https://github.com/anton-fuji/ghatop/releases) | Download the archive for your OS (`darwin` for macOS or `linux`) and CPU (`arm64` or `amd64`). Verify its SHA-256 against `checksums.txt`, extract it, and place `ghatop` in a directory on your `PATH`. |
-| Go 1.27.5+ | `go install github.com/anton-fuji/ghatop/cmd/ghatop@latest` |
-| Homebrew | `brew install anton-fuji/tap/ghatop` once the tap is updated |
+### Homebrew
 
-<details>
-<summary>Try the development build with Homebrew or Nix</summary>
-
-**Homebrew** builds from the main branch.
+Available after the first release and tap update.
 
 ```sh
-brew install --HEAD anton-fuji/tap/ghatop
+brew install anton-fuji/tap/ghatop
 ```
 
-**Nix** with flakes enabled can run the demo directly. The second command installs ghatop.
+### Go
+
+Requires Go 1.27.5 or later.
 
 ```sh
-nix run github:anton-fuji/ghatop -- demo --lang en
+go install github.com/anton-fuji/ghatop/cmd/ghatop@latest
+```
+
+Add the Go binary directory (`GOBIN`, by default `$(go env GOPATH)/bin`) to your `PATH`.
+
+### Nix
+
+Enable flakes to install the development build.
+
+```sh
 nix profile install github:anton-fuji/ghatop
 ```
 
-</details>
+To try the demo without installing ghatop, run this instead.
+
+```sh
+nix run github:anton-fuji/ghatop -- demo --lang en
+```
+
+### GitHub Releases
+
+After the first release, get a prebuilt binary from [GitHub Releases](https://github.com/anton-fuji/ghatop/releases).
+
+1. Download `checksums.txt` and the archive for your OS (`darwin` for macOS or `linux`) and CPU (`arm64` or `amd64`).
+2. Verify the archive’s SHA-256 against `checksums.txt`.
+3. Extract the archive and place `ghatop` in a directory on your `PATH`.
 
 ## Connect to GitHub
 
@@ -152,6 +154,8 @@ Run `ghatop doctor --lang en` in the checkout, or add `--repo OWNER/REPO`. It ch
 If PRs fail to load, follow the on-screen hint and press `r` to retry. A missing repository can also mean that your account lacks access.
 
 ## Keys
+
+Run `ghatop demo --lang en` to try these keys without signing in to GitHub. On the first PR, press `4` then `Enter` to open the failed job’s log.
 
 | Key | Action |
 | --- | --- |
@@ -248,16 +252,41 @@ You can also click or drag the progress bar. Use `:ci-send` for manual sharing w
 
 ## Use with agents and scripts
 
-Open `:context` to inspect selected failures. Press `y` to copy the displayed JSON. Cached details can include the failed step, file and line, a successful baseline and recent results. Raw log lines stay out of this snapshot.
+You can use ghatop on its own or share JSON with your preferred AI agent. No agent or plugin is required to generate a report.
+
+1. Select a PR and press `4` then `Enter` to inspect a failed job.
+2. Type `:context` and press `Enter`. Review the JSON and press `y` to copy it.
+3. Remove sensitive details before pasting the report into your agent. Try asking, “Which step failed, and what evidence should I check next?”
+
+The report can include the failed step, source location, a successful run for comparison and recent results, depending on what you’ve opened. It excludes raw log lines.
+
+Try the sample prompts for [Codex](examples/agents/codex.md) and [Claude Code](examples/agents/claude-code.md) with [fictional CI data](examples/agent-command/failure.json).
 
 Open `:timeline` to see up to 100 events from the current session, newest first. It tracks PR failures, notification outcomes, new commits and recovery.
 
 ### Read JSON without opening the TUI
 
+List failed jobs in the current repository. Add `--repo OWNER/REPO` to target another repository.
+
+```sh
+ghatop failures --json
+```
+
+Check recent workflow runs.
+
 ```sh
 ghatop status --json
-ghatop failures --json --repo OWNER/REPO
+```
+
+Get failed job logs by run ID.
+
+```sh
 ghatop logs --failed --json --run 123456
+```
+
+Get a log by job ID.
+
+```sh
 ghatop logs --job 987654 --json
 ```
 
@@ -265,25 +294,19 @@ The default window covers the latest 30 runs. Use `--run ID` for older runs or t
 
 `failures` and `logs --failed` include jobs that already failed while the workflow is still running. See the [JSON schemas and sample reports](schemas/).
 
-The [examples](examples/) include a local notification inbox, prompts for Codex and Claude Code, and a theme.
+### Forward new PR failures to an agent
 
-### Connect another agent
+Replace `/path/to/adapter` with a trusted executable that reads JSON from stdin. Try the [local inbox](examples/README.md#save-a-failure-locally) before connecting an agent.
 
-Run `ghatop --agent-command /path/to/adapter --watch-ci 30s` to forward new PR failures to a trusted executable. Use `Space` then `c` for manual delivery. Choose either `--agent-command` or `--agent`.
+```sh
+ghatop --agent-command /path/to/adapter --watch-ci 30s
+```
+
+Omit `--watch-ci 30s` for manual delivery only. For direct delivery to a Codex session, see the optional [Herdr integration](docs/integrations/herdr.md). Choose either `--agent-command` or `--agent`.
 
 The executable receives no arguments and one JSON line on stdin containing `repo` and `failures`, without log text. Exit with `0` after accepting the report. Return `75` only if nothing was accepted and retrying is safe. Other nonzero exits and timeouts after launch have an unknown outcome and are never retried automatically.
 
-## Send CI failures to Codex
-
-Ask Codex to diagnose a failure and suggest a next step. ghatop does not edit or push code.
-
-The example below fetches PRs that need your review. Use `--scope all` for all open PRs.
-
-Run `hc ls` in Herdr. Replace `SESSION` with the name or terminal address of the Codex session.
-
-```sh
-ghatop --scope requested --repo OWNER/REPO --lang en --agent SESSION
-```
+### Choose what to send
 
 Press `Space` then `c`, or run `:ci-send`, to send failed job details and available links.
 
@@ -301,20 +324,6 @@ If a refresh moves the selection to another PR, manual sharing pauses. Press `En
 With `--watch-ci 30s`, the first successful fetch sets a baseline. Subsequent fetches report new failures, including those still failing when you restart. The minimum interval is 15 seconds. `--watch-ci` takes precedence over `--refresh`.
 
 ghatop retries delivery when a session is busy. Up to four destinations can receive reports in parallel, one report at a time per destination.
-
-### Route failures by worktree
-
-Run this in the checkout whose GitHub `origin` you want to monitor.
-
-```sh
-ghatop --agent auto --watch-ci 30s
-```
-
-ghatop matches the PR branch to a local Git worktree and looks for exactly one live Herdr Codex session in that directory or a subdirectory. It skips forks, detached checkouts and ambiguous matches.
-
-It checks the destination again before sending. A busy session can receive a retry. A different session cannot take over a pending report automatically.
-
-Omit `--watch-ci` to inspect the matches and send manually. The list and Overview show the session address and delivery status.
 
 After a report, ghatop watches for a new commit and passing checks while the PR remains in the loaded set. Press `f` to see recovered PRs.
 

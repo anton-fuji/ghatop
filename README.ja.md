@@ -6,22 +6,22 @@
 
 <p align="center">
   <a href="https://github.com/anton-fuji/ghatop/actions/workflows/ci.yml?query=branch%3Amain"><img src="https://github.com/anton-fuji/ghatop/actions/workflows/ci.yml/badge.svg?branch=main" alt="main ブランチの CI"></a>
+  <a href="https://github.com/anton-fuji/ghatop/actions/workflows/security.yml?query=branch%3Amain"><img src="https://github.com/anton-fuji/ghatop/actions/workflows/security.yml/badge.svg?branch=main" alt="main ブランチのセキュリティ検査"></a>
   <a href="#開発"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fanton-fuji%2Fghatop%2Fcoverage-badge%2Fcoverage.json" alt="テストカバレッジ"></a>
-  <a href="#デモの起動"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-555" alt="macOS / Linux"></a>
+  <a href="#インストール"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-555" alt="macOS / Linux"></a>
   <a href="https://github.com/anton-fuji/ghatop/commits/main/"><img src="https://img.shields.io/github/last-commit/anton-fuji/ghatop" alt="最終コミット"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT ライセンス"></a>
 </p>
 
-<p align="center">ターミナルで GitHub Actions の失敗原因を調べ、成功時のログと比較して、ジョブを再実行できます。</p>
+<p align="center">macOS と Linux のターミナルで GitHub Actions を管理。<br>ログを比較し、失敗したジョブの情報を JSON で AI エージェントに渡せます。</p>
 
 <p align="center">
   <a href="README.md">English</a> ·
   <a href="#インストール">インストール</a> ·
   <a href="#actions-を操作する">Actions</a> ·
+  <a href="#ai-やスクリプトから使う">AI と JSON</a> ·
   <a href="#キー操作">キー操作</a> ·
   <a href="#ci-の流れを再生する">再生</a> ·
-  <a href="#ai-やスクリプトから使う">AI と JSON</a> ·
-  <a href="#ci-の失敗を-codex-に送る">Codex 連携</a> ·
   <a href="#配色リファレンス">配色設定</a>
 </p>
 
@@ -29,52 +29,54 @@
   <a href="assets/ghatop-demo-ja.gif"><img src="assets/ghatop-demo-ja.gif" width="100%" alt="ghatop の操作デモ。PR #128 の依存図とログで結合テストの失敗原因を調べ、直近8回の結果を比較してからワークフローを再生します。"></a>
 </p>
 
-## デモの起動
-
-macOS または Linux で、GitHub にログインせずにデモを試せます。インストール済みなら `ghatop demo --lang ja` で起動できます。ソースから起動する場合は Git と Go 1.27.5 以降を用意してください。
-
-```sh
-git clone https://github.com/anton-fuji/ghatop.git
-cd ghatop
-go run ./cmd/ghatop demo --lang ja
-```
-
-**デモで失敗したジョブを調べる**
-
-1. 最初の PR で `4` → `Enter` の順に押し、失敗したジョブのログを開きます。
-2. `Esc` でチェック結果に戻り、`gw` で依存図を開くか、`gr` で実行の流れを再生します。
-
-`?` でヘルプを開き、`/` でキー名や説明を検索できます。`Esc` で検索を解除し、もう一度押すと元の画面に戻ります。終了は `q` です。
-
 ## インストール
 
-クローンしたディレクトリで `go install ./cmd/ghatop` を実行します。実行ファイルの保存先（`GOBIN`、未設定なら `$(go env GOPATH)/bin`）を `PATH` に追加してください。
+[![Homebrew](https://img.shields.io/badge/Homebrew-292E36?style=flat-square&logo=homebrew&logoColor=FBB040)](#homebrew)
+[![Go](https://img.shields.io/badge/Go-292E36?style=flat-square&logo=go&logoColor=5AD6EF)](#go)
+[![Nix](https://img.shields.io/badge/Nix-292E36?style=flat-square&logo=nixos&logoColor=9CBFF5)](#nix)
+[![GitHub Releases](https://img.shields.io/badge/GitHub%20Releases-292E36?style=flat-square&logo=github&logoColor=white)](#github-releases)
 
-初回リリースの公開後は、次の方法でもインストールできます。
+macOS または Linux で、次のいずれかの方法を選んでください。
 
-| 方法 | 手順 |
-| --- | --- |
-| [GitHub Releases](https://github.com/anton-fuji/ghatop/releases) | OS（macOS は `darwin`、Linux は `linux`）と CPU（`arm64` または `amd64`）に合うアーカイブをダウンロードします。SHA-256 が `checksums.txt` の値と一致することを確認してから展開し、`ghatop` を `PATH` の通ったディレクトリに置きます。 |
-| Go 1.27.5 以降 | `go install github.com/anton-fuji/ghatop/cmd/ghatop@latest` |
-| Homebrew | Tap の更新後に `brew install anton-fuji/tap/ghatop` を実行します。 |
+### Homebrew
 
-<details>
-<summary>Homebrew または Nix で開発版を試す</summary>
-
-**Homebrew** で main ブランチからビルドします。
+初回リリースの公開後、Tap が更新されると利用できます。
 
 ```sh
-brew install --HEAD anton-fuji/tap/ghatop
+brew install anton-fuji/tap/ghatop
 ```
 
-**Nix** で Flakes を有効にすると、1行目のコマンドでデモを試せます。インストールする場合は2行目を実行してください。
+### Go
+
+Go 1.27.5 以降が必要です。
 
 ```sh
-nix run github:anton-fuji/ghatop -- demo --lang ja
+go install github.com/anton-fuji/ghatop/cmd/ghatop@latest
+```
+
+実行ファイルの保存先（`GOBIN`、未設定なら `$(go env GOPATH)/bin`）を `PATH` に追加してください。
+
+### Nix
+
+Flakes を有効にして開発版をインストールします。
+
+```sh
 nix profile install github:anton-fuji/ghatop
 ```
 
-</details>
+インストールせずにデモだけ試すこともできます。
+
+```sh
+nix run github:anton-fuji/ghatop -- demo --lang ja
+```
+
+### GitHub Releases
+
+初回公開後は [GitHub Releases](https://github.com/anton-fuji/ghatop/releases) からビルド済みの実行ファイルを入手できます。
+
+1. OS（macOS は `darwin`、Linux は `linux`）と CPU（`arm64` または `amd64`）に合うアーカイブと `checksums.txt` をダウンロードします。
+2. アーカイブの SHA-256 が `checksums.txt` の値と一致することを確認します。
+3. アーカイブを展開し、`ghatop` を `PATH` の通ったディレクトリに置きます。
 
 ## GitHub に接続する
 
@@ -152,6 +154,8 @@ GitHub が再試行できる時刻を指定した場合は、その時刻まで�
 PR を取得できない場合は画面の案内に従い、`r` で再試行してください。リポジトリが見つからない場合は、アクセス権限も確認してください。
 
 ## キー操作
+
+GitHub にログインせずに操作を試すには、`ghatop demo --lang ja` を実行します。最初の PR で `4` → `Enter` を押すと、失敗したジョブのログが開きます。
 
 | キー | 操作 |
 | --- | --- |
@@ -250,16 +254,41 @@ SGR マウス入力に対応したターミナルでは、クリックで PR を
 
 ## AI やスクリプトから使う
 
-`:context` で選択中の失敗情報を確認し、`y` で表示中の JSON をコピーできます。取得済みの情報から、失敗したステップ、エラーのファイルと行番号、比較対象の成功実行、直近の結果を表示します。ログ本文は含みません。
+ghatop は単体で使えます。AI に調査を頼むときは、普段使っているエージェントに失敗情報を JSON で渡せます。JSON の作成に専用のプラグインは不要です。
+
+1. PR を選び、`4` → `Enter` で失敗したジョブのログを開きます。
+2. `:context` と入力して `Enter` を押し、JSON の内容を確認して `y` でコピーします。
+3. 機密情報を取り除いてからエージェントに貼り付け、「どのステップで失敗した？ 次に何を確認すればいい？」と質問します。
+
+JSON には、取得済みの情報に応じて、失敗したステップ、ファイル名と行番号、比較対象の成功時の実行 ID、直近の結果が含まれます。ログ本文は含みません。
+
+[架空の CI データ](examples/agent-command/failure.json)で、[Codex](examples/agents/codex.md) や [Claude Code](examples/agents/claude-code.md) 向けのプロンプトを試せます。
 
 `:timeline` には、起動後に観測した PR の CI 失敗、通知の結果、新しいコミット、復旧を新しい順に最大100件表示します。
 
 ### ターミナルで JSON を取得する
 
+現在のリポジトリで失敗したジョブを取得します。別のリポジトリを指定するには `--repo OWNER/REPO` を追加してください。
+
+```sh
+ghatop failures --json
+```
+
+直近の実行状況を確認します。
+
 ```sh
 ghatop status --json
-ghatop failures --json --repo OWNER/REPO
+```
+
+実行 ID を指定して失敗したジョブのログを取得します。
+
+```sh
 ghatop logs --failed --json --run 123456
+```
+
+ジョブ ID を指定してログを取得します。
+
+```sh
 ghatop logs --job 987654 --json
 ```
 
@@ -267,25 +296,19 @@ ghatop logs --job 987654 --json
 
 `failures` と `logs --failed` は実行中のワークフローでも、すでに失敗したジョブを取得します。[JSON Schema と出力例](schemas/)で各フィールドを確認できます。
 
-[連携サンプル](examples/)には、通知を手元で受け取るスクリプト、Codex・Claude Code 向けのプロンプト、テーマの例があります。
+### PR の CI が失敗したらエージェントに通知する
 
-### 別のエージェントに送る
+`/path/to/adapter` を、標準入力から JSON を読み取る信頼できるプログラムのパスに置き換えてください。エージェントに接続する前に、[通知を手元で受け取るサンプル](examples/README.md#save-a-failure-locally)で動作を確認できます。
 
-`ghatop --agent-command /path/to/adapter --watch-ci 30s` で、信頼できる実行ファイルに新たな PR の CI 失敗を渡せます。手動で送るには `Space` → `c` を押します。`--agent` とは併用できません。
+```sh
+ghatop --agent-command /path/to/adapter --watch-ci 30s
+```
+
+手動で送る場合は `--watch-ci 30s` を省きます。Codex セッションに直接送る場合は、[Herdr 連携](docs/integrations/herdr.ja.md)を参照してください。`--agent-command` と `--agent` は併用できません。
 
 引数は渡しません。標準入力に `repo` と `failures` を含む JSON を1行渡します。ログ本文は含みません。受理したら終了コード `0`、未受理で再試行できる場合だけ `75` を返してください。起動後のその他の異常終了やタイムアウトでは、重複を避けるため自動再送しません。
 
-## CI の失敗を Codex に送る
-
-Codex に CI が失敗した原因を調べてもらい、対応案を聞けます。ghatop がコードを変更したり push したりすることはありません。
-
-次の例では自分にレビューを依頼された PR を取得します。すべてのオープンな PR を取得するには `--scope all` に変更してください。
-
-Herdr で `hc ls` を実行し、`SESSION` を送信先の Codex セッション名か端末アドレスに置き換えてください。
-
-```sh
-ghatop --scope requested --repo OWNER/REPO --lang ja --agent SESSION
-```
+### 手動で送る範囲を選ぶ
 
 `Space` の後に `c` を押すか、`:ci-send` を実行すると、失敗したジョブの情報と取得できたリンクを送ります。
 
@@ -303,20 +326,6 @@ ghatop --scope requested --repo OWNER/REPO --lang ja --agent SESSION
 `--watch-ci 30s` を付けると、初回の取得に成功した後で新たに発生した失敗を送ります。停止中に発生し、再起動後も続いている失敗も対象です。更新間隔は最短15秒で、`--refresh` よりも `--watch-ci` の指定を優先します。
 
 同時に最大4つの宛先に送信でき、同じ宛先には1件ずつ送ります。宛先が作業中の場合は再試行します。
-
-### worktree ごとに送信先を切り替える
-
-監視したい GitHub リポジトリを `origin` に設定した作業ディレクトリで起動します。
-
-```sh
-ghatop --agent auto --watch-ci 30s
-```
-
-ghatop は PR のブランチに対応する Git worktree を探します。この worktree 内で実行中の Herdr の Codex セッションが1つだけなら、そこに通知します。サブディレクトリも検索対象です。フォークからの PR やブランチをチェックアウトしていない worktree、候補が複数ある場合は対象外です。
-
-送信直前にも宛先を確認し、作業中なら再試行します。再試行を待つ間に宛先が変わっても、新しいセッションには自動転送しません。
-
-`--watch-ci` を省くと、宛先を確認してから手動で送れます。PR 一覧と概要にはセッションのアドレスと送信状況が表示されます。
 
 共有後も取得対象に含まれる PR では、新しいコミットや CI の復旧を確認できます。成功した PR が絞り込みで隠れたら `f` で全件表示に切り替えてください。
 

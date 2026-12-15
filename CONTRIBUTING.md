@@ -2,7 +2,7 @@
 
 English and Japanese are welcome in issues and pull requests. 日本語での報告・提案も歓迎です。
 
-Try the [offline demo](README.md#quick-start) first. A short sequence such as `4 → Enter → gd → Esc`, together with the terminal size, is often enough to reproduce a UI bug. For a larger change, open an issue describing the workflow you want to improve.
+Try the [offline demo](#run-locally) first. A short sequence such as `4 → Enter → gd → Esc`, together with the terminal size, is often enough to reproduce a UI bug. For a larger change, open an issue describing the workflow you want to improve.
 
 Please read the [code of conduct](CODE_OF_CONDUCT.md). For sensitive reports, follow the [security policy](SECURITY.md).
 
