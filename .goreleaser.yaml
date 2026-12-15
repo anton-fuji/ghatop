@@ -1,0 +1,28 @@
+version: 2
+project_name: ghatop
+
+builds:
+  - main: ./cmd/ghatop
+    binary: ghatop
+    env: [CGO_ENABLED=0]
+    goos: [darwin, linux]
+    goarch: [amd64, arm64]
+    flags: [-trimpath, -mod=readonly, -buildvcs=false]
+    ldflags:
+      - -s -w -X main.releaseVersion=v{{ .Version }}
+
+archives:
+  - formats: [tar.gz]
+    name_template: "{{ .ProjectName }}_v{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files: [LICENSE, README.md, README.ja.md]
+
+checksum:
+  name_template: checksums.txt
+  algorithm: sha256
+
+snapshot:
+  version_template: "0.0.0-dev-{{ .ShortCommit }}"
+
+release:
+  draft: true
+  name_template: "ghatop {{ .Tag }}"

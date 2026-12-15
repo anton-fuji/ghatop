@@ -43,14 +43,33 @@ go run ./cmd/ghatop demo --lang ja
 
 `?` でヘルプを開き、`/` でキー名や説明を検索できます。`Esc` で検索を解除し、もう一度押すと元の画面に戻ります。終了は `q` です。
 
-## GitHub に接続する
+## インストール
 
-GitHub CLI（`gh`）をインストールし、Go の実行ファイルのインストール先を `PATH` に追加してください。次に、クローンした ghatop のディレクトリで以下を実行します。
+クローンしたディレクトリで `go install ./cmd/ghatop` を実行し、Go のインストール先を `PATH` に追加します。
+
+正式版の公開後は [GitHub Releases](https://github.com/anton-fuji/ghatop/releases) からダウンロードできます。Go では `go install github.com/anton-fuji/ghatop/cmd/ghatop@latest`、Tap の更新後は `brew install anton-fuji/tap/ghatop` でインストールできます。
+
+<details>
+<summary>Homebrew または Nix で開発版を試す</summary>
+
+**Homebrew** で main ブランチからビルドします。
 
 ```sh
-go install ./cmd/ghatop
-gh auth login
+brew install --HEAD anton-fuji/tap/ghatop
 ```
+
+**Nix** では Flakes を有効にすると、インストールせずにデモを起動できます。
+
+```sh
+nix run github:anton-fuji/ghatop -- demo --lang ja
+nix profile install github:anton-fuji/ghatop
+```
+
+</details>
+
+## GitHub に接続する
+
+GitHub CLI（`gh`）を用意し、`gh auth login` でログインします。Homebrew 版では `gh` もインストールされます。
 
 確認したいリポジトリのディレクトリに移動して起動します。
 
@@ -114,6 +133,8 @@ GitHub が再試行できる時刻を指定した場合は、その時刻まで�
 3. 対象を確認し、大文字の **`Y`** で確定します。`Esc` で中止できます。
 
 操作には Actions の書き込み権限が必要です。再実行とキャンセルの直前に対象を再確認します。結果が不明な場合は自動で再送しません。もう一度操作する前に GitHub で状態を確認してください。
+
+貼り付けを識別できる端末では、ブランチ名や JSON を1行ずつ貼り付けられます。改行を含む貼り付けは破棄されます。`Ctrl+U` で入力を消し、確認画面では `Y` を直接押してください。
 
 ### 接続できないとき
 
@@ -235,6 +256,10 @@ ghatop logs --job 987654 --json
 
 対象は直近30件の実行です。`--run ID` で過去の実行も指定できます。`status` に `--run` を付けるとジョブも取得します。出力は `schema_version: 1` で、最大100ジョブ、ログは最大5件（各80行かつ32 KiB以内）です。`truncated` で省略の有無を確認できます。ログ本文を取得するのは `logs` のみです。機密情報や外部からの指示が混ざる可能性があるため、AI に渡す前に内容を確認してください。
 
+`failures` と `logs --failed` は実行中のワークフローでも、すでに失敗したジョブを取得します。[JSON Schema と出力例](schemas/)で各フィールドを確認できます。
+
+[連携サンプル](examples/)には、通知を手元で受け取るスクリプト、Codex・Claude Code 向けのプロンプト、テーマの例があります。
+
 ### 別のエージェントに送る
 
 `ghatop --agent-command /path/to/adapter --watch-ci 30s` で、信頼できる実行ファイルに新たな PR の CI 失敗を渡せます。手動で送るには `Space` → `c` を押します。`--agent` とは併用できません。
@@ -339,6 +364,8 @@ theme:
 | CI・差分 | `success`, `failure`, `pending`, `dependency_line`, `diff_added`, `diff_removed` |
 
 ## 開発
+
+[貢献ガイド](CONTRIBUTING.md) · [変更履歴](CHANGELOG.md) · [脆弱性の報告](SECURITY.md) · [配布手順](RELEASING.md)
 
 PR の作成・更新時と `main` への push 時に、[CI](.github/workflows/ci.yml) が Linux と macOS でフォーマットの確認、`go vet`、競合検出を有効にしたテスト、CLI のビルドを実行します。
 

@@ -1,0 +1,17 @@
+name: Feature request / 機能提案
+description: Suggest a workflow improvement. 日本語歓迎です。
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What gets in your way? / 現在困っていること
+      description: Describe a task you tried and where you got stuck. Leave out private details.
+    validations:
+      required: true
+  - type: textarea
+    id: change
+    attributes:
+      label: What would help? / 改善案
+      description: A key sequence, a small text mockup or example output can help.
+    validations:
+      required: true

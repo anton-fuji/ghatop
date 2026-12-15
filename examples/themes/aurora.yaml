@@ -1,0 +1,12 @@
+# Cool accents for a dark terminal. Keep the terminal's own background.
+base: terminal
+colors:
+  accent: "#80dfff"
+  active_tab_foreground: "#a5f3fc"
+  border: "#7489a7"
+  dependency_line: "#96b3ca"
+  success: "#73e5b2"
+  failure: "#ff899d"
+  pending: "#ffd580"
+  diff_added: "#73e5b2"
+  diff_removed: "#ff899d"

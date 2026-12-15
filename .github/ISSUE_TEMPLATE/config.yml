@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security reports / 脆弱性の報告
+    url: https://github.com/anton-fuji/ghatop/blob/main/SECURITY.md
+    about: Please report vulnerabilities privately. 脆弱性の詳細は公開しないでください。

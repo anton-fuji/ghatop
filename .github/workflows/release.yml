@@ -1,0 +1,61 @@
+name: Prepare release
+run-name: Prepare ${{ inputs.version }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version (vMAJOR.MINOR.PATCH). Creates a draft only.'
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prepare-ghatop-release
+  cancel-in-progress: false
+
+jobs:
+  package:
+    if: github.actor == github.repository_owner && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Check the maintainer's version
+        run: python3 scripts/release-version.py "$VERSION"
+
+      - name: Test
+        run: go test -race ./...
+
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7
+        with:
+          version: v2.19.0
+          install-only: true
+
+      - name: Build and verify archives
+        run: |
+          # This tag exists only on the ephemeral runner. Never push it.
+          git tag "$VERSION" "$GITHUB_SHA"
+          goreleaser release --skip=publish
+          scripts/verify-archives.sh "$VERSION"
+
+      - name: Create draft for maintainer review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$VERSION" --target "$GITHUB_SHA" --draft --generate-notes \
+            --title "ghatop $VERSION" dist/*.tar.gz dist/checksums.txt

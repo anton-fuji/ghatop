@@ -43,14 +43,33 @@ go run ./cmd/ghatop demo --lang en
 
 Press `?` for help and `/` to search by key or description. Press `Esc` to clear the search and again to close help. Press `q` to quit.
 
-## Connect to GitHub
+## Install
 
-Install the GitHub CLI (`gh`) and make sure the Go binary directory is on your `PATH`. From the ghatop checkout above, run these commands.
+Run `go install ./cmd/ghatop` from the checkout and add the Go binary directory to your `PATH`.
+
+After the first release, download an archive from [GitHub Releases](https://github.com/anton-fuji/ghatop/releases) or run `go install github.com/anton-fuji/ghatop/cmd/ghatop@latest`. The release formula will be available with `brew install anton-fuji/tap/ghatop` once the tap is updated.
+
+<details>
+<summary>Try the development build with Homebrew or Nix</summary>
+
+**Homebrew** builds from the main branch.
 
 ```sh
-go install ./cmd/ghatop
-gh auth login
+brew install --HEAD anton-fuji/tap/ghatop
 ```
+
+**Nix** with flakes enabled can run the demo directly. The second command installs ghatop.
+
+```sh
+nix run github:anton-fuji/ghatop -- demo --lang en
+nix profile install github:anton-fuji/ghatop
+```
+
+</details>
+
+## Connect to GitHub
+
+Install the GitHub CLI (`gh`) and sign in with `gh auth login`. Homebrew includes `gh` as a dependency.
 
 Switch to the repository you want to review and choose a command. Press `Space` then `l` to switch between Japanese and English.
 
@@ -114,6 +133,8 @@ Active runs show elapsed time. A leading `~` marks an estimate from the run star
 3. Review the target and press uppercase **`Y`** to confirm. Press `Esc` to back out.
 
 These operations require Actions write access. ghatop rechecks the target before rerunning or cancelling. It never retries a write automatically. If the outcome is unknown, check GitHub before repeating the action.
+
+On terminals with bracketed paste, paste a branch or JSON as a single line. Multiline pastes are rejected. Press `Ctrl+U` to clear the field and type `Y` directly to confirm.
 
 ### Troubleshoot a connection
 
@@ -233,6 +254,10 @@ ghatop logs --job 987654 --json
 
 The default window covers the latest 30 runs. Use `--run ID` for older runs or to include jobs in `status`. Output uses `schema_version: 1`. Check `truncated` for omitted data. Reports include up to 100 jobs or five log excerpts of up to 80 lines and 32 KiB each. Only `logs` reads log text. Review it for secrets and untrusted instructions before sharing it with an agent.
 
+`failures` and `logs --failed` include jobs that already failed while the workflow is still running. See the [JSON schemas and sample reports](schemas/).
+
+The [examples](examples/) include a local notification inbox, prompts for Codex and Claude Code, and a theme.
+
 ### Connect another agent
 
 Run `ghatop --agent-command /path/to/adapter --watch-ci 30s` to forward new PR failures to a trusted executable. Use `Space` then `c` for manual delivery. Choose either `--agent-command` or `--agent`.
@@ -337,6 +362,8 @@ Color changes appear within about a second. Invalid edits leave the last working
 | CI and diffs | `success`, `failure`, `pending`, `dependency_line`, `diff_added`, `diff_removed` |
 
 ## Development
+
+[Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Security policy](SECURITY.md) · [Release process](RELEASING.md)
 
 On pull requests and pushes to `main`, [CI](.github/workflows/ci.yml) checks formatting, runs `go vet` and tests with the race detector, and builds the CLI on Linux and macOS.
 

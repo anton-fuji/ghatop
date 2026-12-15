@@ -1,0 +1,1 @@
+{"repo":"example/shop","failures":[{"pr":128,"workflow":"CI","job":"test / integration","failed_step":"Run Go tests","conclusion":"FAILURE","run_id":101,"job_id":1001,"url":"https://github.com/example/shop/actions/runs/101/job/1001"}]}

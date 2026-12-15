@@ -1,0 +1,34 @@
+name: Bug report / 不具合報告
+description: Report unexpected behavior with reproduction steps. 日本語歓迎です。
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Remove tokens, session IDs and private data. For vulnerabilities, follow the [security policy](https://github.com/anton-fuji/ghatop/blob/main/SECURITY.md).
+        認証情報や非公開のログは載せないでください。脆弱性の詳細は公開しないでください。
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / 再現手順
+      description: Include the launch command and keys or clicks. Try demo mode if possible.
+      placeholder: |
+        go run ./cmd/ghatop demo --lang ja
+        4 → Enter → gd → Esc
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and actual behavior / 期待した動作と実際の動作
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment / 動作環境
+      placeholder: |
+        ghatop version or commit, installation method
+        OS, terminal, columns × rows, language, theme
+        gh version (for live GitHub data)
+    validations:
+      required: true

@@ -27,6 +27,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -39,6 +40,18 @@ jobs:
             printf 'Run gofmt on these files\n%s\n' "$unformatted"
             exit 1
           fi
+
+      - name: Check module integrity
+        run: |
+          go mod verify
+          go mod tidy -diff
+
+      - name: Check local notification example
+        if: runner.os == 'Linux'
+        run: |
+          export XDG_STATE_HOME="$(mktemp -d)"
+          examples/agent-command/inbox < schemas/examples/notification.json
+          jq -e '.failures[0].job_id == 101 and (.failures[0] | has("url") | not)' "$XDG_STATE_HOME"/ghatop/example-inbox/*.json
 
       - name: Vet
         run: go vet ./...
@@ -74,6 +87,20 @@ jobs:
 
       - name: Build ghatop
         run: go build ./cmd/ghatop
+
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7
+        if: runner.os == 'Linux'
+        with:
+          version: v2.19.0
+          install-only: true
+
+      - name: Smoke test release archives
+        if: runner.os == 'Linux'
+        run: |
+          goreleaser check
+          goreleaser release --snapshot
+          scripts/verify-archives.sh
+          python3 scripts/release-version.py >> "$GITHUB_STEP_SUMMARY"
 
   coverage-badge:
     needs: verify
