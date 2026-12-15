@@ -364,7 +364,9 @@ func TestActionTimeLabels(t *testing.T) {
 	} {
 		start := now.Add(-time.Duration(tc.seconds) * time.Second)
 		job := review.RepositoryJob{Started: start, Completed: now, Status: "completed", Conclusion: "success"}
-		row := actionsview.Row{Started: start, Duration: job.Duration, Status: job.Status, Conclusion: job.Conclusion}
+		var model actionsview.Model
+		model.Apply(actionsview.Result{Jobs: []review.RepositoryJob{job}})
+		row := model.Rows[0]
 		if got := actionDuration(row, now, 14); got != tc.want {
 			t.Errorf("job: got %q want %q", got, tc.want)
 		}

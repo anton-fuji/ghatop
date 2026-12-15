@@ -16,7 +16,7 @@ go vet ./...
 
 Golden tests compare the Japanese and English dashboards with saved snapshots. After an intentional UI change, run `go test ./reviewui -run '^TestDashboardGolden$' -update-golden` and inspect the diff.
 
-Linux CI fuzzes text layout and terminal input for five seconds each. The job summary reports rendering time and memory allocations. Run `go test ./reviewui -run '^$' -bench '^BenchmarkDashboard$' -benchmem` to measure locally.
+Linux CI fuzzes text layout and terminal input for five seconds each. The job summary reports rendering time and memory allocations. Run `go test ./reviewui ./internal/logview -run '^$' -bench . -benchmem` to measure locally.
 
 ## Project layout
 
@@ -27,6 +27,7 @@ Linux CI fuzzes text layout and terminal input for five seconds each. The job su
 | [`reviewui`](../reviewui) | TUI event loop, key bindings, and views |
 | [`screen`](../screen) | Cell canvas, text measurement, and ANSI rendering |
 | [`internal/actionsview`](../internal/actionsview) | Run and job selection, filtering, and refresh |
+| [`internal/celltext`](../internal/celltext) | Shared display widths and wrapping for terminal text and logs |
 | [`internal/citrends`](../internal/citrends) | Workflow history aggregation and Flaky Radar analysis |
 | [`internal/logview`](../internal/logview) | Log wrapping, search, and diagnostic navigation |
 | [`internal/notification`](../internal/notification) | CI notification queue, retries, and delivery history |

@@ -2,6 +2,7 @@ package actionsview
 
 import (
 	"testing"
+	"time"
 
 	"github.com/anton-fuji/ghatop/review"
 )
@@ -92,6 +93,34 @@ func TestRunFiltersMatchTheIntendedRun(t *testing.T) {
 		m.SetQuery(tc.query)
 		if len(m.Rows) != tc.count || tc.count > 0 && m.Rows[0].ID != tc.first {
 			t.Errorf("%q: matched %+v", tc.query, m.Rows)
+		}
+	}
+}
+
+func TestRowClockAfterRefresh(t *testing.T) {
+	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	var m Model
+	run := review.RepositoryRun{ID: 10, Status: "in_progress", Started: start}
+	m.Apply(Result{Runs: []review.RepositoryRun{run}})
+	m.OpenJobs()
+	job := review.RepositoryJob{ID: 20, RunID: run.ID, Status: "in_progress", Started: start}
+	for _, status := range []string{"in_progress", "completed", "skipped", "queued"} {
+		run.Status, job.Status = status, status
+		if status == "completed" || status == "skipped" {
+			run.Status, job.Status = "completed", "completed"
+			run.Updated, job.Completed = start.Add(9*time.Second), start.Add(7*time.Second)
+			run.Conclusion, job.Conclusion = "success", "success"
+			if status == "skipped" {
+				run.Conclusion, job.Conclusion = "skipped", "skipped"
+			}
+		} else {
+			run.Conclusion, job.Conclusion = "", ""
+		}
+		m.Apply(Result{parent: &run, Jobs: []review.RepositoryJob{job}})
+		for _, now := range []time.Time{start.Add(-time.Second), start.Add(20 * time.Second), start.Add(2 * time.Minute)} {
+			if m.Parent().Duration(now) != run.Duration(now) || m.Rows[0].Duration(now) != job.Duration(now) {
+				t.Fatalf("%s at %v: run %v job %v", status, now, m.Parent().Duration(now), m.Rows[0].Duration(now))
+			}
 		}
 	}
 }

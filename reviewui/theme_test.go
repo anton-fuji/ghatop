@@ -233,7 +233,7 @@ func TestRunSelectionPalette(t *testing.T) {
 			t.Fatal(err)
 		}
 		a := demoDashboard(t, "ja", 120, 28)
-		row := actionsview.Row{Name: "CI", Branch: "main", Event: "push", Conclusion: "success", State: review.Passing, Duration: func(time.Time) time.Duration { return time.Minute }}
+		row := actionsview.Row{Name: "CI", Branch: "main", Event: "push", Conclusion: "success", State: review.Passing, Elapsed: time.Minute}
 		a.runs.Rows = []actionsview.Row{row, row}
 		for _, index := range []int{0, 1, -1} {
 			a.runs.Missing = index < 0
@@ -332,7 +332,7 @@ func TestConfiguredActionColors(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := demoDashboard(t, "en", 120, 28)
-	row := actionsview.Row{Name: "Build", Branch: "main", Event: "push", State: review.Passing, Duration: func(time.Time) time.Duration { return time.Minute }}
+	row := actionsview.Row{Name: "Build", Branch: "main", Event: "push", State: review.Passing, Elapsed: time.Minute}
 	a.runs.Rows = []actionsview.Row{row, row}
 	c := screen.New(120, 28, nil)
 	a.drawRuns(c)

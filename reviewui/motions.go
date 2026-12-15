@@ -34,13 +34,12 @@ func (a *app) countedMove(action rune, n int) {
 		}
 	case a.jobLog != nil:
 		v := a.jobLog
-		v.Match, v.ErrorIndex = -1, -1
 		if absolute {
 			// G addresses the numbered log line, including when long lines wrap.
 			n = max(0, n-a.pages[v.key()].log.OmittedBefore)
-			v.Top = v.RowAt(n)
+			v.MoveTo(v.RowAt(n))
 		} else {
-			v.Top = max(0, v.Top+n)
+			v.MoveTo(v.Top + n)
 		}
 	case a.detailFocus:
 		if absolute {

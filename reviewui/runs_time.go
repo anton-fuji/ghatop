@@ -11,7 +11,7 @@ import (
 
 func actionDuration(row actionsview.Row, now time.Time, width int) string {
 	running := row.Status == "in_progress"
-	if row.Duration == nil || running && row.Started.IsZero() {
+	if running && row.Started.IsZero() {
 		return "—"
 	}
 	d := row.Duration(now)

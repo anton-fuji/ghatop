@@ -44,7 +44,7 @@ Press `4` to open Checks. The first visit prioritizes a run with failed jobs. Sw
 
 1. In Checks or the graph, select a failed job with `{` / `}` and press `Enter`. The log opens near the first diagnostic in the failed step when available. The header shows the source file and line if detected.
 2. Press `]e` or `[e` to jump to the next or previous diagnostic marked with `!`.
-3. Search with `/` and jump between matches with `n` / `N`. For matrix jobs, press `[` or `]` alone to switch between failed instances.
+3. Search with `/` and jump between matches with `n` / `N`. The highlight follows each occurrence, even on the same line. For matrix jobs, press `[` or `]` alone to switch between failed instances.
 4. Press `Esc` to return.
 
 For long logs, ghatop keeps up to 2,500 lines around the failure. `↑503` means 503 lines were omitted above and `↓70` means 70 below. At the 8 MiB download limit, `↓?` or `↓70+` indicates an unknown tail. If the failure is missing and the failed step is known, ghatop requests that step separately. The **Step** label indicates step-relative line numbers.

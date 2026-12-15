@@ -3,10 +3,7 @@
 package actionsview
 
 import (
-	"path"
 	"slices"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/anton-fuji/ghatop/review"
@@ -24,8 +21,17 @@ type Row struct {
 	Attempt                                 int
 	Name, Branch, Event, Status, Conclusion string
 	Created, Started                        time.Time
-	Duration                                func(time.Time) time.Duration
+	Elapsed                                 time.Duration
 	State                                   review.Filter
+}
+
+// Duration keeps completed durations fixed without retaining a bound
+// method (and its entire run or job) per row. Only live rows need a clock.
+func (r Row) Duration(now time.Time) time.Duration {
+	if r.Status == "in_progress" && !r.Started.IsZero() && r.Conclusion != "skipped" {
+		return max(0, now.Sub(r.Started))
+	}
+	return r.Elapsed
 }
 
 type list struct {
@@ -123,113 +129,13 @@ func (l *list) Selected() (Row, bool) {
 	return l.Rows[l.Index], true
 }
 
-var actionAliases = map[string]string{
-	"success": "成功", "failure": "失敗", "cancelled": "キャンセル", "skipped": "スキップ",
-	"in_progress": "実行中", "queued": "待機中", "timed_out": "タイムアウト",
-}
-
-func (row Row) matches(terms []string) bool {
-	if len(terms) == 0 {
-		return true
-	}
-	result := row.Conclusion
-	if result == "" {
-		result = row.Status
-	}
-	name, branch := strings.ToLower(row.Name), strings.ToLower(row.Branch)
-	status := strings.ToLower(result + " " + actionAliases[result])
-	event := strings.ToLower(row.Event)
-	title, sha := strings.ToLower(row.Title), strings.ToLower(row.HeadSHA)
-	var number string
-	if row.Number > 0 {
-		number = strconv.FormatInt(row.Number, 10)
-	}
-	for _, term := range terms {
-		field, value, qualified := strings.Cut(term, ":")
-		if !qualified {
-			field = ""
-		}
-		switch field {
-		case "workflow", "job":
-			if !strings.Contains(name, value) {
-				return false
-			}
-		case "branch":
-			// A qualified branch must match the whole ref. Keep unqualified
-			// words fuzzy so "main" still finds "main-old".
-			if match, _ := path.Match(value, row.Branch); row.Branch == "" || !match {
-				return false
-			}
-		case "title":
-			if !strings.Contains(title, value) {
-				return false
-			}
-		case "sha":
-			if sha == "" || !strings.HasPrefix(sha, value) {
-				return false
-			}
-		case "run":
-			if number == "" || number != strings.TrimPrefix(value, "#") {
-				return false
-			}
-		case "status":
-			if !strings.Contains(status, value) {
-				return false
-			}
-		default:
-			if strings.HasPrefix(term, "#") && number != "" {
-				if term[1:] != number {
-					return false
-				}
-				continue
-			}
-			if !strings.Contains(name, term) && !strings.Contains(branch, term) &&
-				!strings.Contains(status, term) && !strings.Contains(event, term) &&
-				!strings.Contains(title, term) && !strings.Contains(sha, term) && !strings.Contains(number, term) {
-				return false
-			}
-		}
-	}
-	return true
-}
-
-// A refresh may hide a row through a changed conclusion or the 30-run limit.
-// Never silently retarget an action to the replacement row.
-func (l *list) filter(id int64, refresh bool) {
-	terms := strings.Fields(l.Query)
-	for i, t := range terms {
-		// Qualified refs follow Git's case-sensitive naming. Free text remains fuzzy.
-		if field, value, ok := strings.Cut(t, ":"); ok && strings.EqualFold(field, "branch") {
-			terms[i] = "branch:" + value
-		} else {
-			terms[i] = strings.ToLower(t)
-		}
-	}
-	l.Rows = l.Rows[:0]
-	l.Index = 0
-	found := false
-	for _, row := range l.all {
-		if !row.matches(terms) {
-			continue
-		}
-		if row.ID == id {
-			l.Index = len(l.Rows)
-			found = true
-		}
-		l.Rows = append(l.Rows, row)
-	}
-	if refresh && id != 0 && !found {
-		l.Missing = true
-	}
-}
-
 func runRow(r review.RepositoryRun) Row {
 	return Row{
 		ID: r.ID, WorkflowID: r.WorkflowID, Attempt: r.Attempt,
 		Name: r.Name, Branch: r.Branch, Event: r.Event,
 		Title: r.Title, Number: r.Number, HeadSHA: r.HeadSHA,
 		Status: r.Status, Conclusion: r.Conclusion,
-		Created: r.Created, Started: r.Started, Duration: r.Duration, State: r.State(),
+		Created: r.Created, Started: r.Started, Elapsed: r.Duration(r.Started), State: r.State(),
 	}
 }
 
@@ -267,7 +173,7 @@ func (m *Model) Apply(result Result) {
 		m.completedJobs = m.completedJobs && j.Status == "completed"
 		m.all = append(m.all, Row{
 			ID: j.ID, Name: j.Name, Status: j.Status, Conclusion: j.Conclusion,
-			Created: j.Created, Started: j.Started, Duration: j.Duration, State: j.State(),
+			Created: j.Created, Started: j.Started, Elapsed: j.Duration(j.Started), State: j.State(),
 		})
 	}
 	m.filter(old.ID, true)

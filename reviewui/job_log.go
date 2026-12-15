@@ -2,15 +2,12 @@ package reviewui
 
 import (
 	"fmt"
-	"slices"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/anton-fuji/ghatop/internal/logview"
 	"github.com/anton-fuji/ghatop/internal/term"
 	"github.com/anton-fuji/ghatop/review"
-	"github.com/anton-fuji/ghatop/screen"
 )
 
 const logBodyTop = 5
@@ -67,83 +64,6 @@ func (a *app) canSendRunLog() bool {
 	}
 	data, ok := a.pages[a.jobLog.key()]
 	return ok && data.err == nil
-}
-
-func (a *app) jobLogHints(width int) string {
-	keys := a.tr("jk スクロール  / 検索  n/N 次/前  Esc 戻る", "jk Scroll  / Find  n/N Match  Esc Back")
-	if width < 65 {
-		keys = "jk / nN Esc"
-	}
-	if len(a.jobLog.Errors) > 0 {
-		keys = a.tr("jk スクロール  [e ]e エラー  / 検索  n/N 次/前  Esc 戻る", "jk Scroll  [e ]e Errors  / Find  n/N Match  Esc Back")
-		if screen.TextWidth(keys)+14 > width {
-			keys = "jk [e ]e / nN Esc"
-		}
-	}
-	data, loaded := a.pages[a.jobLog.key()]
-	switch {
-	case !loaded:
-		keys = a.tr("Esc 戻る", "Esc Back")
-	case data.err != nil:
-		keys = a.tr("r 再試行  Esc 戻る", "r Retry  Esc Back")
-	case len(data.log.Lines) == 0:
-		keys = a.tr("r 再取得  Esc 戻る", "r Reload  Esc Back")
-	}
-	if a.jobLog.repository {
-		if a.Agent != "" && a.canSendRunLog() {
-			share := "  " + a.sendHint()
-			if screen.TextWidth(keys+share) > width-4 {
-				share = "  " + shortcut(sendCI)
-			}
-			if screen.TextWidth(keys+share) <= width-4 {
-				keys += share
-			}
-		}
-		if loaded && data.err == nil && len(data.log.Lines) > 0 && screen.TextWidth(keys)+10 <= width {
-			keys += "  o/y"
-		}
-		return keys
-	}
-	if loaded && data.err == nil && len(data.log.Lines) > 0 {
-		if a.jobLog.original != nil {
-			keys = a.tr("jk 移動  / 検索  n/N 次/前  r 再比較  Esc ログ", "jk Scroll  / Find  n/N Match  r Compare  Esc Log")
-			if screen.TextWidth(keys) > width-4 {
-				keys = "jk / nN r Esc"
-			}
-		} else {
-			more := a.tr("  gd 比較  gf 開く", "  gd Compare  gf Edit")
-			if screen.TextWidth(keys+more) <= width-4 {
-				keys += more
-			} else if width >= 30 {
-				keys = "jk [e ]e / nN gd gf Esc"
-			}
-		}
-	}
-	if len(a.jobLog.targets) > 1 && a.jobLog.original == nil {
-		if screen.TextWidth(keys)+5 > width-4 && width >= 30 {
-			keys = "jk [e ]e / gd gf Esc"
-		}
-		keys += "  [ ]"
-	}
-	if a.Agent != "" && loaded && data.err == nil {
-		share := "  " + a.sendHint()
-		if screen.TextWidth(keys+share) > width-4 {
-			share = "  " + shortcut(sendCI)
-		}
-		if screen.TextWidth(keys+share) > width-4 && len(a.jobLog.Errors) > 0 && a.jobLog.original == nil {
-			keys = "jk / gd gf Esc"
-			if width >= 41 {
-				keys = "jk [e ]e / gd gf Esc"
-			}
-			if len(a.jobLog.targets) > 1 {
-				keys += " [ ]"
-			}
-		}
-		if screen.TextWidth(keys+share) <= width-4 {
-			keys += share
-		}
-	}
-	return keys
 }
 
 func (a *app) handleJobLogKey(key rune) {
@@ -207,14 +127,12 @@ func (a *app) handleJobLogKey(key rune) {
 			a.nextLogMatch(key == 'N', false)
 		}
 	case term.Up, term.Down, term.PageUp, term.PageDown, term.Home, term.End, 'j', 'k', 4, 21, 6, 2:
-		view.ErrorIndex, view.Match = -1, -1
-		view.Top = max(0, view.Top+scrollOffset(key, max(1, a.height-2-a.logStart())))
+		view.MoveTo(view.Top + scrollOffset(key, max(1, a.height-2-a.logStart())))
 	}
 }
 
 func (a *app) searchJobLog(query string) {
-	a.jobLog.Query = query
-	a.jobLog.Match = -1
+	a.jobLog.SetQuery(query)
 	a.status = message{}
 	if query != "" {
 		a.nextLogMatch(false, true)
@@ -227,214 +145,10 @@ func (a *app) nextLogMatch(backward, includeCurrent bool) {
 	if len(log.Lines) == 0 || view.RowCount() == 0 {
 		return
 	}
-	if view.Find(log, backward, includeCurrent) {
+	if view.Find(backward, includeCurrent) {
 		number := log.OmittedBefore + view.Match + 1
 		a.status = message{fmt.Sprintf("検索結果 · %d行", number), fmt.Sprintf("Match · line %d", number)}
 		return
 	}
 	a.status = message{"ログに一致する行がありません", "No matching log lines"}
-}
-
-func (a *app) drawJobLog(c *screen.Canvas) {
-	width, height := c.Size()
-	view := a.jobLog
-	target := view.target()
-	start := a.logStart()
-	data, loaded := a.pages[view.key()]
-	flag := a.logScope(data.log, width-24)
-	left := 2
-	if !a.zoom.active {
-		title := a.tr("ジョブログ", "Job log")
-		if view.original != nil {
-			title = a.tr("成功時との差分", "Failure diff")
-		}
-		label := fmt.Sprintf("%s  #%d", title, target.PRNumber)
-		if view.repository {
-			label = fmt.Sprintf(a.tr("%s · 実行 %d", "%s · Run %d"), title, target.Check.RunID)
-		}
-		if len(view.targets) > 1 {
-			label += fmt.Sprintf("  %d/%d", view.index+1, len(view.targets))
-		}
-		if !view.repository && width >= 64 && view.original == nil && target.Check.RunID > 0 {
-			label += fmt.Sprintf(a.tr("  ·  実行 %d", "  ·  Run %d"), target.Check.RunID)
-		}
-
-		if view.repository || (width >= splitAt && height >= 15) {
-			left = 4
-			mark, fg := view.mark()
-			c.Text(2, 3, 1, mark, style(fg, base, true))
-		}
-		available := width - 2 - left
-		if flag != "" {
-			size := min(screen.TextWidth(flag), available-4)
-			c.Text(width-2-size, 2, size, flag, style(yellow, base, true))
-			available -= size + 1
-		}
-		c.Text(left, 2, available, label, style(link, base, true))
-		c.Text(left, 3, width-2-left, screen.TailText(target.Check.Name, width-2-left), style(ink, base, true))
-	}
-
-	switch {
-	case !loaded:
-		msg := a.tr("ログを読み込み中", "Loading job log")
-		if view.original != nil {
-			msg = a.tr("成功時のログと比較中", "Comparing with last success")
-		}
-		c.Text(2, start-1, width-4, msg, style(muted, base, false))
-		return
-	case data.err != nil:
-		if view.repository {
-			c.Text(2, start-1, width-4, a.runsError(data.err, width-4), style(yellow, base, true))
-			return
-		}
-		msg := a.tr("r 再試行 · ログ取得エラー", "r Retry · Log unavailable")
-		if view.original != nil {
-			msg = a.tr("r 再試行 · 比較できません", "r Retry · Diff unavailable")
-		}
-		c.Text(2, start-1, width-4, msg, style(yellow, base, true))
-		for i, row := range screen.WrapWords(a.label(describeRefreshIssue(data.err).hint), width-4) {
-			if start+i >= height-2 {
-				break
-			}
-			c.Text(2, start+i, width-4, row, style(muted, base, false))
-		}
-		return
-	case len(data.log.Lines) == 0:
-		c.Text(2, start-1, width-4, a.tr("ログ出力なし", "No log output"), style(muted, base, false))
-		return
-	}
-	log := data.log
-	step := log.FailedStep
-	if step == "" {
-		step = a.tr("出力", "Output")
-	}
-	digits := len(strconv.Itoa(log.OmittedBefore + len(log.Lines)))
-	textX := digits + 6
-	compactDiff := view.original != nil && width < 48
-	if compactDiff {
-		textX = 3
-	}
-	page := max(1, height-2-start)
-	visible := view.Layout(log, max(2, width-textX-2), page, view.original != nil)
-	if log.Truncated && a.zoom.active {
-		c.Text(left, start-1, width-4, flag, style(yellow, base, true))
-		left += min(width-6, screen.TextWidth(flag)+1)
-	}
-	space := width - 2 - left
-	if label := view.errorLabel(log); label != "" {
-		size := min(space, screen.TextWidth(label))
-		if size+12 > space {
-			size = space
-		}
-		x := width - 2 - size
-		count, location, _ := strings.Cut(label, "  ")
-		prefix := screen.TextWidth(count) + 2
-		if size < screen.TextWidth(label) {
-			// Keep the source line visible even if the counter has to disappear.
-			location = screen.TailText(label, size)
-		} else {
-			c.Text(x, start-1, prefix, count, style(red, base, true))
-			x += prefix
-		}
-		c.Text(x, start-1, width-2-x, location, style(link, base, true))
-		if i := strings.LastIndexByte(location, ':'); i >= 0 {
-			offset := screen.TextWidth(location[:i])
-			c.Text(x+offset, start-1, width-2-x-offset, location[i:], style(yellow, base, true))
-		}
-		space -= size + 2
-	}
-	c.Text(left, start-1, space, step, style(yellow, base, false))
-	if view.original != nil {
-		c.Text(width-2, start-1, 1, scrollIndicator(view.Top, view.RowCount(), page), style(link, base, true))
-	}
-	for i, row := range visible {
-		y := start + i
-		_, isError := slices.BinarySearch(view.Errors, row.Line)
-		bg := base
-		tone := muted
-		if isError {
-			tone = red
-		}
-		if view.Match == row.Line {
-			bg = selectionBG
-			c.Fill(2, y, width-4, 1, style(ink, bg, false))
-			c.Text(2, y, 1, "›", style(selectionMarker, bg, true))
-		}
-		if row.First {
-			markerX := 2
-			if view.Match == row.Line {
-				markerX++
-			}
-			if isError {
-				c.Text(markerX, y, 1, "!", style(red, bg, true))
-			} else if view.original == nil && log.FailedLine == row.Line {
-				c.Text(markerX, y, 1, "×", style(red, bg, true))
-			}
-		}
-		if width >= 64 {
-			c.Text(textX-2, y, 1, "│", style(rule, bg, false))
-		}
-		if compactDiff {
-			if !row.First && view.Match != row.Line {
-				c.Text(2, y, 1, "↳", style(muted, bg, false))
-			}
-		} else if row.First {
-			c.Text(4, y, digits, fmt.Sprintf("%*d", digits, log.OmittedBefore+row.Line+1), style(tone, bg, isError))
-		} else {
-			c.Text(4, y, 1, "↳", style(muted, bg, false))
-		}
-		fg := ink
-		if view.original != nil {
-			switch {
-			case strings.HasPrefix(log.Lines[row.Line], "+ "):
-				fg = green
-			case strings.HasPrefix(log.Lines[row.Line], "- "):
-				fg = red
-			case strings.HasPrefix(log.Lines[row.Line], "@@"):
-				fg = link
-			}
-		}
-		if view.original != nil && a.Theme != "dark" && (fg == green || fg == red) {
-			c.Text(textX, y, width-textX-2, row.Text, style(ink, bg, view.Match == row.Line))
-			if row.First {
-				c.Text(textX, y, 1, log.Lines[row.Line][:1], style(fg, bg, true))
-			}
-		} else {
-			c.Text(textX, y, width-textX-2, row.Text, style(fg, bg, isError || view.Match == row.Line))
-		}
-	}
-}
-
-// Counts cover complete lines actually received. A '+' marks an unknown tail
-// beyond the byte cap. Step fallback has its own line-number origin.
-func (a *app) logScope(log review.JobLog, room int) string {
-	if !log.Truncated {
-		return ""
-	}
-	var marks []string
-	if log.StepOnly {
-		marks = append(marks, a.tr("ステップ", "Step"))
-	}
-	if log.OmittedBefore > 0 {
-		marks = append(marks, fmt.Sprintf("↑%d", log.OmittedBefore))
-	}
-	if log.OmittedAfter > 0 || log.DownloadLimited {
-		tail := fmt.Sprintf("↓%d", log.OmittedAfter)
-		if log.DownloadLimited {
-			tail += "+"
-			if log.OmittedAfter == 0 {
-				tail = "↓?"
-			}
-		}
-		marks = append(marks, tail)
-	}
-	label := a.tr("途中省略", "Truncated")
-	if len(marks) == 0 {
-		return label
-	}
-	short := strings.Join(marks, " ")
-	if !log.StepOnly && screen.TextWidth(label+" "+short) <= room {
-		return label + " " + short
-	}
-	return short
 }

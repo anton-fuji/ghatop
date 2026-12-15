@@ -16,7 +16,7 @@ go vet ./...
 
 日英の一覧画面を保存済みの表示と比較します。意図的に表示を変えたときは `go test ./reviewui -run '^TestDashboardGolden$' -update-golden` で更新し、差分を確認してください。
 
-Linux の CI では文字の配置と端末入力のファズテストを各5秒間実行します。描画時間とメモリ割り当ての計測結果は GitHub Actions のジョブのサマリーで確認できます。手元での計測には `go test ./reviewui -run '^$' -bench '^BenchmarkDashboard$' -benchmem` を使います。
+Linux の CI では文字の配置と端末入力のファズテストを各5秒間実行します。描画時間とメモリ割り当ての計測結果は GitHub Actions のジョブのサマリーで確認できます。手元での計測には `go test ./reviewui ./internal/logview -run '^$' -bench . -benchmem` を使います。
 
 ## ディレクトリ構成
 
@@ -27,6 +27,7 @@ Linux の CI では文字の配置と端末入力のファズテストを各5秒
 | [`reviewui`](../reviewui) | TUI のイベントループ、キー操作、各画面の表示 |
 | [`screen`](../screen) | 文字セルの配置、文字幅の計算、ANSI 描画 |
 | [`internal/actionsview`](../internal/actionsview) | Actions の実行・ジョブの選択、検索、更新 |
+| [`internal/celltext`](../internal/celltext) | 画面とジョブログで共通の文字幅判定と折り返し |
 | [`internal/citrends`](../internal/citrends) | CI 履歴の集計と Flaky Radar の判定 |
 | [`internal/logview`](../internal/logview) | ジョブログの折り返し、検索、エラー行への移動 |
 | [`internal/notification`](../internal/notification) | CI 通知の送信待ちキュー、再試行、送信履歴の保存 |

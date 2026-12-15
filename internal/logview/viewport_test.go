@@ -18,10 +18,10 @@ func TestSearchAndErrorNavigation(t *testing.T) {
 		t.Fatalf("diagnostics: %v", v.Errors)
 	}
 	v.Query = "needle"
-	if !v.Find(log, false, true) || v.Match != 2 || v.Layout(log, 10, 1, false)[0].Text != "    1234Ne" {
+	if !v.Find(false, true) || v.Match != 2 || v.Layout(log, 10, 1, false)[0].Text != "    1234Ne" {
 		t.Fatal("cross-row search")
 	}
-	if !v.Find(log, true, false) || v.Match != 3 {
+	if !v.Find(true, false) || v.Match != 3 {
 		t.Fatal("reverse search did not wrap")
 	}
 	if !v.JumpError(false, 3) || v.Match != 1 {
@@ -31,7 +31,7 @@ func TestSearchAndErrorNavigation(t *testing.T) {
 		t.Fatal("previous error did not wrap")
 	}
 	v.Reset()
-	if v.Query != "needle" || v.RowCount() != 0 || v.JumpError(false, 2) || v.Find(log, false, true) {
+	if v.Query != "needle" || v.RowCount() != 0 || v.JumpError(false, 2) || v.Find(false, true) {
 		t.Fatal("reset retained stale positions")
 	}
 }
@@ -86,7 +86,7 @@ func TestASCIISearchAndReplacement(t *testing.T) {
 	log := review.JobLog{Lines: []string{"abcdefghNEEDLE", "1234567needle"}}
 	v := Viewport{Query: "needle"}
 	v.Layout(log, 4, 1, false)
-	if !v.Find(log, false, true) || v.Top != 2 || !v.Find(log, false, false) || v.Top != 5 || !v.Find(log, true, false) || v.Top != 2 {
+	if !v.Find(false, true) || v.Top != 2 || !v.Find(false, false) || v.Top != 5 || !v.Find(true, false) || v.Top != 2 {
 		t.Fatalf("search at row %d", v.Top)
 	}
 	log.Lines = []string{"x", "y"}
