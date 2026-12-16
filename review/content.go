@@ -26,8 +26,8 @@ type ChangedFile struct {
 }
 
 func ReadConversation(ctx context.Context, view View, pr PR) (Conversation, error) {
-	if view.Source == "demo" {
-		return demoConversation(pr), nil
+	if view.IsDemo() {
+		return fixtures.conversation(pr), nil
 	}
 	if err := validateContentSource(view, pr.Number); err != nil {
 		return Conversation{}, err
@@ -67,8 +67,8 @@ func ReadConversation(ctx context.Context, view View, pr PR) (Conversation, erro
 }
 
 func ReadFiles(ctx context.Context, view View, pr PR) ([]ChangedFile, error) {
-	if view.Source == "demo" {
-		return demoFiles(pr.Number), nil
+	if view.IsDemo() {
+		return fixtures.files(pr.Number), nil
 	}
 	if err := validateContentSource(view, pr.Number); err != nil {
 		return nil, err

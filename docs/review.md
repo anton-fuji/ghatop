@@ -4,7 +4,7 @@
 
 ## Keys
 
-Run `ghatop demo --lang en` to try these keys without signing in to GitHub. On the first PR, press `4` then `Enter` to open the failed job’s log.
+From Actions, press `Tab` to open the PR list. Select a PR with a failed check and press `4` then `Enter` to open the failed job’s log.
 
 | Key | Action |
 | --- | --- |
@@ -57,7 +57,7 @@ The comparison ignores leading timestamps. Lines marked `-` appeared only in the
 
 ### Open the source location
 
-In the original log, press `gf` (`:source`) to open the file and line from the selected diagnostic or search match in `$EDITOR` (default `vi`). The demo only displays the location.
+In the original log, press `gf` (`:source`) to open the file and line from the selected diagnostic or search match in `$EDITOR` (default `vi`).
 
 Supported diagnostics include TypeScript’s `src/test.ts(7,15)` and Java’s `Foo.java:42`. Quoted arguments such as `EDITOR='nvim -c "set number"'` are supported. There is no shell expansion or command substitution.
 
@@ -69,7 +69,7 @@ In terminals with SGR mouse support, click a PR to select it or double-click to 
 
 Scroll the pane under the pointer with the wheel. Drag the divider to resize the panes. GitHub sessions remember the width per repository. Click outside help or the command palette to dismiss it. Clicking a command selects it. Press `Enter` to run it.
 
-Run `ghatop --mouse=false` to use native terminal text selection. To disable mouse handling by default, set `mouse: false` at the top level of `config.yaml`. Command-line flags take precedence, so `ghatop demo --mouse=true` enables it for one session.
+Run `ghatop --mouse=false` to use native terminal text selection. To disable mouse handling by default, set `mouse: false` at the top level of `config.yaml`. Command-line flags take precedence, so `ghatop --mouse=true` enables it for one session.
 
 ## Compare CI history
 
@@ -90,7 +90,7 @@ Only Radar fetches the previous attempt of retried runs. Pass rates and flip cou
 
 ## Replay a workflow
 
-Press `gr` or run `:replay` to see when jobs started, overlapped, and finished. The timeline uses the latest attempt of the selected GitHub Actions run. The offline demo uses sample timings. Playback takes at most 30 seconds and never starts a new workflow.
+Press `gr` or run `:replay` to see when jobs started, overlapped, and finished. The timeline uses the latest attempt of the selected GitHub Actions run. Playback takes at most 30 seconds and never starts a new workflow.
 
 | Control | Action |
 | --- | --- |

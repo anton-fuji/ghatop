@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/anton-fuji/ghatop/review"
 )
 
 func TestSystemLanguage(t *testing.T) {
@@ -32,7 +34,7 @@ func TestSystemLanguage(t *testing.T) {
 
 func TestLanguagePrecedence(t *testing.T) {
 	dir := doctorEnvironment(t)
-	if opts, err := parseArgs([]string{"demo"}); err != nil || opts.View.Locale != "ja" {
+	if opts, err := parseArgs([]string{"--repo", "owner/repo"}); err != nil || opts.View.Locale != "ja" {
 		t.Fatalf("locale from environment: %+v %v", opts.View, err)
 	}
 	if err := os.Mkdir(filepath.Join(dir, "ghatop"), 0700); err != nil {
@@ -41,7 +43,7 @@ func TestLanguagePrecedence(t *testing.T) {
 	if err := os.WriteFile(userConfigPath(), []byte("lang: en\ndetails: [author, ci]\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	for _, args := range [][]string{{"demo"}, {"--repo", "owner/repo"}, {"github", "--repo", "owner/repo"}} {
+	for _, args := range [][]string{{"prs", "--repo", "owner/repo"}, {"--repo", "owner/repo"}, {"github", "--repo", "owner/repo"}} {
 		opts, err := parseArgs(args)
 		if err != nil || opts.View.Locale != "en" || len(opts.View.Details) != 2 || opts.View.Details[0] != "author" {
 			t.Fatalf("%v: config view %+v %v", args, opts.View, err)
@@ -56,24 +58,27 @@ func TestLanguagePrecedence(t *testing.T) {
 	}
 }
 
-func TestDemoPrompt(t *testing.T) {
-	for lang, want := range map[string]string{"ja": "デモを開きますか？", "en": "Open the demo?"} {
-		for answer, ok := range map[string]bool{"y\n": true, "YES\n": true, "\n": false, "N\n": false, "exit\n": false, "": false} {
-			var out strings.Builder
-			got := confirmDemo(strings.NewReader(answer), &out, lang)
-			if got != ok || !strings.Contains(out.String(), want) || !strings.HasSuffix(out.String(), "(y/N): ") {
-				t.Errorf("prompt %s %q: %q got %t", lang, answer, out.String(), got)
-			}
+func TestDemoAvailability(t *testing.T) {
+	doctorEnvironment(t)
+	opts, err := parseArgs([]string{"demo"})
+	_, sourceErr := review.ResolveSource("demo", nil)
+	if review.DemoEnabled {
+		if err != nil || sourceErr != nil || !opts.View.IsDemo() || opts.RefreshInterval != 0 || opts.Adaptive {
+			t.Fatalf("offline demo: %+v %v %v", opts, err, sourceErr)
 		}
+	} else if err == nil || !strings.Contains(err.Error(), "unknown command") || sourceErr == nil {
+		t.Fatalf("unexpected demo support: %v %v", err, sourceErr)
 	}
 }
 
 func TestBareFlagsOutsideGit(t *testing.T) {
 	dir := doctorEnvironment(t)
 	doctorFake(t, dir, "git", "echo 'fatal: not a git repository' >&2; exit 128")
-	opts, err := parseArgs([]string{"--lang", "en", "--theme", "dark", "--mouse=false"})
-	if !errors.Is(err, errOfferDemo) || opts.View.Locale != "en" || opts.Theme != "dark" || opts.Mouse == nil || *opts.Mouse || opts.RefreshInterval != 0 {
-		t.Fatalf("did not prepare a demo with display flags: %+v %v", opts, err)
+	for lang, want := range map[string]string{"ja": "Gitリポジトリではありません", "en": "no Git repository found"} {
+		err := run([]string{"--lang", lang, "--theme", "dark", "--mouse=false"})
+		if err == nil || !strings.Contains(strings.ToLower(err.Error()), strings.ToLower(want)) || !strings.Contains(err.Error(), "--repo OWNER/REPO") || strings.Contains(err.Error(), "demo") || strings.Contains(err.Error(), "デモ") {
+			t.Errorf("outside Git (%s): %v", lang, err)
+		}
 	}
 	for _, args := range [][]string{{"--watch-ci", "15s"}, {"--agent", "auto"}, {"--scope", "requested"}, {"--refresh", "5s"}, {"github"}} {
 		_, err := parseArgs(args)

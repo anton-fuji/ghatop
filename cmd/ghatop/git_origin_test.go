@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -48,7 +47,7 @@ func TestCLIOriginAndRefreshDefaults(t *testing.T) {
 	t.Chdir(root)
 	t.Setenv("XDG_CONFIG_HOME", root)
 	opts, err := parseArgs(nil)
-	if !errors.Is(err, errOfferDemo) || opts.RememberView || opts.View.Source != "demo" || opts.RefreshInterval != 0 {
+	if err == nil || !strings.Contains(err.Error(), "--repo OWNER/REPO") || opts.RememberView {
 		t.Fatalf("outside Git: view=%+v refresh=%s error=%v", opts.View, opts.RefreshInterval, err)
 	}
 	if _, err := parseArgs([]string{"github"}); err == nil || !strings.Contains(err.Error(), "--repo OWNER/REPO") {
@@ -102,10 +101,7 @@ func TestCLIOriginAndRefreshDefaults(t *testing.T) {
 	if err != nil || opts.View.Repo != "other/explicit" {
 		t.Fatalf("explicit repo with unsupported origin: view=%+v error=%v", opts.View, err)
 	}
-	opts, err = parseArgs([]string{"demo"})
-	if err != nil || opts.View.Source != "demo" {
-		t.Fatalf("demo with unsupported origin: view=%+v error=%v", opts.View, err)
-	}
+
 }
 
 func TestStartupScreen(t *testing.T) {

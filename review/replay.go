@@ -30,8 +30,8 @@ type actionsReplayJob = RepositoryJob
 // LoadReplay fetches job timings independently of workflow YAML and logs.
 // Demo runs use a deterministic schedule instead of contacting GitHub.
 func LoadReplay(ctx context.Context, view View, workflow Workflow) (Replay, error) {
-	if view.Source == "demo" {
-		return demoReplay(workflow), nil
+	if view.IsDemo() {
+		return fixtures.replay(workflow), nil
 	}
 	jobs, err := LoadRunJobs(ctx, view, workflow.RunID)
 	if err != nil {
@@ -106,39 +106,4 @@ func replaySnapshot(jobs []actionsReplayJob, now time.Time) Replay {
 
 func (job RepositoryJob) finished() bool {
 	return job.Status == "completed" || job.Conclusion != "" || !job.Completed.IsZero()
-}
-
-// Demo workflows are listed in dependency order. Jobs at the same stage
-// overlap, and a blocked downstream job never receives a runtime bar.
-func demoReplay(workflow Workflow) Replay {
-	var replay Replay
-	done := make(map[string]time.Duration)
-	pending := make(map[string]bool)
-	for _, job := range workflow.Jobs {
-		item := ReplayJob{Name: job.Name, State: job.State, Outcome: strings.ToLower(job.Outcome)}
-		blocked := false
-		for _, id := range job.Needs {
-			item.Start = max(item.Start, done[id])
-			blocked = blocked || pending[id]
-		}
-		item.Started = !blocked && item.Outcome != "skipped"
-		item.Finished = !blocked && job.State != Pending
-		item.End = item.Start
-		if item.Started {
-			d := 8 * time.Second
-			switch {
-			case job.State == Failing || job.State == Pending:
-				d = 32 * time.Second
-			case job.ID == "prepare":
-				d = 5 * time.Second
-			case strings.Contains(job.Name, "unit"):
-				d = 17 * time.Second
-			}
-			item.End += d
-		}
-		done[job.ID], pending[job.ID] = item.End, !item.Finished
-		replay.Duration = max(replay.Duration, item.End)
-		replay.Jobs = append(replay.Jobs, item)
-	}
-	return replay
 }

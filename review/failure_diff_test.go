@@ -69,25 +69,6 @@ func TestDiffJobLines(t *testing.T) {
 	}
 }
 
-func TestFailureDiffDemo(t *testing.T) {
-	t.Setenv("PATH", "")
-	for _, lang := range []string{"ja", "en"} {
-		pr := demoPRs(lang)[0]
-		view := View{Source: "demo", Locale: lang}
-		wf := pr.WorkflowRuns()[0]
-		check := pr.Checks[0]
-		log := demoJobLog(check)
-		log.Truncated = true
-		got, err := LoadFailureDiff(t.Context(), view, pr, wf, check, log)
-		if err != nil || got.BaselineRunID != 7 || got.FailedStep != "✓ 7 → × 8" || !got.Truncated || !slices.Contains(got.Lines, "+     filters_test.go:24: got 3 results, want 2") {
-			t.Fatalf("demo diff %+v (%v)", got, err)
-		}
-		if _, err := LoadFailureDiff(t.Context(), view, pr, wf, pr.Checks[1], log); err == nil || (lang == "ja") != strings.Contains(err.Error(), "失敗") {
-			t.Fatalf("non-failing log: %v", err)
-		}
-	}
-}
-
 func TestFailureDiffGitHubReadsOnlyVerifiedBaseline(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("PATH", dir)

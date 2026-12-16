@@ -6,17 +6,27 @@
 
 On pull requests and pushes to `main`, [CI](../.github/workflows/ci.yml) checks formatting, runs `go vet` and tests with the race detector, and builds the CLI on Linux and macOS.
 
-The coverage badge shows the percentage of Go statements exercised by the Linux tests. It updates after both platforms pass on `main`.
+The coverage badge shows the percentage of Go statements exercised by the Linux tests with `-tags demo`. It updates after both platforms pass on `main`.
+
+Standard builds exclude the demo command and sample data. To run the UI offline, use the `demo` build tag from the repository root.
 
 ```sh
-go test -race -coverprofile=coverage.out ./...
-go tool cover -func=coverage.out
-go vet ./...
+go run -tags demo ./cmd/ghatop demo --lang en
 ```
 
-Golden tests compare the Japanese and English dashboards with saved snapshots. After an intentional UI change, run `go test ./reviewui -run '^TestDashboardGolden$' -update-golden` and inspect the diff.
+## Tests
 
-Linux CI fuzzes text layout and terminal input for five seconds each. The job summary reports rendering time and memory allocations. Run `go test ./reviewui ./internal/logview -run '^$' -bench . -benchmem` to measure locally.
+```sh
+go test -race ./...
+go test -race -tags demo -coverprofile=coverage.out ./...
+go tool cover -func=coverage.out
+go vet ./...
+go vet -tags demo ./...
+```
+
+Golden tests compare the Japanese and English dashboards with saved snapshots. After an intentional UI change, run `go test -tags demo ./reviewui -run '^TestDashboardGolden$' -update-golden` and inspect the diff.
+
+Linux CI fuzzes text layout and terminal input for five seconds each. The job summary reports rendering time and memory allocations. Run `go test -tags demo ./reviewui ./internal/logview -run '^$' -bench . -benchmem` to measure locally.
 
 ## Project layout
 

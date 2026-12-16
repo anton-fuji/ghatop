@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Standard builds no longer include the offline demo. Outside a Git checkout, ghatop prints a hint and exits unless you specify `--repo OWNER/REPO`. Contributors can still run `go run -tags demo ./cmd/ghatop demo`.
+
 ## v0.1.2
 
 ### Added

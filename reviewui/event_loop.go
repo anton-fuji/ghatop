@@ -73,7 +73,7 @@ func (l *eventLoop) run(ctx context.Context, size func() (int, int, error), draw
 		}
 		a.width, a.height = w, h
 		// Only the built-in demo has translated fixture titles.
-		if a.View.Source == "demo" && a.Sources["demo"] == nil && l.fetchedLocale != a.View.Locale {
+		if a.View.IsDemo() && a.Sources["demo"] == nil && l.fetchedLocale != a.View.Locale {
 			l.refresh(ctx, true)
 		}
 		a.reconcileSync(time.Now())

@@ -78,7 +78,7 @@ func stateLabel(a *app, filter review.Filter) string {
 }
 
 func (a *app) sourceLabel() string {
-	if a.View.Source == "demo" {
+	if a.View.IsDemo() {
 		return a.tr("ghatop  [デモ]", "ghatop  [Demo]")
 	}
 	if a.View.Source == "github" {

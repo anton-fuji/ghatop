@@ -44,8 +44,8 @@ type jobLogStep struct {
 
 // ReadJobLog retrieves an individual Actions job's log, or a local demo log.
 func ReadJobLog(ctx context.Context, view View, check Check) (JobLog, error) {
-	if view.Source == "demo" {
-		return demoJobLog(check), nil
+	if view.IsDemo() {
+		return fixtures.jobLog(check), nil
 	}
 	owner, repository, ok := strings.Cut(view.Repo, "/")
 	if view.Source != "github" || !ok || !validName(owner) || !validName(repository) ||

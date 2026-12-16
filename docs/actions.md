@@ -15,7 +15,7 @@ ghatop opens Actions with the latest 30 runs, including pushes and scheduled wor
 | `ghatop --scope requested` | Open PRs that need your review in the current repository |
 | `ghatop --repo OWNER/REPO` | Actions runs in the specified repository |
 
-Run `ghatop` anywhere in a Git checkout to use its GitHub `origin`. Outside Git, press `Enter` to exit or `y` to try the demo. ghatop never initializes a repository.
+Run `ghatop` anywhere in a Git checkout to use its GitHub `origin`. Outside a checkout, ghatop prints a hint and exits unless you specify `--repo OWNER/REPO`.
 
 Press `:` or `Ctrl+P` on the run or job list to open the command palette. Try `:find`, `:noh`, `:refresh` or `:manage`. Press `Space` then `l` to switch languages.
 
@@ -72,7 +72,7 @@ The header shows the time since the last successful refresh, e.g. `↻ 12s`. A f
 
 The header shows `SYNC` for normal or fixed polling, `LIVE` for active CI, `IDLE` for slower polling, `PAUSED` for inactivity, `MANUAL` for manual updates and `WATCH` for CI notifications. In adaptive mode, a REST or GraphQL quota at or below 10% triggers `SAVER`, which polls at most once every five minutes.
 
-Enter `:api` to see remaining REST and GraphQL quotas, local reset times and the sample time. On wide screens the header shows the lower remaining percentage, with `!` at 10% or less. ghatop samples quotas after a successful list fetch at most once every five minutes. In the popup, press `r` for a fresh sample or `Esc` to return. The demo uses sample values.
+Enter `:api` to see remaining REST and GraphQL quotas, local reset times and the sample time. On wide screens the header shows the lower remaining percentage, with `!` at 10% or less. ghatop samples quotas after a successful list fetch at most once every five minutes. In the popup, press `r` for a fresh sample or `Esc` to return.
 
 ## Polling, rate limits and saved display settings
 
@@ -92,4 +92,4 @@ Actions and Jobs skip background PR polling unless CI notifications are enabled.
 
 Each PR poll checks CI for all PRs in scope. For unchanged PRs, ghatop reuses labels, assignees, diff statistics and other details. New or updated PRs may require an extra fetch. Pressing `r` fetches all details, as does the first poll at least five minutes after the last full refresh.
 
-On exit, ghatop saves filter and pane width changes per repository under `$XDG_STATE_HOME/ghatop/views` (default `~/.local/state/ghatop/views`). The demo ignores these settings.
+On exit, ghatop saves filter and pane width changes per repository under `$XDG_STATE_HOME/ghatop/views` (default `~/.local/state/ghatop/views`).

@@ -117,7 +117,7 @@ func (a *app) drawQuota(c *screen.Canvas) {
 	x, y := a.popupPosition(c, width, height)
 	q := a.quota
 	title := a.tr("API 残量", "API quota")
-	if a.View.Source == "demo" {
+	if a.View.IsDemo() {
 		title = a.tr("API 残量 · デモ", "API quota · Demo")
 	}
 	drawPopupFrame(c, x, y, width, height, title, "")
@@ -125,7 +125,7 @@ func (a *app) drawQuota(c *screen.Canvas) {
 	data := q.data
 	now := time.Now()
 	sample := q.sampled
-	if a.View.Source == "demo" {
+	if a.View.IsDemo() {
 		rest, gql := 4821, 3980
 		sample = now
 		data = review.APIQuota{REST: review.Quota{Remaining: &rest, Limit: 5000}, GraphQL: review.Quota{Remaining: &gql, Limit: 5000}}

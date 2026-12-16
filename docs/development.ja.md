@@ -6,17 +6,27 @@
 
 PR の作成・更新時と `main` への push 時に、[CI](../.github/workflows/ci.yml) が Linux と macOS でフォーマットの確認、`go vet`、競合検出を有効にしたテスト、CLI のビルドを実行します。
 
-カバレッジは Linux でのテスト中に実行された Go の文の割合です。両 OS での検証に成功すると、`main` のバッジを更新します。
+カバレッジは Linux のデモビルドのテストで実行された Go の文の割合です。両 OS での検証に成功すると、`main` のバッジを更新します。
+
+通常のビルドにはデモ用のコマンドやサンプルデータを含めません。GitHub に接続せずに画面を確認するには、リポジトリのルートで次のコマンドを実行します。
 
 ```sh
-go test -race -coverprofile=coverage.out ./...
-go tool cover -func=coverage.out
-go vet ./...
+go run -tags demo ./cmd/ghatop demo --lang ja
 ```
 
-日英の一覧画面を保存済みの表示と比較します。意図的に表示を変えたときは `go test ./reviewui -run '^TestDashboardGolden$' -update-golden` で更新し、差分を確認してください。
+## テスト
 
-Linux の CI では文字の配置と端末入力のファズテストを各5秒間実行します。描画時間とメモリ割り当ての計測結果は GitHub Actions のジョブのサマリーで確認できます。手元での計測には `go test ./reviewui ./internal/logview -run '^$' -bench . -benchmem` を使います。
+```sh
+go test -race ./...
+go test -race -tags demo -coverprofile=coverage.out ./...
+go tool cover -func=coverage.out
+go vet ./...
+go vet -tags demo ./...
+```
+
+日英の一覧画面を保存済みの表示と比較します。意図的に表示を変えたときは `go test -tags demo ./reviewui -run '^TestDashboardGolden$' -update-golden` で更新し、差分を確認してください。
+
+Linux の CI では文字の配置と端末入力のファズテストを各5秒間実行します。描画時間とメモリ割り当ての計測結果は GitHub Actions のジョブのサマリーで確認できます。手元での計測には `go test -tags demo ./reviewui ./internal/logview -run '^$' -bench . -benchmem` を使います。
 
 ## ディレクトリ構成
 

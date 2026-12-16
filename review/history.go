@@ -58,8 +58,8 @@ func RefreshHistory(ctx context.Context, view View, pr PR, workflow Workflow) (H
 }
 
 func loadHistory(ctx context.Context, view View, pr PR, workflow Workflow, ttl string) (History, error) {
-	if view.Source == "demo" {
-		h := demoHistory(workflow)
+	if view.IsDemo() {
+		h := fixtures.history(workflow)
 		h.demo, h.runID = true, workflow.RunID
 		return h, nil
 	}
@@ -131,25 +131,12 @@ func LoadRadar(ctx context.Context, view View, pr PR, workflow Workflow) (Histor
 // WithPreviousAttempts enriches a snapshot without changing the run slice
 // used by the history table or by a comparison in progress.
 func (history History) WithPreviousAttempts(ctx context.Context, workflow Workflow) (History, error) {
-	if history.runID != workflow.RunID || (!history.demo && history.repo == "") {
+	if history.runID != workflow.RunID || (!(DemoEnabled && history.demo) && history.repo == "") {
 		return History{}, fmt.Errorf("unverified history for radar")
 	}
 	history.Runs = slices.Clone(history.Runs)
-	if history.demo {
-		if len(history.Runs) != historySize || len(workflow.Jobs) != len(history.Runs[6].Jobs) {
-			return History{}, fmt.Errorf("invalid demo history")
-		}
-		// The seventh run passed after a failed attempt.
-		run := &history.Runs[6]
-		for i, job := range workflow.Jobs {
-			if job.ID == "check-1" {
-				run.Attempt = 2
-				previous := run.Jobs[i]
-				previous.State, previous.Outcome = Failing, "failure"
-				run.PreviousJobs = []Check{previous}
-			}
-		}
-		return history, nil
+	if DemoEnabled && history.demo {
+		return fixtures.previousAttempts(history, workflow)
 	}
 	prefix := "repos/" + history.repo + "/actions"
 	for i := range history.Runs {
@@ -237,30 +224,4 @@ func historyAttempt(ctx context.Context, prefix string, run historyRunInfo) (His
 		item.Duration = end.Sub(start)
 	}
 	return item, nil
-}
-
-func demoHistory(workflow Workflow) History {
-	var h History
-	seconds := [historySize]int{23, 26, 32, 22, 24, 29, 31, 37}
-	for i, s := range seconds {
-		item := HistoryRun{ID: int64(i + 1), Attempt: 1, Duration: time.Duration(s) * time.Second}
-		failed := false
-		for _, job := range workflow.Jobs {
-			outcome := "success"
-			if job.ID == "check-1" && (i == 2 || i == 5 || i == 7 && job.State == Failing) {
-				outcome = "failure"
-				failed = true
-			}
-			if job.ID == "report" && failed {
-				outcome = "skipped"
-			}
-			item.Jobs = append(item.Jobs, Check{RunID: item.ID, Name: job.Name, State: checkState(outcome), Outcome: outcome})
-		}
-		h.Runs = append(h.Runs, item)
-	}
-	// For completed demo runs, line up the newest timing with Replay.
-	if !slices.ContainsFunc(workflow.Jobs, func(job Job) bool { return job.State == Pending }) {
-		h.Runs[len(h.Runs)-1].Duration = demoReplay(workflow).Duration
-	}
-	return h
 }

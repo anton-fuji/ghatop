@@ -1,10 +1,20 @@
+//go:build demo
+
 package review
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
+
+const DemoEnabled = true
+
+var fixtures = demoFixtures{
+	prs: demoPRs, conversation: demoConversation, files: demoFiles,
+	jobLog: demoJobLog, history: demoHistory, previousAttempts: demoPreviousAttempts, replay: demoReplay,
+}
 
 func demoCheck(name string, state Filter) Check { return Check{Name: name, State: state} }
 
@@ -147,4 +157,82 @@ func demoJobLog(check Check) JobLog {
 		log.Lines = append(log.Lines, "Process completed with exit code 0.", "Post job cleanup")
 	}
 	return log
+}
+
+func demoHistory(workflow Workflow) History {
+	var h History
+	seconds := [historySize]int{23, 26, 32, 22, 24, 29, 31, 37}
+	for i, s := range seconds {
+		item := HistoryRun{ID: int64(i + 1), Attempt: 1, Duration: time.Duration(s) * time.Second}
+		failed := false
+		for _, job := range workflow.Jobs {
+			outcome := "success"
+			if job.ID == "check-1" && (i == 2 || i == 5 || i == 7 && job.State == Failing) {
+				outcome = "failure"
+				failed = true
+			}
+			if job.ID == "report" && failed {
+				outcome = "skipped"
+			}
+			item.Jobs = append(item.Jobs, Check{RunID: item.ID, Name: job.Name, State: checkState(outcome), Outcome: outcome})
+		}
+		h.Runs = append(h.Runs, item)
+	}
+	// For completed demo runs, line up the newest timing with Replay.
+	if !slices.ContainsFunc(workflow.Jobs, func(job Job) bool { return job.State == Pending }) {
+		h.Runs[len(h.Runs)-1].Duration = demoReplay(workflow).Duration
+	}
+	return h
+}
+
+func demoPreviousAttempts(history History, workflow Workflow) (History, error) {
+	if len(history.Runs) != historySize || len(workflow.Jobs) != len(history.Runs[6].Jobs) {
+		return History{}, fmt.Errorf("invalid demo history")
+	}
+	// The seventh run passed after a failed attempt.
+	run := &history.Runs[6]
+	for i, job := range workflow.Jobs {
+		if job.ID == "check-1" {
+			run.Attempt = 2
+			previous := run.Jobs[i]
+			previous.State, previous.Outcome = Failing, "failure"
+			run.PreviousJobs = []Check{previous}
+		}
+	}
+	return history, nil
+}
+
+// Demo workflows are listed in dependency order. Jobs at the same stage
+// overlap, and a blocked downstream job never receives a runtime bar.
+func demoReplay(workflow Workflow) Replay {
+	var replay Replay
+	done := make(map[string]time.Duration)
+	pending := make(map[string]bool)
+	for _, job := range workflow.Jobs {
+		item := ReplayJob{Name: job.Name, State: job.State, Outcome: strings.ToLower(job.Outcome)}
+		blocked := false
+		for _, id := range job.Needs {
+			item.Start = max(item.Start, done[id])
+			blocked = blocked || pending[id]
+		}
+		item.Started = !blocked && item.Outcome != "skipped"
+		item.Finished = !blocked && job.State != Pending
+		item.End = item.Start
+		if item.Started {
+			d := 8 * time.Second
+			switch {
+			case job.State == Failing || job.State == Pending:
+				d = 32 * time.Second
+			case job.ID == "prepare":
+				d = 5 * time.Second
+			case strings.Contains(job.Name, "unit"):
+				d = 17 * time.Second
+			}
+			item.End += d
+		}
+		done[job.ID], pending[job.ID] = item.End, !item.Finished
+		replay.Duration = max(replay.Duration, item.End)
+		replay.Jobs = append(replay.Jobs, item)
+	}
+	return replay
 }

@@ -65,10 +65,10 @@ Flakes を有効にして開発版をインストールします。
 nix profile install github:anton-fuji/ghatop
 ```
 
-インストールせずにデモだけ試すこともできます。
+インストールせずに使う場合は、対象の Git リポジトリで次のコマンドを実行します。
 
 ```sh
-nix run github:anton-fuji/ghatop -- demo --lang ja
+nix run github:anton-fuji/ghatop
 ```
 
 ### GitHub Releases
@@ -85,7 +85,7 @@ nix run github:anton-fuji/ghatop -- demo --lang ja
 ghatop
 ```
 
-ghatop は `origin` から GitHub のリポジトリを自動判別します。
+ghatop は `origin` から GitHub のリポジトリを自動判別します。Git 管理外からは `ghatop --repo OWNER/REPO` で開けます。
 
 > [!NOTE]
 > GitHub CLI（`gh`）にまだログインしていない場合は、先に `gh auth login` を実行してください。
@@ -104,17 +104,6 @@ ghatop は `origin` から GitHub のリポジトリを自動判別します。
 キャンセルや手動実行、接続のトラブルについては [Actions ガイド](docs/actions.ja.md)を参照してください。
 
 ## キー操作
-
-<details>
-<summary>デモでキー操作を試す</summary>
-
-デモは GitHub にログインせずに試せます。最初の PR で `4` → `Enter` を押すと、失敗したジョブのログが開きます。`gd` で前回成功したときのログと比較できます。
-
-```sh
-ghatop demo --lang ja
-```
-
-</details>
 
 | キー | 操作 |
 | --- | --- |

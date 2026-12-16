@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/anton-fuji/ghatop/review"
 	"github.com/anton-fuji/ghatop/reviewui"
 )
 
@@ -41,6 +42,9 @@ func TestSyncPolicyPrecedence(t *testing.T) {
 			if err != nil || opts.Adaptive != tc.adaptive || opts.RefreshInterval != tc.interval {
 				t.Errorf("%q %v %v: adaptive=%t interval=%s err=%v", tc.config, prefix, tc.args, opts.Adaptive, opts.RefreshInterval, err)
 			}
+		}
+		if !review.DemoEnabled {
+			continue
 		}
 		opts, err := parseArgs([]string{"demo"})
 		if err != nil || opts.Adaptive || opts.RefreshInterval != 0 {

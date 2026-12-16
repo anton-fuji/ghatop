@@ -167,7 +167,7 @@ func readConfig(path string, skipTheme bool) (fileConfig, error) {
 	}
 	view := review.DefaultView()
 	config.Display.apply(&view)
-	if err := view.Validate(); err != nil {
+	if err := view.ValidateDisplay(); err != nil {
 		return config, fmt.Errorf("config file %q: %w", path, err)
 	}
 	return config, nil

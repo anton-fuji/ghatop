@@ -97,26 +97,8 @@ func TestHistoryFailures(t *testing.T) {
 	}
 }
 
-func TestHistoryDemoAndInvalidSource(t *testing.T) {
+func TestHistoryInvalidSource(t *testing.T) {
 	t.Setenv("PATH", "")
-	for _, pr := range demoPRs("en") {
-		for _, workflow := range pr.WorkflowRuns() {
-			h, err := LoadHistory(t.Context(), DefaultView(), pr, workflow)
-			if err != nil || len(h.Runs) != 8 {
-				t.Fatalf("history: %+v %v", h, err)
-			}
-			for _, run := range h.Runs {
-				if run.Duration <= 0 || len(run.Jobs) != len(workflow.Jobs) {
-					t.Fatalf("invalid demo %+v", run)
-				}
-				for j, job := range run.Jobs {
-					if job.State == Pending || job.Name != workflow.Jobs[j].Name {
-						t.Fatalf("demo job mismatch %+v", job)
-					}
-				}
-			}
-		}
-	}
 	for _, view := range []View{{Source: "other", Repo: "team/project"}, {Source: "github", Repo: "../repo"}} {
 		if _, err := LoadHistory(t.Context(), view, PR{Head: "main"}, Workflow{RunID: 1}); err == nil || !strings.Contains(err.Error(), "requires") {
 			t.Fatalf("invalid view accepted: %v", err)

@@ -15,7 +15,7 @@ func LoadFailureDiff(ctx context.Context, view View, pr PR, workflow Workflow, c
 // FailureDiff compares the selected job using an already verified snapshot.
 func (h History) FailureDiff(ctx context.Context, view View, check Check, current JobLog) (JobLog, error) {
 	return compareFailure(ctx, view, h.runID, check, current, func() (History, error) {
-		if h.demo && view.Source == "demo" || h.repo != "" && view.Source == "github" && h.repo == view.Repo {
+		if h.demo && view.IsDemo() || h.repo != "" && view.Source == "github" && h.repo == view.Repo {
 			return h, nil
 		}
 		return History{}, errors.New("history belongs to a different source")
@@ -32,7 +32,7 @@ func compareFailure(ctx context.Context, view View, runID int64, check Check, cu
 	if err := ctx.Err(); err != nil {
 		return JobLog{}, err
 	}
-	demo := view.Source == "demo"
+	demo := view.IsDemo()
 	if check.State != Failing || check.Name == "" || check.RunID != runID || (!demo && check.JobID <= 0) {
 		return JobLog{}, errors.New(local("失敗したジョブを選択してください", "Select a failed Actions job"))
 	}

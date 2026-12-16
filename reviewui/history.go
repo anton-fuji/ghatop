@@ -98,7 +98,7 @@ func (a *app) drawHistory(c *screen.Canvas, x, y, w, h int, run review.Workflow)
 	switch {
 	case a.runReplaced:
 		notice = a.label(a.selectRunHint())
-	case a.View.Source != "demo" && run.RunID == 0:
+	case !a.View.IsDemo() && run.RunID == 0:
 		notice = a.tr("Actionsの実行なし", "No Actions run")
 	case !ok:
 		notice = a.tr("履歴を取得中", "Loading history")

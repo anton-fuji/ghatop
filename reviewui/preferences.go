@@ -39,7 +39,7 @@ func readPreferences(path string, fallback preferences) preferences {
 	}
 	view := review.DefaultView()
 	view.Filter = p.Filter
-	if view.Validate() != nil {
+	if view.ValidateDisplay() != nil {
 		p.Filter = fallback.Filter
 	}
 	if p.PaneWidth < 32 || p.PaneWidth > 65535 {

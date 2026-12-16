@@ -50,11 +50,11 @@ func detectGitHubOrigin() (string, error) {
 func originError(err error, lang string) error {
 	if lang == "ja" {
 		if errors.Is(err, errNoGitRepository) {
-			return errors.New("Gitリポジトリではありません。ghatop --repo OWNER/REPO または ghatop demo を実行してください")
+			return errors.New("Gitリポジトリではありません。ghatop --repo OWNER/REPO を実行してください")
 		}
-		return fmt.Errorf("%w (ghatop --repo OWNER/REPO または ghatop demo を実行してください)", err)
+		return fmt.Errorf("%w (ghatop --repo OWNER/REPO を実行してください)", err)
 	}
-	return fmt.Errorf("%w (use ghatop --repo OWNER/REPO or ghatop demo)", err)
+	return fmt.Errorf("%w (use ghatop --repo OWNER/REPO)", err)
 }
 
 func gitHubRepoFromURL(remote string) string {

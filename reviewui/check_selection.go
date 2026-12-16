@@ -24,7 +24,7 @@ type checkJob struct {
 }
 
 func (a *app) checkJobs(workflow review.Workflow) []checkJob {
-	if a.runReplaced || (a.View.Source != "github" && a.View.Source != "demo") {
+	if a.runReplaced || (a.View.Source != "github" && !a.View.IsDemo()) {
 		return nil
 	}
 	pr, ok := a.selectedPR()

@@ -89,7 +89,7 @@ func TestDashboardDistinguishesPRsFromChecks(t *testing.T) {
 }
 
 func TestModePreservesShortcutsAndBranch(t *testing.T) {
-	a := mouseApp()
+	a := demoDashboard(t, "en", 120, 28)
 	a.prs[0].Head = "test-branch"
 	a.prs[0].Base = "main"
 	a.openTab(checksTab)

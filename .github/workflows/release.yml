@@ -39,7 +39,9 @@ jobs:
         run: python3 scripts/release-version.py "$VERSION"
 
       - name: Test
-        run: go test -race ./...
+        run: |
+          go test -race ./...
+          go test -race -tags demo ./...
 
       - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7
         with:

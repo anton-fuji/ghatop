@@ -41,8 +41,12 @@ func (a *app) jumpSource(ctx context.Context) {
 		a.status = message{"位置情報なし · [e ]e で移動", "No source here · try [e ]e"}
 		return
 	}
-	if a.View.Source != "github" {
+	if a.View.IsDemo() {
 		a.status = message{"デモ · " + location, "Demo · " + location}
+		return
+	}
+	if a.View.Source != "github" {
+		a.status = message{location, location}
 		return
 	}
 	number, err := strconv.ParseUint(location[sep+1:], 10, 31)

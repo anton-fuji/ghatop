@@ -14,9 +14,13 @@ import (
 )
 
 func TestEventLoopDemo(t *testing.T) {
+	if !review.DemoEnabled {
+		t.Skip("requires -tags demo")
+	}
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	a := app{Options: Options{View: review.DefaultView()}, pages: make(map[pageKey]pageData)}
+	a.View.Source = "demo"
 	source, err := review.ResolveSource("demo", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -131,6 +135,7 @@ func TestEventLoopExit(t *testing.T) {
 
 func TestRunRejectsInvalidOptionsBeforeOpeningTerminal(t *testing.T) {
 	opts := Options{View: review.DefaultView(), Agent: "test"}
+	opts.View.Source = "custom"
 	if err := Run(t.Context(), opts); err == nil || !strings.Contains(err.Error(), "--agent requires a GitHub view") {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -139,8 +144,8 @@ func TestRunRejectsInvalidOptionsBeforeOpeningTerminal(t *testing.T) {
 func TestEventLoopReplayClock(t *testing.T) {
 	a := mouseApp()
 	a.showChecks(replayPane)
-	key, load := a.pageRequest()
-	a.pages = map[pageKey]pageData{key: load(t.Context())}
+	key, _ := a.pageRequest()
+	a.pages = map[pageKey]pageData{key: testReplayPage()}
 	loop := newEventLoop(a, nil, nil, nil)
 	defer loop.stopReplay()
 	a.replay.playing = true

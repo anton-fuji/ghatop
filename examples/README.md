@@ -5,7 +5,7 @@ Run these commands from the checkout root. The demo and local inbox work without
 ## Try the Aurora theme
 
 ```sh
-go run ./cmd/ghatop demo --theme-file examples/themes/aurora.yaml
+go run -tags demo ./cmd/ghatop demo --theme-file examples/themes/aurora.yaml
 ```
 
 [Aurora](themes/aurora.yaml) keeps your terminal background. Press `4` then `gw` to see the dependency lines, or `3` to inspect a diff.

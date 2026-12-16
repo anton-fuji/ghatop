@@ -120,7 +120,7 @@ func (a *app) pageRequest() (pageKey, func(context.Context) pageData) {
 	case checksTab:
 		workflow, _, count := a.currentWorkflow()
 		if a.checkView == historyPane {
-			if !a.detailFocus || count == 0 || a.runReplaced || (view.Source != "demo" && workflow.RunID == 0) {
+			if !a.detailFocus || count == 0 || a.runReplaced || (!view.IsDemo() && workflow.RunID == 0) {
 				return pageKey{}, nil
 			}
 			return a.historyKey(workflow), a.historyRequest(pr, workflow, a.radar, nil)

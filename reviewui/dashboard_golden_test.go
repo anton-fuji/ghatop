@@ -18,7 +18,11 @@ var updateGolden = flag.Bool("update-golden", false, "replace the dashboard snap
 
 func demoDashboard(tb testing.TB, locale string, width, height int) *app {
 	tb.Helper()
+	if !review.DemoEnabled {
+		tb.Skip("requires -tags demo")
+	}
 	view := review.DefaultView()
+	view.Source = "demo"
 	view.Locale = locale
 	source, err := review.ResolveSource("demo", nil)
 	if err != nil {

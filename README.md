@@ -65,10 +65,10 @@ Enable flakes to install the development build.
 nix profile install github:anton-fuji/ghatop
 ```
 
-To try the demo without installing ghatop, run this instead.
+To run ghatop without installing it, use this command inside your Git checkout.
 
 ```sh
-nix run github:anton-fuji/ghatop -- demo --lang en
+nix run github:anton-fuji/ghatop
 ```
 
 ### GitHub Releases
@@ -85,7 +85,7 @@ Run this from anywhere in your Git repository, including subdirectories.
 ghatop
 ```
 
-ghatop detects the GitHub repository from your `origin` remote.
+ghatop detects the GitHub repository from your `origin` remote. Outside a checkout, run `ghatop --repo OWNER/REPO`.
 
 > [!NOTE]
 > If you haven't signed in with the GitHub CLI (`gh`) yet, run `gh auth login` first.
@@ -104,17 +104,6 @@ ghatop opens Actions with the latest 30 runs, including pushes and scheduled wor
 See the [Actions guide](docs/actions.md) for cancellation, manual dispatch and connection troubleshooting.
 
 ## Keys
-
-<details>
-<summary>Try the keys in the offline demo</summary>
-
-Try the demo without signing in to GitHub. On the first PR, press `4` then `Enter` to inspect the failed job. Press `gd` to compare it with the last successful run.
-
-```sh
-ghatop demo --lang en
-```
-
-</details>
 
 | Keys | Action |
 | --- | --- |

@@ -213,7 +213,7 @@ func (a *app) mouseKey(e term.Mouse, now time.Time) rune {
 // changing the workflow, tab or matrix selection in Checks.
 func (a *app) openOverviewLog(key string) {
 	pr, ok := a.selectedPR()
-	if !ok || a.runReplaced || (a.View.Source != "github" && a.View.Source != "demo") {
+	if !ok || a.runReplaced || (a.View.Source != "github" && !a.View.IsDemo()) {
 		return
 	}
 	for _, f := range review.CIFailures([]review.PR{pr}) {

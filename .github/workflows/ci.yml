@@ -54,10 +54,15 @@ jobs:
           jq -e '.failures[0].job_id == 101 and (.failures[0] | has("url") | not)' "$XDG_STATE_HOME"/ghatop/example-inbox/*.json
 
       - name: Vet
-        run: go vet ./...
+        run: |
+          go vet ./...
+          go vet -tags demo ./...
 
       - name: Test with race detection
-        run: go test -race -coverprofile=coverage.out ./...
+        run: go test -race ./...
+
+      - name: Test demo build and dashboard snapshots
+        run: go test -race -tags demo -coverprofile=coverage.out ./...
 
       - name: Fuzz text layout and terminal input
         if: runner.os == 'Linux'
@@ -71,7 +76,7 @@ jobs:
         run: |
           echo '### Dashboard rendering' >> "$GITHUB_STEP_SUMMARY"
           echo '```text' >> "$GITHUB_STEP_SUMMARY"
-          go test ./reviewui -run '^$' -bench '^BenchmarkDashboard$' -benchmem -benchtime=500ms | tee -a "$GITHUB_STEP_SUMMARY"
+          go test -tags demo ./reviewui -run '^$' -bench '^BenchmarkDashboard$' -benchmem -benchtime=500ms | tee -a "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Measure statement coverage

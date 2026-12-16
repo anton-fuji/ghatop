@@ -29,7 +29,7 @@ func (m *motionState) spinner() string {
 }
 
 func (a *app) runningCheck(c review.Check) bool {
-	return c.State == review.Pending && (strings.EqualFold(c.Outcome, "in_progress") || a.View.Source == "demo" && c.Outcome == "")
+	return c.State == review.Pending && (strings.EqualFold(c.Outcome, "in_progress") || a.View.IsDemo() && c.Outcome == "")
 }
 
 func (a *app) runningJob(job review.Job) bool {
