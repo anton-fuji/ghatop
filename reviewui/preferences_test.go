@@ -3,6 +3,7 @@ package reviewui
 import (
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 
 	"github.com/anton-fuji/ghatop/review"
@@ -94,6 +95,50 @@ func TestConcurrentViewsKeepIndependentChanges(t *testing.T) {
 	c.restorePreferences()()
 	if c.View.Filter != review.All || c.mouse.preferred != 53 {
 		t.Fatal("stale session overwrote independent changes")
+	}
+}
+
+func TestSimultaneousPreferenceSaves(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	const repo = "team/project"
+	a, b := preferenceApp(repo), preferenceApp(repo)
+	saveA, saveB := a.restorePreferences(), b.restorePreferences()
+	a.View.Filter = review.All
+	b.mouse.preferred = 53
+	start := make(chan struct{})
+	var saves sync.WaitGroup
+	for _, save := range []func(){saveA, saveB} {
+		saves.Go(func() {
+			<-start
+			save()
+		})
+	}
+	close(start)
+	saves.Wait()
+	c := preferenceApp(repo)
+	c.restorePreferences()()
+	if c.View.Filter != review.All || c.mouse.preferred != 53 {
+		t.Fatalf("expected all,53; got %v,%v", c.View.Filter, c.mouse.preferred)
+	}
+}
+
+func TestFilterChangePreservesOtherSessionWidthReset(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	const repo = "team/project"
+	initial := preferenceApp(repo)
+	save := initial.restorePreferences()
+	initial.mouse.preferred = 53
+	save()
+	a, b := preferenceApp(repo), preferenceApp(repo)
+	saveA, saveB := a.restorePreferences(), b.restorePreferences()
+	a.mouse.preferred = 0
+	saveA()
+	b.View.Filter = review.Pending
+	saveB()
+	c := preferenceApp(repo)
+	c.restorePreferences()()
+	if c.View.Filter != review.Pending || c.mouse.preferred != 0 {
+		t.Fatalf("expected pending,0; got %v,%v", c.View.Filter, c.mouse.preferred)
 	}
 }
 
