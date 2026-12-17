@@ -4,9 +4,11 @@
 
 [貢献ガイド](../CONTRIBUTING.md) · [変更履歴](../CHANGELOG.md) · [脆弱性の報告](../SECURITY.md) · [配布手順](../RELEASING.md)
 
-PR の作成・更新時と `main` への push 時に、[CI](../.github/workflows/ci.yml) が Linux と macOS でフォーマットの確認、`go vet`、競合検出を有効にしたテスト、CLI のビルドを実行します。
+PR の作成・更新時と `main` への push 時に、[CI](../.github/workflows/ci.yml) が Ubuntu でフォーマットの確認、`go vet`、競合検出を有効にしたテスト、CLI のビルドを実行します。Linux 版と macOS 版の配布ファイルも Ubuntu で検証します。
 
-カバレッジは Linux のデモビルドのテストで実行された Go の文の割合です。両 OS での検証に成功すると、`main` のバッジを更新します。
+カバレッジは、Ubuntu で `-tags demo` を付けてテストしたときに実行された Go の文の割合です。`main` への push 後に Ubuntu の検証が通ると、バッジを更新します。
+
+[macOS のワークフロー](../.github/workflows/macos.yml) は、毎日 3:37（日本時間）とリリースの下書き作成前に、Mac 上で通常版とデモ版をテストします。[Actions](https://github.com/anton-fuji/ghatop/actions/workflows/macos.yml) から手動でも実行できます。結果は通常の CI とカバレッジのバッジに影響しません。
 
 通常のビルドにはデモ用のコマンドやサンプルデータを含めません。GitHub に接続せずに画面を確認するには、リポジトリのルートで次のコマンドを実行します。
 

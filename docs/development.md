@@ -4,9 +4,11 @@
 
 [Contributing](../CONTRIBUTING.md) · [Changelog](../CHANGELOG.md) · [Security policy](../SECURITY.md) · [Release process](../RELEASING.md)
 
-On pull requests and pushes to `main`, [CI](../.github/workflows/ci.yml) checks formatting, runs `go vet` and tests with the race detector, and builds the CLI on Linux and macOS.
+On pull requests and pushes to `main`, [CI](../.github/workflows/ci.yml) runs on Ubuntu. It checks formatting, runs `go vet` and tests with the race detector, builds the CLI, and verifies release archives for Linux and macOS.
 
-The coverage badge shows the percentage of Go statements exercised by the Linux tests with `-tags demo`. It updates after both platforms pass on `main`.
+The coverage badge shows the percentage of Go statements exercised by the Ubuntu tests with `-tags demo`. It updates after the Ubuntu checks pass on a push to `main`.
+
+The [macOS workflow](../.github/workflows/macos.yml) runs daily at 18:37 UTC and before each release draft. You can also run it manually from [Actions](https://github.com/anton-fuji/ghatop/actions/workflows/macos.yml). It tests both builds on a Mac, independently of the CI and coverage badges.
 
 Standard builds exclude the demo command and sample data. To run the UI offline, use the `demo` build tag from the repository root.
 
