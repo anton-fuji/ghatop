@@ -85,13 +85,8 @@ func (a *app) showChecks(view checkPane) {
 
 func (a *app) resetPagePositions() {
 	a.local = detailSearch{}
-	a.replay = replayState{}
-	a.workflowIndex, a.graphTop, a.checksTop = 0, 0, 0
-	a.runReplaced = false
-	a.workflowChosen = false
-	a.historyTop = 0
+	a.checkState = checkState{}
 	a.radar = false
-	a.checkChoice, a.revealCheck = "", false
 	a.fileIndex, a.fileTop, a.talkTop = 0, 0, 0
 	a.pendingFile, a.fileReplaced = "", false
 }

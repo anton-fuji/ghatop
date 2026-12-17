@@ -27,6 +27,7 @@ type Options struct {
 }
 
 type app struct {
+	checkState
 	bind          userKeys
 	count         int
 	pointerInput  bool
@@ -44,7 +45,6 @@ type app struct {
 	zoom          zoomState
 	linkResult    <-chan message
 	mouse         mouseState
-	replay        replayState
 	Options
 	prs                []review.PR
 	selected           int
@@ -72,15 +72,7 @@ type app struct {
 	recovered          []string
 	tab                pageTab
 	checkView          checkPane
-	checksTop          int
-	workflowIndex      int
-	workflowChosen     bool
-	historyTop         int
 	radar              bool
-	runReplaced        bool
-	graphTop           int
-	checkChoice        string
-	revealCheck        bool
 	jobLog             *jobLogView
 	fileIndex, fileTop int
 	pendingFile        string
