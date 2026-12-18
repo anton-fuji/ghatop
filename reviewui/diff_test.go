@@ -1,6 +1,7 @@
 package reviewui
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 
@@ -59,6 +60,7 @@ func TestTerminalDiffUsesDefaultForegroundForCode(t *testing.T) {
 
 func TestCustomDiffColorsInPatchAndJobComparison(t *testing.T) {
 	cfg, err := decodeTheme(strings.NewReader(`
+base: terminal
 colors:
   diff_added: 99
   diff_removed: 98
@@ -75,14 +77,41 @@ colors:
 	if err != nil {
 		t.Fatal(err)
 	}
+	expected := []string{
+		"38;5;99;48;5;103m\\+", "38;5;98;48;5;104m",
+		`38;5;101;48;5;103m[^\x1b]*new`, `38;5;102;48;5;104m[^\x1b]*old`,
+		"38;5;105;48;5;106m", "38;5;107;", "38;5;108;", "38;5;109m",
+	}
+	checkDiffColors(t, cfg, expected)
+	cfg.Base = "dark"
+	checkDiffColors(t, cfg, []string{`38;5;101;48;5;103m[^\x1b]*new`, `38;5;102;48;5;104m[^\x1b]*old`})
+}
+
+func TestDarkDiffTextInheritsMarkerColors(t *testing.T) {
+	cfg, err := decodeTheme(strings.NewReader(`
+base: dark
+colors:
+  diff_added: 99
+  diff_removed: 98
+  diff_added_background: 77
+  diff_removed_background: 203
+`), themeSpec{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkDiffColors(t, cfg, []string{`38;5;99;48;5;77m[^\x1b]*new`, `38;5;98;48;5;203m[^\x1b]*old`})
+}
+
+func checkDiffColors(t *testing.T, cfg themeFile, expected []string) {
+	t.Helper()
 	for _, comparison := range []bool{false, true} {
 		var out strings.Builder
-		renderer, err := themeRenderer(&out, "terminal", "xterm-256color", "", cfg.Colors)
+		renderer, err := themeRenderer(&out, cfg.Base, "xterm-256color", "", cfg.Colors)
 		if err != nil {
 			t.Fatal(err)
 		}
 		canvas := screen.New(68, 7, nil)
-		a := app{}
+		a := app{Theme: cfg.Base}
 		if comparison {
 			log := review.JobLog{Lines: []string{"@@ -1 +1 @@", "- old", "+ new", "  context"}}
 			a.jobLog = &jobLogView{original: &jobLogView{}}
@@ -94,9 +123,9 @@ colors:
 		if err := renderer.Draw(canvas); err != nil {
 			t.Fatal(err)
 		}
-		for _, want := range []string{"38;5;99;48;5;103m+", "38;5;98;48;5;104m", "38;5;101;48;5;103m", "38;5;102;48;5;104m", "38;5;105;48;5;106m", "38;5;107;", "38;5;108;", "38;5;109m"} {
-			if !strings.Contains(out.String(), want) {
-				t.Errorf("comparison=%v: missing %q in %q", comparison, want, out.String())
+		for _, want := range expected {
+			if !regexp.MustCompile(want).MatchString(out.String()) {
+				t.Errorf("theme=%s comparison=%v: missing %q", cfg.Base, comparison, want)
 			}
 		}
 	}
