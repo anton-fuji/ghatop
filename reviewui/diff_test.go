@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/anton-fuji/ghatop/review"
 	"github.com/anton-fuji/ghatop/screen"
 )
 
@@ -52,6 +53,51 @@ func TestTerminalDiffUsesDefaultForegroundForCode(t *testing.T) {
 	for _, want := range []string{"\x1b[0;1;32m+", "\x1b[0;1;31m−", "\x1b[0mnew", "\x1b[0mold"} {
 		if !strings.Contains(draw, want) {
 			t.Errorf("expected %q in %q", want, draw)
+		}
+	}
+}
+
+func TestCustomDiffColorsInPatchAndJobComparison(t *testing.T) {
+	cfg, err := decodeTheme(strings.NewReader(`
+colors:
+  diff_added: 99
+  diff_removed: 98
+  diff_added_text: 101
+  diff_removed_text: 102
+  diff_added_background: 103
+  diff_removed_background: 104
+  diff_hunk: 105
+  diff_hunk_background: 106
+  diff_line_number: 107
+  diff_separator: 108
+  diff_context: 109
+`), themeSpec{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, comparison := range []bool{false, true} {
+		var out strings.Builder
+		renderer, err := themeRenderer(&out, "terminal", "xterm-256color", "", cfg.Colors)
+		if err != nil {
+			t.Fatal(err)
+		}
+		canvas := screen.New(68, 7, nil)
+		a := app{}
+		if comparison {
+			log := review.JobLog{Lines: []string{"@@ -1 +1 @@", "- old", "+ new", "  context"}}
+			a.jobLog = &jobLogView{original: &jobLogView{}}
+			rows := a.jobLog.Layout(log, 59, 7, true)
+			a.drawLogRows(canvas, log, rows, 0, 7, 1, false)
+		} else {
+			a.drawPatch(canvas, 0, 0, 68, 7, "@@ -1 +1 @@\n-old\n+new\n context")
+		}
+		if err := renderer.Draw(canvas); err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range []string{"38;5;99;48;5;103m+", "38;5;98;48;5;104m", "38;5;101;48;5;103m", "38;5;102;48;5;104m", "38;5;105;48;5;106m", "38;5;107;", "38;5;108;", "38;5;109m"} {
+			if !strings.Contains(out.String(), want) {
+				t.Errorf("comparison=%v: missing %q in %q", comparison, want, out.String())
+			}
 		}
 	}
 }

@@ -9,8 +9,17 @@ import (
 	"github.com/anton-fuji/ghatop/screen"
 )
 
-// Only the selected Actions or Jobs row receives a background in these presets.
+const themeNames = "terminal, dark, aurora, light, tokyo-night"
+
 var themePresets = map[string]map[int]uint32{
+	"tokyo-night": {
+		base: 0x1a1b26, chrome: 0x24283b, active: 0x292e42, popupBG: 0x1f2335,
+		ink: 0xc0caf5, muted: 0xa9b1d6, rule: 0x565f89, wire: 0x737aa2,
+		link: 0x7aa2f7, branchFG: 0xbb9af7, green: 0x9ece6a, red: 0xf7768e, yellow: 0xe0af68,
+		runSelectionBG: 0x364a74, selectionBG: 0x364a74, tabBG: 0x364a74,
+		diffAddedBG: 0x203b36, diffRemovedBG: 0x442d3b, diffHunkBG: 0x242f48,
+		diffHunkFG: 0x7dcfff,
+	},
 	"aurora": {
 		runSelectionBG: 0x283457,
 		link:           0x7dcfff, branchFG: 0xbb9af7, green: 0x9ece6a, red: 0xf7768e, yellow: 0xe0af68,
@@ -29,7 +38,7 @@ func validTheme(name string) bool {
 
 func themeRenderer(out io.Writer, theme, term, colorTerm string, colors map[int]themeColor) (*screen.Renderer, error) {
 	if !validTheme(theme) {
-		return nil, fmt.Errorf("unknown theme %q (choose terminal, dark, aurora or light)", theme)
+		return nil, fmt.Errorf("unknown theme %q (choose %s)", theme, themeNames)
 	}
 	palette := make(map[int]screen.RGB)
 	builtInRGB := terminalPalette(term, colorTerm)
@@ -58,11 +67,29 @@ func themeRenderer(out io.Writer, theme, term, colorTerm string, colors map[int]
 			overrides[role] = color.ansi
 		}
 	}
-	if value, ok := overrides[tabFG]; ok {
-		overrides[tabKeyFG] = value
+	// Shared overrides have different defaults in PR patches and log comparisons.
+	for alias, role := range map[int]int{
+		tabKeyFG:   tabFG,
+		logAddedBG: diffAddedBG, logRemovedBG: diffRemovedBG, logHunkBG: diffHunkBG,
+		logAddedText: diffAddedText, logRemovedText: diffRemovedText,
+	} {
+		if value, ok := overrides[role]; ok {
+			overrides[alias] = value
+		}
+		if value, ok := preset[role]; ok {
+			preset[alias] = value
+		}
+	}
+	if theme == "dark" {
+		for text, marker := range map[int]int{diffAddedText: additionFG, diffRemovedText: deletionFG} {
+			value, custom := overrides[marker]
+			if _, explicit := overrides[text]; custom && !explicit {
+				overrides[text] = value
+			}
+		}
 	}
 	resolve := func(role int, background bool, defaultText int) int {
-		fallback := fallbackRole(role)
+		fallback := fallbackRole(role, theme)
 		if value, ok := overrides[role]; ok {
 			return value
 		}
@@ -110,6 +137,12 @@ func themeRenderer(out io.Writer, theme, term, colorTerm string, colors map[int]
 	selectedRoles := map[int]int{}
 	if _, ok := overrides[selectionFG]; ok {
 		selectedRoles[ink], selectedRoles[link] = selectionFG, selectionFG
+		selectedRoles[diffContextFG], selectedRoles[diffHunkFG] = selectionFG, selectionFG
+		if theme != "dark" {
+			for _, role := range []int{diffAddedText, diffRemovedText, logAddedText, logRemovedText} {
+				selectedRoles[role] = selectionFG
+			}
+		}
 	}
 	if _, ok := overrides[selectionBranch]; ok {
 		selectedRoles[branchFG] = selectionBranch
@@ -132,16 +165,32 @@ func themeRenderer(out io.Writer, theme, term, colorTerm string, colors map[int]
 	return screen.NewRendererWithMappedPalette(out, mapStyle, palette), nil
 }
 
-func fallbackRole(role int) int {
+func fallbackRole(role int, theme string) int {
 	switch role {
 	case selectionBG, tabBG:
 		return active
-	case tabFG:
+	case tabFG, diffContextFG:
 		return ink
-	case tabKeyFG, branchFG, selectionMarker, keyHintFG:
+	case diffHunkFG, tabKeyFG, branchFG, selectionMarker, keyHintFG:
 		return link
-	case popupBG:
+	case popupBG, diffAddedBG, diffRemovedBG, diffHunkBG:
 		return chrome
+	case logAddedBG, logRemovedBG, logHunkBG:
+		return base
+	case diffLineNumber:
+		return muted
+	case diffSeparator:
+		return rule
+	case diffAddedText, logAddedText:
+		if theme == "dark" {
+			return green
+		}
+		return ink
+	case diffRemovedText, logRemovedText:
+		if theme == "dark" {
+			return red
+		}
+		return ink
 	case additionFG:
 		return green
 	case deletionFG:
