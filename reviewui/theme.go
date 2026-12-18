@@ -67,6 +67,14 @@ func themeRenderer(out io.Writer, theme, term, colorTerm string, colors map[int]
 			overrides[role] = color.ansi
 		}
 	}
+	if theme == "dark" {
+		for text, marker := range map[int]int{diffAddedText: additionFG, diffRemovedText: deletionFG} {
+			value, custom := overrides[marker]
+			if _, explicit := overrides[text]; custom && !explicit {
+				overrides[text] = value
+			}
+		}
+	}
 	// Shared overrides have different defaults in PR patches and log comparisons.
 	for alias, role := range map[int]int{
 		tabKeyFG:   tabFG,
@@ -78,14 +86,6 @@ func themeRenderer(out io.Writer, theme, term, colorTerm string, colors map[int]
 		}
 		if value, ok := preset[role]; ok {
 			preset[alias] = value
-		}
-	}
-	if theme == "dark" {
-		for text, marker := range map[int]int{diffAddedText: additionFG, diffRemovedText: deletionFG} {
-			value, custom := overrides[marker]
-			if _, explicit := overrides[text]; custom && !explicit {
-				overrides[text] = value
-			}
 		}
 	}
 	resolve := func(role int, background bool, defaultText int) int {
