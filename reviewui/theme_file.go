@@ -96,7 +96,7 @@ func (s displaySettings) apply(view *review.View) {
 }
 
 // ApplyViewConfig applies startup settings after locale detection and before
-// CLI overrides. Theme validation waits until the theme flags are known.
+// CLI overrides. The UI validates the theme when it loads the palette.
 func ApplyViewConfig(path string, view *review.View) error {
 	opts := Options{ConfigPath: path, View: *view}
 	if err := opts.ApplyStartupConfig(); err != nil {

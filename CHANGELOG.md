@@ -2,9 +2,13 @@
 
 ## v0.1.4
 
+### Breaking changes
+
+- Remove `--theme` and `--theme-file` from startup commands. Set `theme.base` for a built-in theme or `theme.file` for a YAML file in [config.yaml](docs/configuration.md#language-and-appearance). Relative paths start in the directory containing `config.yaml`. Inline colors override file settings.
+
 ### Added
 
-- Use `--theme tokyo-night` or choose from eight [theme examples](https://anton-fuji.github.io/ghatop/themes.html), including Iceberg.
+- Set `theme.base` to `tokyo-night` or choose from eight [theme examples](https://anton-fuji.github.io/ghatop/themes.html), including Iceberg.
 - Define named colors in `theme.palette` and reuse them in `theme.colors`. Customize markers, text, backgrounds, line numbers, and hunk headers in PR diffs and log comparisons.
 
 ### Changed
