@@ -21,6 +21,7 @@
   <a href="#manage-actions">Actions</a> ·
   <a href="#use-with-agents-and-scripts">AI &amp; JSON</a> ·
   <a href="#keys">Keys</a> ·
+  <a href="https://anton-fuji.github.io/ghatop/themes.html?lang=en">Compare themes</a> ·
   <a href="#documentation">Docs</a>
 </p>
 

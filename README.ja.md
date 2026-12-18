@@ -21,6 +21,7 @@
   <a href="#actions-を操作する">Actions</a> ·
   <a href="#ai-やスクリプトから使う">AI と JSON</a> ·
   <a href="#キー操作">キー操作</a> ·
+  <a href="https://anton-fuji.github.io/ghatop/themes.html?lang=ja">テーマ比較</a> ·
   <a href="#ドキュメント">ガイド</a>
 </p>
 

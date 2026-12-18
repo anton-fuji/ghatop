@@ -1,6 +1,6 @@
 # テーマギャラリー
 
-[English](themes.md) · [設定ガイド](configuration.ja.md) · [設定方法](#設定方法)
+[English](themes.md) · [設定ガイド](configuration.ja.md) · [設定方法](#設定方法) · [テーマを比較する](https://anton-fuji.github.io/ghatop/themes.html?lang=ja)
 
 **暗い背景**　[Tokyo Night](#tokyo-night) · [Iceberg](#iceberg) · [Mocha](#mocha) · [Evergreen](#evergreen) · [Ember](#ember) · [Midnight](#midnight)
 
@@ -8,7 +8,9 @@
 
 ![8テーマの背景色と追加・削除行の比較](../assets/themes/overview.ja.png)
 
-リポジトリをダウンロードして展開するか、クローンします。ブラウザで `docs/themes.html` を開き、テーマを選ぶと、差分・PR 一覧・依存図を左右で比較できます。気に入った配色の **YAML** を保存し、[設定方法](#設定方法)に進みます。
+[比較デモ](https://anton-fuji.github.io/ghatop/themes.html?lang=ja)でテーマを選ぶと、差分・PR 一覧・依存図を左右で比較できます。気に入った配色の **YAML** を保存し、[設定方法](#設定方法)に進みます。
+
+オフラインで使う場合は、リポジトリを取得してブラウザで `docs/themes.html` を開きます。
 
 各テーマは True Color で本文、選択行の CI 状態、差分の文字が背景に対して [4.5:1](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html) 以上になるよう調整しています。256 色端末では近い色に置き換わるため、見え方が変わります。
 

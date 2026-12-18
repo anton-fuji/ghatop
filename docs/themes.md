@@ -1,6 +1,6 @@
 # Theme gallery
 
-[日本語](themes.ja.md) · [Configuration](configuration.md) · [Setup](#setup)
+[日本語](themes.ja.md) · [Configuration](configuration.md) · [Setup](#setup) · [Compare themes online](https://anton-fuji.github.io/ghatop/themes.html?lang=en)
 
 **Dark**　[Tokyo Night](#tokyo-night) · [Iceberg](#iceberg) · [Mocha](#mocha) · [Evergreen](#evergreen) · [Ember](#ember) · [Midnight](#midnight)
 
@@ -8,7 +8,9 @@
 
 ![Backgrounds, additions, and deletions across all eight themes](../assets/themes/overview.png)
 
-Clone the repository or download and extract its ZIP archive. Open `docs/themes.html` in your browser. Select a theme to compare diffs, PR lists, and dependency graphs side by side. Download the **YAML** for your preferred theme and follow the [setup instructions](#setup).
+[Open the demo](https://anton-fuji.github.io/ghatop/themes.html?lang=en) to compare diffs, PR lists, and dependency graphs side by side. Download the **YAML** for your preferred theme and follow the [setup instructions](#setup).
+
+To use the demo offline, clone the repository and open `docs/themes.html` in your browser.
 
 In True Color, these themes target [4.5:1 contrast](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html) for body text, selected CI statuses, and diff text. Terminals with 256 colors approximate the palette, so contrast can vary.
 
