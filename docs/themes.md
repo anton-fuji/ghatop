@@ -6,6 +6,10 @@
 
 **Light**　[Paper](#paper) · [Glacier](#glacier)
 
+![Backgrounds, additions, and deletions across all seven themes](../assets/themes/overview.png)
+
+Clone the repository or download and extract its ZIP archive. Open `docs/themes.html` in your browser. Select a theme to compare diffs, PR lists, and dependency graphs side by side. Download the **YAML** for your preferred theme and follow the [setup instructions](#setup).
+
 ## Tokyo Night
 
 [tokyo-night.yaml](../examples/themes/tokyo-night.yaml) · Blue headings on navy. Markers and backgrounds distinguish changes while the code keeps its usual text color.

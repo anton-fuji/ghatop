@@ -6,6 +6,10 @@
 
 **明るい背景**　[Paper](#paper) · [Glacier](#glacier)
 
+![7テーマの背景色と追加・削除行の比較](../assets/themes/overview.ja.png)
+
+リポジトリをダウンロードして展開するか、クローンします。ブラウザで `docs/themes.html` を開き、テーマを選ぶと、差分・PR 一覧・依存図を左右で比較できます。気に入った配色の **YAML** を保存し、[設定方法](#設定方法)に進みます。
+
 ## Tokyo Night
 
 [tokyo-night.yaml](../examples/themes/tokyo-night.yaml) · 青紫の背景に水色の見出し。追加・削除は背景と記号で区別します。
