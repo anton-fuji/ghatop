@@ -76,7 +76,7 @@ func TestCLIOriginAndRefreshDefaults(t *testing.T) {
 		refresh time.Duration
 	}{
 		{nil, "owner/example", "all", 30 * time.Second},
-		{[]string{"--theme", "dark", "--lang", "ja"}, "owner/example", "all", 30 * time.Second},
+		{[]string{"--mouse=false", "--lang", "ja"}, "owner/example", "all", 30 * time.Second},
 		{[]string{"--scope", "requested"}, "owner/example", "requested", 30 * time.Second},
 		{[]string{"--repo", "other/explicit", "--refresh", "9s"}, "other/explicit", "all", 9 * time.Second},
 		{[]string{"github"}, "owner/example", "requested", 30 * time.Second},

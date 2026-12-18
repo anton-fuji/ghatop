@@ -48,13 +48,25 @@ func TestLanguagePrecedence(t *testing.T) {
 		if err != nil || opts.View.Locale != "en" || len(opts.View.Details) != 2 || opts.View.Details[0] != "author" {
 			t.Fatalf("%v: config view %+v %v", args, opts.View, err)
 		}
-		opts, err = parseArgs(append(args, "--lang", "ja", "--theme", "dark"))
-		if err != nil || opts.View.Locale != "ja" || opts.Theme != "dark" {
+		opts, err = parseArgs(append(args, "--lang", "ja"))
+		if err != nil || opts.View.Locale != "ja" {
 			t.Fatalf("%v: override view %+v %v", args, opts.View, err)
 		}
 	}
 	if !strings.Contains(report(t), "diagnostics") || !strings.Contains(report(t, "--lang", "ja"), "環境診断") {
 		t.Fatal("doctor did not honor config and --lang")
+	}
+}
+
+func TestThemeFlagsRemoved(t *testing.T) {
+	doctorEnvironment(t)
+	if strings.Contains(usage, "--theme") {
+		t.Fatal("help still advertises theme flags")
+	}
+	for _, arg := range []string{"--theme=dark", "--theme-file=theme.yaml"} {
+		if _, err := parseArgs([]string{"--repo", "owner/repo", arg}); err == nil || !strings.Contains(err.Error(), "flag provided but not defined") {
+			t.Errorf("%s: expected an unknown flag error, got %v", arg, err)
+		}
 	}
 }
 
@@ -75,7 +87,7 @@ func TestBareFlagsOutsideGit(t *testing.T) {
 	dir := doctorEnvironment(t)
 	doctorFake(t, dir, "git", "echo 'fatal: not a git repository' >&2; exit 128")
 	for lang, want := range map[string]string{"ja": "Gitリポジトリではありません", "en": "no Git repository found"} {
-		err := run([]string{"--lang", lang, "--theme", "dark", "--mouse=false"})
+		err := run([]string{"--lang", lang, "--mouse=false"})
 		if err == nil || !strings.Contains(strings.ToLower(err.Error()), strings.ToLower(want)) || !strings.Contains(err.Error(), "--repo OWNER/REPO") || strings.Contains(err.Error(), "demo") || strings.Contains(err.Error(), "デモ") {
 			t.Errorf("outside Git (%s): %v", lang, err)
 		}

@@ -80,5 +80,5 @@ Save the file to reload the theme. If the colors differ from the preview, check 
 Run this command from the repository root and press `3` to open the diff.
 
 ```sh
-go run -tags demo ./cmd/ghatop demo --theme-file examples/themes/mocha.yaml --lang en
+go run -tags demo ./cmd/ghatop demo --lang en
 ```

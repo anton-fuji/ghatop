@@ -6,7 +6,14 @@
 
 [8 種類のテーマを見比べて YAML を選ぶ](themes.ja.md)
 
-既定の `terminal` は端末の配色と透過設定を引き継ぎます。暗い背景なら `ghatop --theme aurora`、明るい背景なら `ghatop --theme light` で、背景を保ったまま文字や罫線の色を変えられます。背景も固定する場合は `ghatop --theme dark` を使います。
+`config.yaml` の `theme.base` に組み込みテーマを指定します。保存したら `ghatop` だけで起動できます。
+
+```yaml
+theme:
+  base: tokyo-night
+```
+
+既定の `terminal` は端末の配色と透過設定を引き継ぎます。`aurora` と `light` は端末の背景を保ちます。`dark` と `tokyo-night` は背景色も指定します。
 
 Actions とジョブの一覧では、選択行の左端に `▌` が付き、行全体に背景色が付きます。色を変えるには `theme.colors.selection_background` を指定します。`default` にすると選択行も端末の背景を引き継ぎます。テーマを保存するには、[配色リファレンス](#配色リファレンス) の `theme.base` にテーマ名を指定します。
 
@@ -82,7 +89,7 @@ theme:
 
 ### 色を名前で使い回す
 
-`ghatop --theme tokyo-night` で配色を試せます。以下の例では `rose` を変えると、CI の失敗と削除記号が一緒に変わります。
+`tokyo-night` を使った以下の例では `rose` を変えると、CI の失敗と削除記号が一緒に変わります。
 
 ```yaml
 theme:
@@ -107,7 +114,6 @@ PR の差分とログ比較の両方で、記号・本文・行背景を別々�
 起動中に配色を変更すると、約1秒で画面に反映されます。設定に誤りがある場合は直前の配色を保ち、修正後に読み込み直します。`mouse`、`lang`、`details` を変更した場合は ghatop を再起動してください。
 
 - 単体の配色ファイルでは `base`、`palette`、`colors` を最上位に置きます。`theme.file` に相対パスを書く場合の基準は `config.yaml` のあるディレクトリです。両方に同じ項目があれば `config.yaml` の設定が優先されます。
-- `--theme-file ./theme.yaml` を指定すると、その起動に限り指定した配色ファイルを使います。`--theme` でベーステーマを上書きできます。
 - 値には `default`、`cyan` や `bright-red` などの ANSI 色名、`0`〜`255` の番号、引用符で囲んだ16進色を指定できます。端末が True Color に対応していない場合は、最も近い256色パレットの色を使います。
 
 ### 設定できる色

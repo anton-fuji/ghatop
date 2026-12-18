@@ -6,7 +6,14 @@
 
 [Compare eight themes and pick a YAML file](themes.md)
 
-The default `terminal` theme inherits your terminal colors and transparency. Try `ghatop --theme aurora` on a dark background or `ghatop --theme light` on a light one. Both preserve your background. Use `ghatop --theme dark` for a fixed dark background.
+Set `theme.base` in `config.yaml` to choose a built-in theme. Save the file and run `ghatop`.
+
+```yaml
+theme:
+  base: tokyo-night
+```
+
+The default `terminal` theme inherits your terminal colors and transparency. Use `aurora` or `light` to keep your terminal background. Both `dark` and `tokyo-night` set a background color.
 
 In Actions and Jobs, `▌` marks the selected row, which is highlighted across its full width. Set `theme.colors.selection_background` to customize the highlight or use `default` to inherit the terminal background. Save your theme with `theme.base` as shown in the [theme reference](#theme-reference).
 
@@ -82,7 +89,7 @@ This example assumes a dark background. In the selected row, `selection_foregrou
 
 ### Reuse colors by name
 
-Try `ghatop --theme tokyo-night`. In this example, editing `rose` changes both the CI failure color and the deletion marker.
+In this example, editing `rose` changes both the CI failure color and the deletion marker.
 
 ```yaml
 theme:
@@ -107,7 +114,6 @@ Set markers, text and row backgrounds independently in both PR diffs and log com
 Color changes appear within about a second. Invalid edits leave the last working colors in place until you fix the file. Restart ghatop after changing `mouse`, `lang` or `details`.
 
 - A standalone theme uses top-level `base`, `palette` and `colors`. Reference it with `theme.file` in `config.yaml`. Relative paths start in the directory containing `config.yaml`, and inline settings override the referenced file.
-- `--theme-file ./theme.yaml` uses the standalone file for that invocation and skips the configured theme. `--theme` overrides the base theme.
 - Config values accept `default`, ANSI names such as `cyan` and `bright-red`, indices `0`–`255`, and quoted hex colors. Hex colors fall back to the nearest indexed color when truecolor is unavailable.
 
 ### Color roles

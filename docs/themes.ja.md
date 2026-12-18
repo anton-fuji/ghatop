@@ -80,5 +80,5 @@ theme:
 リポジトリのルートで次のコマンドを実行し、`3` で差分を開きます。
 
 ```sh
-go run -tags demo ./cmd/ghatop demo --theme-file examples/themes/mocha.yaml --lang ja
+go run -tags demo ./cmd/ghatop demo --lang ja
 ```
