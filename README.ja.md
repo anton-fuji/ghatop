@@ -21,6 +21,7 @@
   <a href="#actions-を操作する">Actions</a> ·
   <a href="#ai-やスクリプトから使う">AI と JSON</a> ·
   <a href="#キー操作">キー操作</a> ·
+  <a href="https://anton-fuji.github.io/ghatop/themes.html?lang=ja">テーマ比較</a> ·
   <a href="#ドキュメント">ガイド</a>
 </p>
 
@@ -140,6 +141,7 @@ ghatop failures --json
 | [キー設定](docs/configuration.ja.md#キーバインド) | Vim モードとキーの割り当て |
 | [CLI](docs/cli.ja.md) | 実行一覧の JSON 出力、失敗ログ、jq・fzf・less との連携 |
 | [設定](docs/configuration.ja.md) | 言語、配色、PR の概要に表示する項目 |
+| [テーマギャラリー](docs/themes.ja.md) | 8 種類のプレビューと YAML 設定例 |
 | [開発](docs/development.ja.md) | テスト、ベンチマーク、ディレクトリ構成 |
 
 ## 開発に参加する

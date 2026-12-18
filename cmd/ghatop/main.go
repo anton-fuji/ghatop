@@ -42,7 +42,7 @@ GitHub CI: --agent SESSION|auto OR --agent-command EXE [--watch-ci 30s]
 
 Display:   --lang ja|en (default: config.yaml, then system locale)
            --mouse=false or --mouse=true (overrides config.yaml)
-           --theme terminal|dark|aurora|light [--theme-file FILE]
+           --theme terminal|dark|aurora|light|tokyo-night [--theme-file FILE]
 Config:    $XDG_CONFIG_HOME/ghatop/config.yaml or ~/.config/ghatop/config.yaml
 
 Actions:   Enter jobs/log · a manage · / filter · Esc back
@@ -167,7 +167,7 @@ func parseArgs(args []string) (reviewui.Options, error) {
 	flags.SetOutput(io.Discard)
 	mouse := flags.Bool("mouse", true, "enable mouse controls")
 	flags.StringVar(&opts.View.Locale, "lang", opts.View.Locale, "display language")
-	flags.StringVar(&opts.Theme, "theme", "", "color theme (terminal, dark, aurora, light)")
+	flags.StringVar(&opts.Theme, "theme", "", "color theme (terminal, dark, aurora, light, tokyo-night)")
 	flags.StringVar(&opts.ThemeFile, "theme-file", "", "load color overrides from a YAML file")
 	var repo string
 	scope := "all"

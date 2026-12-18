@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.1.4
+
+### Added
+
+- Use `--theme tokyo-night` or choose from eight [theme examples](https://anton-fuji.github.io/ghatop/themes.html), including Iceberg.
+- Define named colors in `theme.palette` and reuse them in `theme.colors`. Customize markers, text, backgrounds, line numbers, and hunk headers in PR diffs and log comparisons.
+
+### Changed
+
+- Improve the contrast of selected CI failures in Tokyo Night and Mocha.
+
 ## v0.1.3
 
 ### Changed

@@ -21,6 +21,7 @@
   <a href="#manage-actions">Actions</a> ·
   <a href="#use-with-agents-and-scripts">AI &amp; JSON</a> ·
   <a href="#keys">Keys</a> ·
+  <a href="https://anton-fuji.github.io/ghatop/themes.html?lang=en">Compare themes</a> ·
   <a href="#documentation">Docs</a>
 </p>
 
@@ -140,6 +141,7 @@ Try the [Codex](examples/agents/codex.md) and [Claude Code](examples/agents/clau
 | [Keybindings](docs/configuration.md#keybindings) | Vim counts and custom keys |
 | [CLI](docs/cli.md) | Run JSON, failed logs and pipes with jq, fzf and less |
 | [Configuration](docs/configuration.md) | Language, themes and PR overview fields |
+| [Theme gallery](docs/themes.md) | Eight previews and ready-to-use YAML files |
 | [Development](docs/development.md) | Tests, benchmarks and project layout |
 
 ## Contributing

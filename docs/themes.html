@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ghatop / themes</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    background: #101115;
+    color: #edeef4;
+    margin: auto;
+    max-width: 1100px;
+    padding: 22px;
+    font: 15px system-ui;
+  }
+  header, nav, .controls, .card, footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  header, .controls, footer, nav { flex-wrap: wrap; }
+  header { margin-bottom: 20px; }
+  h1 { font: 600 21px Menlo, monospace; margin: 0; }
+  h1 span, small { color: #aaaeba; }
+  button, select, a {
+    color: inherit;
+    background: #22242b;
+    border: 1px solid #393b44;
+    padding: 7px 14px;
+    border-radius: 7px;
+    cursor: pointer;
+    text-decoration: none;
+    font: 500 14px system-ui;
+  }
+  button:hover, a:hover, select:hover { border-color: #aaa; }
+  button[aria-pressed=true] { background: #e0e8ff; color: #171827; }
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .card { padding: 16px; border-radius: 10px; border: 1px solid #ffffff1a; }
+  .card { text-align: left; gap: 16px; }
+  .card:hover, .card:focus-visible { outline: 2px solid #91baff; }
+  b { font: 700 17px system-ui; letter-spacing: -.4px; }
+  i { display: inline-block; width: 17px; height: 7px; margin: 10px 2px 0 0; border-radius: 2px; }
+  .sample { width: 59%; }
+  code { display: block; padding-left: 10px; font: 14px/1.8 Menlo, monospace; white-space: pre; }
+  aside { grid-column: 1 / -1; color: #c2c6d1; font-size: 13px; }
+  aside strong { color: white; margin-right: 12px; }
+  img { width: 100%; display: block; margin: 14px auto; border-radius: 6px; }
+  footer { margin: 18px 0; }
+  [hidden] { display: none; }
+  @media (max-width: 780px) {
+    .grid { grid-template-columns: 1fr; }
+    body { padding: 12px; }
+    h1 { font-size: 17px; }
+    button, a { padding: 6px 9px; }
+    .card { padding: 12px; gap: 6px; }
+    code { font-size: 12px; }
+    b { font-size: 15px; }
+  }
+  @media (max-width: 340px) {
+    .card { flex-wrap: wrap; }
+    .sample { width: 100%; }
+  }
+</style>
+<header>
+  <h1>ghatop <span>/ themes</span></h1>
+  <nav><button id="overview"></button><button id="compare"></button></nav>
+</header>
+<main>
+  <div class="grid" id="gallery"><aside></aside></div>
+  <div id="comparison" hidden>
+    <div class="grid">
+      <section><div class="controls"><select></select><a download>↓ YAML</a></div><img></section>
+      <section><div class="controls"><select></select><a download>↓ YAML</a></div><img></section>
+    </div>
+    <footer><nav></nav><small></small></footer>
+  </div>
+</main>
+<script>
+  const themes = [
+    { name: "Tokyo Night", slug: "tokyo-night", bg: "#1a1b26", fg: "#c0caf5",
+      accent: "#7aa2f7", failure: "#f78698", success: "#73daca", pending: "#e0af68",
+      removed: "#442d3b", added: "#203b36", code: "#c0caf5" },
+    { name: "Iceberg", slug: "iceberg", bg: "#161821", fg: "#c6c8d1",
+      accent: "#9eb7d9", failure: "#ec9795", success: "#b4be82", pending: "#e2a478",
+      removed: "#462e39", added: "#30392f" },
+    { name: "Mocha", slug: "mocha", bg: "#1e1e2e", fg: "#cdd6f4",
+      accent: "#cba6f7", failure: "#f38ba8", success: "#a6e3a1", pending: "#fab387",
+      removed: "#482d42", added: "#263f3d" },
+    { name: "Evergreen", slug: "evergreen", bg: "#081513", fg: "#d4eee2",
+      accent: "#59e6c2", failure: "#ff956f", success: "#97ef93", pending: "#ffcd75",
+      removed: "#422a24", added: "#123827" },
+    { name: "Ember", slug: "ember", bg: "#211b18", fg: "#fce9cc",
+      accent: "#ffb454", failure: "#ff8e85", success: "#b7da89", pending: "#ffd080",
+      removed: "#4a2825", added: "#293c28" },
+    { name: "Midnight", slug: "midnight", bg: "#08090d", fg: "#e8ebf5",
+      accent: "#f0f3ff", failure: "#ff799b", success: "#69d7ff", pending: "#ffd279",
+      removed: "#421a2f", added: "#0a3144" },
+    { name: "Paper", slug: "paper", bg: "#faf8f3", fg: "#212934",
+      accent: "#174f96", failure: "#ad2e39", success: "#116847", pending: "#884912",
+      removed: "#fbe0db", added: "#d9f0df" },
+    { name: "Glacier", slug: "glacier", bg: "#ecf5fc", fg: "#112a47",
+      accent: "#1457a5", failure: "#9f2146", success: "#00625a", pending: "#815100",
+      removed: "#fcdde8", added: "#c3ede6" },
+  ];
+  const lang = new URLSearchParams(location.search).get("lang") || navigator.language;
+  const ja = lang.startsWith("ja");
+  document.documentElement.lang = ja ? "ja" : "en";
+  const views = [
+    { label: ja ? "差分" : "Diff", suffix: "", extension: "png" },
+    { label: ja ? "PR 一覧" : "Pull requests", suffix: "-list", extension: "webp" },
+    { label: ja ? "依存図" : "Dependencies", suffix: "-graph", extension: "webp" },
+  ];
+  const pair = [0, 1];
+  let view = views[0];
+  const gallery = document.querySelector("#gallery");
+  const comparison = document.querySelector("#comparison");
+  const overview = document.querySelector("#overview");
+  const compare = document.querySelector("#compare");
+  const panels = comparison.querySelectorAll("section");
+
+  function update() {
+    panels.forEach((panel, side) => {
+      const theme = themes[pair[side]];
+      panel.querySelector("select").selectedIndex = pair[side];
+      const link = panel.querySelector("a");
+      link.href = "../examples/themes/" + theme.slug + ".yaml";
+      link.setAttribute("aria-label", theme.name + " YAML");
+      const image = panel.querySelector("img");
+      image.alt = theme.name + " / " + view.label;
+      image.src = "../assets/themes/" + theme.slug + view.suffix + (ja ? ".ja." : ".") + view.extension;
+    });
+    comparison.querySelectorAll("button").forEach((button, index) => {
+      button.setAttribute("aria-pressed", views[index] === view);
+    });
+  }
+
+  function showComparison(active) {
+    gallery.hidden = active;
+    comparison.hidden = !active;
+    overview.setAttribute("aria-pressed", !active);
+    compare.setAttribute("aria-pressed", active);
+    if (active) update();
+  }
+
+  overview.textContent = ja ? "一覧" : "All themes";
+  compare.textContent = ja ? "並べて比較" : "Compare";
+  overview.onclick = () => showComparison(false);
+  compare.onclick = () => showComparison(true);
+  const hint = gallery.querySelector("aside");
+  hint.innerHTML = ja
+    ? "<strong>テーマを選んで比較</strong>2つの実画面を並べて、YAML を保存できます。"
+    : "<strong>Pick a theme to compare</strong>Compare two previews and download the YAML files.";
+
+  themes.forEach((theme, index) => {
+    const card = document.createElement("button");
+    card.className = "card";
+    card.style.background = theme.bg;
+    card.style.color = theme.fg;
+    const colors = [theme.accent, theme.failure, theme.success, theme.pending];
+    card.innerHTML = `
+      <span><b>${theme.name}</b><br>${colors.map(color => `<i style="background:${color}"></i>`).join("")}</span>
+      <span class="sample" aria-hidden="true">
+        <code style="background:${theme.removed};color:${theme.code || theme.failure}">−  return Pending</code>
+        <code style="background:${theme.added};color:${theme.code || theme.success}">+  return All</code>
+      </span>`;
+    card.onclick = () => {
+      if (pair[0] === index) pair.reverse();
+      pair[1] = index;
+      showComparison(true);
+      compare.focus();
+      window.scrollTo(0, 0);
+    };
+    hint.before(card);
+  });
+
+  panels.forEach((panel, side) => {
+    const select = panel.querySelector("select");
+    select.setAttribute("aria-label", (ja ? "テーマ " : "Theme ") + (side + 1));
+    themes.forEach(theme => select.add(new Option(theme.name, theme.slug)));
+    select.onchange = () => {
+      pair[side] = select.selectedIndex;
+      update();
+    };
+  });
+
+  views.forEach(item => {
+    const button = document.createElement("button");
+    button.textContent = item.label;
+    button.onclick = () => {
+      view = item;
+      update();
+    };
+    comparison.querySelector("nav").append(button);
+  });
+
+  comparison.querySelector("small").textContent = ja
+    ? "← → で2つ目のテーマを変更"
+    : "Use ← and → to change the second theme";
+  window.onkeydown = event => {
+    if (comparison.hidden || event.target.tagName === "SELECT") return;
+    if (event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    const step = event.key === "ArrowRight" ? 1 : -1;
+    pair[1] = (pair[1] + step + themes.length) % themes.length;
+    update();
+  };
+  showComparison(false);
+</script>
+</html>

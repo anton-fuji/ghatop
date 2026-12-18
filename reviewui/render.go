@@ -41,6 +41,20 @@ const (
 	selectionMarker
 	selectionBranch
 	keyHintFG
+	diffAddedBG
+	diffRemovedBG
+	diffAddedText
+	diffRemovedText
+	diffHunkFG
+	diffHunkBG
+	diffLineNumber
+	diffSeparator
+	diffContextFG
+	logAddedBG
+	logRemovedBG
+	logHunkBG
+	logAddedText
+	logRemovedText
 )
 
 func style(fg, bg int, bold bool) screen.Style { return screen.Style{FG: fg, BG: bg, Bold: bold} }
