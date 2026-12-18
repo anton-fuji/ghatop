@@ -4,6 +4,8 @@
 
 ## Language and appearance
 
+[Compare seven themes and pick a YAML file](themes.md)
+
 The default `terminal` theme inherits your terminal colors and transparency. Try `ghatop --theme aurora` on a dark background or `ghatop --theme light` on a light one. Both preserve your background. Use `ghatop --theme dark` for a fixed dark background.
 
 In Actions and Jobs, `▌` marks the selected row, which is highlighted across its full width. Set `theme.colors.selection_background` to customize the highlight or use `default` to inherit the terminal background. Save your theme with `theme.base` as shown in the [theme reference](#theme-reference).

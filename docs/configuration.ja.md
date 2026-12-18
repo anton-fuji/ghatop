@@ -4,6 +4,8 @@
 
 ## 配色と表示設定
 
+[7 種類のテーマを見比べて YAML を選ぶ](themes.ja.md)
+
 既定の `terminal` は端末の配色と透過設定を引き継ぎます。暗い背景なら `ghatop --theme aurora`、明るい背景なら `ghatop --theme light` で、背景を保ったまま文字や罫線の色を変えられます。背景も固定する場合は `ghatop --theme dark` を使います。
 
 Actions とジョブの一覧では、選択行の左端に `▌` が付き、行全体に背景色が付きます。色を変えるには `theme.colors.selection_background` を指定します。`default` にすると選択行も端末の背景を引き継ぎます。テーマを保存するには、[配色リファレンス](#配色リファレンス) の `theme.base` にテーマ名を指定します。

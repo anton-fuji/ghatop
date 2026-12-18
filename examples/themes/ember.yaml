@@ -1,0 +1,46 @@
+base: dark
+palette:
+  background: "#211b18"
+  panel_background: "#302620"
+  selection_background: "#573c27"
+  foreground: "#fce9cc"
+  muted: "#d1b99b"
+  border: "#846955"
+  accent: "#ffb454"
+  branch: "#f59576"
+  success: "#b7da89"
+  failure: "#ff8e85"
+  pending: "#ffd080"
+  diff_added_background: "#293c28"
+  diff_removed_background: "#4a2825"
+  diff_hunk_background: "#45301c"
+colors:
+  background: $background
+  panel_background: $panel_background
+  selection_background: $selection_background
+  foreground: $foreground
+  muted: $muted
+  border: $border
+  accent: $accent
+  branch: $branch
+  success: $success
+  failure: $failure
+  pending: $pending
+  diff_added_background: $diff_added_background
+  diff_removed_background: $diff_removed_background
+  diff_hunk_background: $diff_hunk_background
+  active_background: $selection_background
+  popup_background: $panel_background
+  active_tab_background: $selection_background
+  active_tab_foreground: $accent
+  selection_marker: $accent
+  selection_foreground: $foreground
+  key_hint: $accent
+  dependency_line: $muted
+  diff_added: $success
+  diff_removed: $failure
+  diff_added_text: $success
+  diff_removed_text: $failure
+  diff_hunk: $accent
+  diff_line_number: $muted
+  diff_separator: $border
