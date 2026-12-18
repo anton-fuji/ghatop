@@ -4,7 +4,7 @@
 
 ## Language and appearance
 
-[Compare seven themes and pick a YAML file](themes.md)
+[Compare eight themes and pick a YAML file](themes.md)
 
 The default `terminal` theme inherits your terminal colors and transparency. Try `ghatop --theme aurora` on a dark background or `ghatop --theme light` on a light one. Both preserve your background. Use `ghatop --theme dark` for a fixed dark background.
 

@@ -2,19 +2,27 @@
 
 [English](themes.md) · [設定ガイド](configuration.ja.md) · [設定方法](#設定方法)
 
-**暗い背景**　[Tokyo Night](#tokyo-night) · [Mocha](#mocha) · [Evergreen](#evergreen) · [Ember](#ember) · [Midnight](#midnight)
+**暗い背景**　[Tokyo Night](#tokyo-night) · [Iceberg](#iceberg) · [Mocha](#mocha) · [Evergreen](#evergreen) · [Ember](#ember) · [Midnight](#midnight)
 
 **明るい背景**　[Paper](#paper) · [Glacier](#glacier)
 
-![7テーマの背景色と追加・削除行の比較](../assets/themes/overview.ja.png)
+![8テーマの背景色と追加・削除行の比較](../assets/themes/overview.ja.png)
 
 リポジトリをダウンロードして展開するか、クローンします。ブラウザで `docs/themes.html` を開き、テーマを選ぶと、差分・PR 一覧・依存図を左右で比較できます。気に入った配色の **YAML** を保存し、[設定方法](#設定方法)に進みます。
+
+各テーマは True Color で本文、選択行の CI 状態、差分の文字が背景に対して [4.5:1](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html) 以上になるよう調整しています。256 色端末では近い色に置き換わるため、見え方が変わります。
 
 ## Tokyo Night
 
 [tokyo-night.yaml](../examples/themes/tokyo-night.yaml) · 青紫の背景に水色の見出し。追加・削除は背景と記号で区別します。
 
 ![Tokyo Night で表示した PR の差分](../assets/themes/tokyo-night.ja.png)
+
+## Iceberg
+
+[iceberg.yaml](../examples/themes/iceberg.yaml) · [Iceberg](https://cocopon.github.io/iceberg.vim/) を参考にした濃紺のテーマです。追加行は黄緑、削除行はサーモン色で示します。
+
+![Iceberg で表示した PR の差分](../assets/themes/iceberg.ja.png)
 
 ## Mocha
 

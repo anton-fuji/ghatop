@@ -15,8 +15,8 @@ var themePresets = map[string]map[int]uint32{
 	"tokyo-night": {
 		base: 0x1a1b26, chrome: 0x24283b, active: 0x292e42, popupBG: 0x1f2335,
 		ink: 0xc0caf5, muted: 0xa9b1d6, rule: 0x565f89, wire: 0x737aa2,
-		link: 0x7aa2f7, branchFG: 0xbb9af7, green: 0x9ece6a, red: 0xf7768e, yellow: 0xe0af68,
-		runSelectionBG: 0x364a74, selectionBG: 0x364a74, tabBG: 0x364a74,
+		link: 0x7aa2f7, branchFG: 0xbb9cf7, green: 0x9ece6a, red: 0xf78698, yellow: 0xe0af68,
+		runSelectionBG: 0x303750, selectionBG: 0x303750, tabBG: 0x303750,
 		diffAddedBG: 0x203b36, diffRemovedBG: 0x442d3b, diffHunkBG: 0x242f48,
 		diffHunkFG: 0x7dcfff,
 	},

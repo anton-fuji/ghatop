@@ -2,17 +2,20 @@ base: tokyo-night
 palette:
   blue: "#7aa2f7"
   sky: "#7dcfff"
-  violet: "#bb9af7"
+  violet: "#bb9cf7"
   mint: "#73daca"
-  rose: "#f7768e"
+  rose: "#f78698"
   text: "#c0caf5"
+  selected: "#303750"
   surface: "#24283b"
 colors:
   foreground: $text
   accent: $blue
   branch: $violet
   key_hint: $sky
-  selection_background: "#364a74"
+  selection_background: $selected
+  active_tab_background: $selected
+  active_background: $selected
   selection_marker: $sky
   selection_foreground: $text
   active_tab_foreground: $sky

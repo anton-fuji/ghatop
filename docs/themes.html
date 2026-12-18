@@ -36,15 +36,15 @@
   button:hover, a:hover, select:hover { border-color: #aaa; }
   button[aria-pressed=true] { background: #e0e8ff; color: #171827; }
   .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-  .card, aside { padding: 16px; border-radius: 10px; border: 1px solid #ffffff1a; }
+  .card { padding: 16px; border-radius: 10px; border: 1px solid #ffffff1a; }
   .card { text-align: left; gap: 16px; }
   .card:hover, .card:focus-visible { outline: 2px solid #91baff; }
   b { font: 700 17px system-ui; letter-spacing: -.4px; }
   i { display: inline-block; width: 17px; height: 7px; margin: 10px 2px 0 0; border-radius: 2px; }
   .sample { width: 59%; }
   code { display: block; padding-left: 10px; font: 14px/1.8 Menlo, monospace; white-space: pre; }
-  aside { display: grid; align-content: center; gap: 5px; color: #c2c6d1; font-size: 13px; }
-  aside strong { color: white; font-size: 15px; }
+  aside { grid-column: 1 / -1; color: #c2c6d1; font-size: 13px; }
+  aside strong { color: white; margin-right: 12px; }
   img { width: 100%; display: block; margin: 14px auto; border-radius: 6px; }
   footer { margin: 18px 0; }
   [hidden] { display: none; }
@@ -79,8 +79,11 @@
 <script>
   const themes = [
     { name: "Tokyo Night", slug: "tokyo-night", bg: "#1a1b26", fg: "#c0caf5",
-      accent: "#7aa2f7", failure: "#f7768e", success: "#73daca", pending: "#e0af68",
+      accent: "#7aa2f7", failure: "#f78698", success: "#73daca", pending: "#e0af68",
       removed: "#442d3b", added: "#203b36", code: "#c0caf5" },
+    { name: "Iceberg", slug: "iceberg", bg: "#161821", fg: "#c6c8d1",
+      accent: "#9eb7d9", failure: "#ec9795", success: "#b4be82", pending: "#e2a478",
+      removed: "#462e39", added: "#30392f" },
     { name: "Mocha", slug: "mocha", bg: "#1e1e2e", fg: "#cdd6f4",
       accent: "#cba6f7", failure: "#f38ba8", success: "#a6e3a1", pending: "#fab387",
       removed: "#482d42", added: "#263f3d" },
@@ -108,7 +111,7 @@
     { label: ja ? "PR 一覧" : "Pull requests", suffix: "-list", extension: "webp" },
     { label: ja ? "依存図" : "Dependencies", suffix: "-graph", extension: "webp" },
   ];
-  const pair = [0, 2];
+  const pair = [0, 1];
   let view = views[0];
   const gallery = document.querySelector("#gallery");
   const comparison = document.querySelector("#comparison");

@@ -4,7 +4,7 @@
 
 ## 配色と表示設定
 
-[7 種類のテーマを見比べて YAML を選ぶ](themes.ja.md)
+[8 種類のテーマを見比べて YAML を選ぶ](themes.ja.md)
 
 既定の `terminal` は端末の配色と透過設定を引き継ぎます。暗い背景なら `ghatop --theme aurora`、明るい背景なら `ghatop --theme light` で、背景を保ったまま文字や罫線の色を変えられます。背景も固定する場合は `ghatop --theme dark` を使います。
 

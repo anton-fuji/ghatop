@@ -140,7 +140,7 @@ Try the [Codex](examples/agents/codex.md) and [Claude Code](examples/agents/clau
 | [Keybindings](docs/configuration.md#keybindings) | Vim counts and custom keys |
 | [CLI](docs/cli.md) | Run JSON, failed logs and pipes with jq, fzf and less |
 | [Configuration](docs/configuration.md) | Language, themes and PR overview fields |
-| [Theme gallery](docs/themes.md) | Seven previews and ready-to-use YAML files |
+| [Theme gallery](docs/themes.md) | Eight previews and ready-to-use YAML files |
 | [Development](docs/development.md) | Tests, benchmarks and project layout |
 
 ## Contributing
