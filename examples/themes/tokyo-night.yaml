@@ -1,0 +1,34 @@
+base: tokyo-night
+palette:
+  blue: "#7aa2f7"
+  sky: "#7dcfff"
+  violet: "#bb9cf7"
+  mint: "#73daca"
+  rose: "#f78698"
+  text: "#c0caf5"
+  selected: "#303750"
+  surface: "#24283b"
+colors:
+  foreground: $text
+  accent: $blue
+  branch: $violet
+  key_hint: $sky
+  selection_background: $selected
+  active_tab_background: $selected
+  active_background: $selected
+  selection_marker: $sky
+  selection_foreground: $text
+  active_tab_foreground: $sky
+  success: $mint
+  failure: $rose
+  diff_added: $mint
+  diff_added_text: $text
+  diff_added_background: "#203b36"
+  diff_removed: $rose
+  diff_removed_text: $text
+  diff_removed_background: "#442d3b"
+  diff_hunk: $sky
+  diff_hunk_background: $surface
+  diff_line_number: "#9aa5ce"
+  diff_separator: "#565f89"
+  diff_context: $text

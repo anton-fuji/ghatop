@@ -31,7 +31,7 @@
             src = lib.fileset.toSource {
               root = ./.;
               fileset = lib.fileset.unions [
-                ./go.mod ./go.sum ./cmd ./internal ./review ./reviewui ./screen ./schemas
+                ./go.mod ./go.sum ./cmd ./internal ./review ./reviewui ./screen ./schemas ./examples/themes
               ];
             };
             vendorHash = "sha256-QE/EwVzMqUO24ZAl0WBibGx6x0kNo1AUTZtfnQvX50k=";

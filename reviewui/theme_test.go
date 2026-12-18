@@ -75,7 +75,7 @@ func TestTerminalPalette(t *testing.T) {
 }
 
 func TestThemeFileOverrides(t *testing.T) {
-	config, err := decodeTheme(strings.NewReader("base: dark\ncolors:\n  selection_background: 236\n  active_tab_foreground: default\n  diff_added: '#00ff00'\n"))
+	config, err := decodeTheme(strings.NewReader("base: dark\ncolors:\n  selection_background: 236\n  active_tab_foreground: default\n  diff_added: '#00ff00'\n"), themeSpec{})
 	if err != nil || config.Base != "dark" {
 		t.Fatalf("decode theme: %+v, %v", config, err)
 	}
@@ -111,7 +111,7 @@ func TestInvalidThemeFile(t *testing.T) {
 		"colors:\n  foreground: [bold, green]\n",
 		"colors: {}\n---\ncolors: {}\n",
 	} {
-		if _, err := decodeTheme(strings.NewReader(text)); err == nil {
+		if _, err := decodeTheme(strings.NewReader(text), themeSpec{}); err == nil {
 			t.Errorf("accepted invalid theme %q", text)
 		}
 	}
@@ -224,7 +224,7 @@ func TestRunSelectionPalette(t *testing.T) {
 	} {
 		t.Setenv("COLORFGBG", tc.colorFGBG)
 		var out bytes.Buffer
-		config, err := parseTheme(tc.theme, nil)
+		config, err := (themeSpec{Base: tc.theme}).resolve()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -271,7 +271,7 @@ func TestRunSelectionPalette(t *testing.T) {
 }
 
 func TestRunSelectionOverrides(t *testing.T) {
-	config, err := parseTheme("aurora", map[string]string{"branch": "magenta", "selection_background": "236"})
+	config, err := (themeSpec{Base: "aurora", Colors: map[string]string{"branch": "magenta", "selection_background": "236"}}).resolve()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -288,8 +288,8 @@ func TestRunSelectionOverrides(t *testing.T) {
 }
 
 func TestTransparentRunSelection(t *testing.T) {
-	for _, theme := range []string{"terminal", "light", "aurora", "dark"} {
-		config, err := parseTheme(theme, map[string]string{"selection_background": "default"})
+	for _, theme := range []string{"terminal", "light", "aurora", "dark", "tokyo-night"} {
+		config, err := (themeSpec{Base: theme, Colors: map[string]string{"selection_background": "default"}}).resolve()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -342,6 +342,77 @@ func TestConfiguredActionColors(t *testing.T) {
 	for _, want := range []string{"[0;1;36;48;5;236m▌", "[0;1;32;48;5;236m✓", "[0;1;37;48;5;236mBuild", "[0;1;35;48;5;236mmain", "[0;33mmain", "[0;1;94mEnter"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("missing %q", want)
+		}
+	}
+}
+
+func TestPaletteMergeAndStandalone(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.yaml")
+	theme := filepath.Join(dir, "night.yaml")
+	writeKeys(t, theme, `base: tokyo-night
+palette:
+  rose: "#ff3366"
+  ocean: 45
+colors:
+  failure: $rose
+  diff_removed: $rose
+  branch: $ocean
+`)
+	writeKeys(t, path, `theme:
+  file: night.yaml
+  palette:
+    rose: 201
+  colors:
+    key_hint: $ocean
+    branch: default
+`)
+	merged, err := loadConfiguredTheme(path, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for role, want := range map[int]int{red: 202, deletionFG: 202, keyHintFG: 46, branchFG: 0} {
+		if got, ok := merged.Colors[role]; !ok || got.ansi != want {
+			t.Errorf("role %d: got %+v, want %d", role, got, want)
+		}
+	}
+	standalone, err := loadConfiguredTheme(path, theme)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if standalone.Base != "tokyo-night" || standalone.Colors[red].rgb == nil || *standalone.Colors[red].rgb != (screen.RGB{R: 255, G: 51, B: 102}) || standalone.Colors[branchFG].ansi != 46 {
+		t.Fatalf("unexpected standalone theme: %+v", standalone)
+	}
+}
+
+func TestPaletteRejectsBadEdits(t *testing.T) {
+	for _, input := range []string{
+		"palette: {bad: '#abc'}",
+		"palette: {bad: '$loop'}",
+		"palette: {'bad name': blue}",
+		"colors: {accent: '$missing'}",
+	} {
+		if _, err := decodeTheme(strings.NewReader(input), themeSpec{}); err == nil {
+			t.Errorf("accepted %s", input)
+		}
+	}
+}
+
+func TestTokyoNightPatch(t *testing.T) {
+	var out strings.Builder
+	renderer, err := themeRenderer(&out, "tokyo-night", "xterm-256color", "truecolor", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	canvas := screen.New(50, 5, nil)
+	a := app{}
+	a.drawPatch(canvas, 0, 0, 50, 5, "@@ -1 +1 @@\n-old\n+new\n context")
+	if err := renderer.Draw(canvas); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"48;2;32;59;54", "48;2;68;45;59", "48;2;36;47;72", "48;2;26;27;38", "38;2;192;202;245"} {
+		if !strings.Contains(out.String(), want) {
+			t.Fatalf("missing %q in %q", want, out.String())
 		}
 	}
 }

@@ -4,7 +4,16 @@
 
 ## 配色と表示設定
 
-既定の `terminal` は端末の配色と透過設定を引き継ぎます。暗い背景なら `ghatop --theme aurora`、明るい背景なら `ghatop --theme light` で、背景を保ったまま文字や罫線の色を変えられます。背景も固定する場合は `ghatop --theme dark` を使います。
+[8 種類のテーマを見比べて YAML を選ぶ](themes.ja.md)
+
+`config.yaml` の `theme.base` に組み込みテーマを指定します。保存したら `ghatop` だけで起動できます。
+
+```yaml
+theme:
+  base: tokyo-night
+```
+
+既定の `terminal` は端末の配色と透過設定を引き継ぎます。`aurora` と `light` は端末の背景を保ちます。`dark` と `tokyo-night` は背景色も指定します。
 
 Actions とジョブの一覧では、選択行の左端に `▌` が付き、行全体に背景色が付きます。色を変えるには `theme.colors.selection_background` を指定します。`default` にすると選択行も端末の背景を引き継ぎます。テーマを保存するには、[配色リファレンス](#配色リファレンス) の `theme.base` にテーマ名を指定します。
 
@@ -78,12 +87,33 @@ theme:
 
 暗い背景向けの設定例です。選択中の行では、名前や所要時間に `selection_foreground`、左端の印に `selection_marker`、ブランチ名に `selection_branch` を使います。成功・失敗の記号には引き続き `success`・`failure` が適用されます。`key_hint` はフッターの操作キーの色です。
 
+### 色を名前で使い回す
+
+`tokyo-night` を使った以下の例では `rose` を変えると、CI の失敗と削除記号が一緒に変わります。
+
+```yaml
+theme:
+  base: tokyo-night
+  palette:
+    rose: "#ff7694"
+    ocean: "#7dcfff"
+  colors:
+    failure: $rose
+    diff_removed: $rose
+    diff_removed_background: "#402536"
+    diff_hunk: $ocean
+    key_hint: $ocean
+```
+
+`palette` には色の値を直接書き、`colors` から `$名前` で参照します。名前には英数字、`_`、`-` を使えます。大文字と小文字は区別します。`theme.file` と併用すると、`config.yaml` の同名の色が参照先のファイル内でも優先されます。[Tokyo Night の設定例](../examples/themes/tokyo-night.yaml) をコピーして試せます。
+
+PR の差分とログ比較の両方で、記号・本文・行背景を別々に指定できます。例えば追加行の背景だけを透過させるには `diff_added_background: default` を指定します。
+
 ### 配色ファイルの読み込み
 
 起動中に配色を変更すると、約1秒で画面に反映されます。設定に誤りがある場合は直前の配色を保ち、修正後に読み込み直します。`mouse`、`lang`、`details` を変更した場合は ghatop を再起動してください。
 
-- 単体の配色ファイルでは `base` と `colors` を最上位に置きます。`theme.file` に相対パスを書く場合の基準は `config.yaml` のあるディレクトリです。両方に同じ項目があれば `config.yaml` の設定が優先されます。
-- `--theme-file ./theme.yaml` を指定すると、その起動に限り指定した配色ファイルを使います。`--theme` でベーステーマを上書きできます。
+- 単体の配色ファイルでは `base`、`palette`、`colors` を最上位に置きます。`theme.file` に相対パスを書く場合の基準は `config.yaml` のあるディレクトリです。両方に同じ項目があれば `config.yaml` の設定が優先されます。
 - 値には `default`、`cyan` や `bright-red` などの ANSI 色名、`0`〜`255` の番号、引用符で囲んだ16進色を指定できます。端末が True Color に対応していない場合は、最も近い256色パレットの色を使います。
 
 ### 設定できる色
@@ -94,4 +124,8 @@ theme:
 | 背景 | `background`, `panel_background`, `popup_background`, `active_background` |
 | 選択行 | `selection_background`, `selection_foreground`, `selection_marker`, `selection_branch` |
 | 選択中のタブ | `active_tab_foreground`, `active_tab_background` |
-| CI・差分 | `success`, `failure`, `pending`, `dependency_line`, `diff_added`, `diff_removed` |
+| CI | `success`, `failure`, `pending`, `dependency_line` |
+| 追加記号・本文・背景 | `diff_added`, `diff_added_text`, `diff_added_background` |
+| 削除記号・本文・背景 | `diff_removed`, `diff_removed_text`, `diff_removed_background` |
+| 差分の見出し | `diff_hunk`, `diff_hunk_background` |
+| 行番号・区切り・変更のない行 | `diff_line_number`, `diff_separator`, `diff_context` |

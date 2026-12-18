@@ -132,19 +132,36 @@ func (a *app) drawLogRows(c *screen.Canvas, log review.JobLog, visible []logview
 	for i, row := range visible {
 		y := start + i
 		_, isError := slices.BinarySearch(view.Errors, row.Line)
-		bg := base
-		tone := muted
+		fg, bg, markerFG := ink, base, 0
+		tone, separator := muted, rule
+		if view.original != nil {
+			tone, separator = diffLineNumber, diffSeparator
+			line := log.Lines[row.Line]
+			switch {
+			case strings.HasPrefix(line, "+ "):
+				fg, bg, markerFG = logAddedText, logAddedBG, additionFG
+			case strings.HasPrefix(line, "- "):
+				fg, bg, markerFG = logRemovedText, logRemovedBG, deletionFG
+			case strings.HasPrefix(line, "@@"):
+				fg, bg = diffHunkFG, logHunkBG
+			default:
+				fg = diffContextFG
+			}
+		}
 		if isError {
 			tone = red
 		}
-		if view.Match == row.Line {
+		selected := view.Match == row.Line
+		if selected {
 			bg = selectionBG
 			c.Fill(2, y, width-4, 1, style(ink, bg, false))
 			c.Text(2, y, 1, "›", style(selectionMarker, bg, true))
+		} else if bg != base {
+			c.Fill(2, y, width-4, 1, style(fg, bg, false))
 		}
 		if row.First {
 			markerX := 2
-			if view.Match == row.Line {
+			if selected {
 				markerX++
 			}
 			if isError {
@@ -154,10 +171,10 @@ func (a *app) drawLogRows(c *screen.Canvas, log review.JobLog, visible []logview
 			}
 		}
 		if width >= 64 {
-			c.Text(textX-2, y, 1, "│", style(rule, bg, false))
+			c.Text(textX-2, y, 1, "│", style(separator, bg, false))
 		}
 		if compactDiff {
-			if !row.First && view.Match != row.Line {
+			if !row.First && !selected {
 				c.Text(2, y, 1, "↳", style(muted, bg, false))
 			}
 		} else if row.First {
@@ -165,24 +182,10 @@ func (a *app) drawLogRows(c *screen.Canvas, log review.JobLog, visible []logview
 		} else {
 			c.Text(4, y, 1, "↳", style(muted, bg, false))
 		}
-		fg := ink
-		if view.original != nil {
-			switch {
-			case strings.HasPrefix(log.Lines[row.Line], "+ "):
-				fg = green
-			case strings.HasPrefix(log.Lines[row.Line], "- "):
-				fg = red
-			case strings.HasPrefix(log.Lines[row.Line], "@@"):
-				fg = link
-			}
-		}
-		if view.original != nil && a.Theme != "dark" && (fg == green || fg == red) {
-			c.Text(textX, y, width-textX-2, row.Text, style(ink, bg, view.Match == row.Line))
-			if row.First {
-				c.Text(textX, y, 1, log.Lines[row.Line][:1], style(fg, bg, true))
-			}
-		} else {
-			c.Text(textX, y, width-textX-2, row.Text, style(fg, bg, isError || view.Match == row.Line))
+		bold := isError || selected
+		c.Text(textX, y, width-textX-2, row.Text, style(fg, bg, bold))
+		if row.First && markerFG != 0 {
+			c.Text(textX, y, 1, log.Lines[row.Line][:1], style(markerFG, bg, bold || a.Theme != "dark"))
 		}
 		if column, match := view.Highlight(view.Top+i, row); match != "" {
 			c.Text(textX+column, y, width-textX-2-column, match, style(yellow, bg, true))

@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -35,6 +36,10 @@ var themeRoles = map[string]int{
 	"active_tab_background": tabBG, "active_tab_foreground": tabFG,
 	"success": green, "failure": red, "pending": yellow, "dependency_line": wire,
 	"diff_added": additionFG, "diff_removed": deletionFG,
+	"diff_added_text": diffAddedText, "diff_removed_text": diffRemovedText,
+	"diff_added_background": diffAddedBG, "diff_removed_background": diffRemovedBG,
+	"diff_hunk": diffHunkFG, "diff_hunk_background": diffHunkBG,
+	"diff_line_number": diffLineNumber, "diff_separator": diffSeparator, "diff_context": diffContextFG,
 }
 
 var ansiColors = map[string]int{
@@ -91,7 +96,7 @@ func (s displaySettings) apply(view *review.View) {
 }
 
 // ApplyViewConfig applies startup settings after locale detection and before
-// CLI overrides. Theme validation waits until the theme flags are known.
+// CLI overrides. The UI validates the theme when it loads the palette.
 func ApplyViewConfig(path string, view *review.View) error {
 	opts := Options{ConfigPath: path, View: *view}
 	if err := opts.ApplyStartupConfig(); err != nil {
@@ -120,13 +125,18 @@ func (opts *Options) ApplyStartupConfig() error {
 	return nil
 }
 
+type themeSpec struct {
+	Base    string
+	Palette map[string]string
+	Colors  map[string]string
+}
+
 type fileConfig struct {
 	Keybindings keyReference
 	Display     displaySettings `yaml:",inline"`
 	Theme       struct {
-		File   string
-		Base   string
-		Colors map[string]string
+		File string
+		Spec themeSpec `yaml:",inline"`
 	}
 }
 
@@ -191,59 +201,53 @@ func (files *themeFiles) load(configPath, overridePath string) (uiConfig, error)
 	if err != nil {
 		return uiConfig{}, fmt.Errorf("config file %q, keybindings: %w", configPath, err)
 	}
-	if overridePath != "" {
-		files.theme = snapshotThemeFile(overridePath)
-		theme, err := loadThemeFile(overridePath)
-		return uiConfig{keys: keys, themeFile: theme, mouse: config.Display.Mouse}, err
-	}
-	inline, err := parseTheme(config.Theme.Base, config.Theme.Colors)
-	if err != nil {
-		return uiConfig{}, fmt.Errorf("config file %q, theme: %w", configPath, err)
-	}
+	inline := config.Theme.Spec
 	path := config.Theme.File
-	if path == "" {
-		return uiConfig{keys: keys, themeFile: inline, mouse: config.Display.Mouse}, nil
-	}
-	if !filepath.IsAbs(path) {
+	if overridePath != "" {
+		path = overridePath
+	} else if path != "" && !filepath.IsAbs(path) {
 		path = filepath.Join(filepath.Dir(configPath), path)
 	}
-	files.theme = snapshotThemeFile(path)
-	theme, err := loadThemeFile(path)
-	if err != nil {
-		return uiConfig{}, fmt.Errorf("config file %q, theme.file: %w", configPath, err)
+	var theme themeFile
+	if path == "" {
+		theme, err = inline.resolve()
+		if err != nil {
+			return uiConfig{}, fmt.Errorf("config file %q, theme: %w", configPath, err)
+		}
+	} else {
+		files.theme = snapshotThemeFile(path)
+		file, openErr := os.Open(path)
+		if openErr != nil {
+			return uiConfig{}, fmt.Errorf("read theme: %w", openErr)
+		}
+		defer file.Close()
+		theme, err = decodeTheme(file, inline)
+		if err != nil {
+			return uiConfig{}, fmt.Errorf("theme file %q: %w", path, err)
+		}
 	}
-	if inline.Base != "" {
-		theme.Base = inline.Base
-	}
-	maps.Copy(theme.Colors, inline.Colors)
 	return uiConfig{keys: keys, themeFile: theme, mouse: config.Display.Mouse}, nil
 }
 
-func loadThemeFile(path string) (themeFile, error) {
-	if path == "" {
-		return themeFile{}, nil
-	}
-	file, err := os.Open(path)
-	if err != nil {
-		return themeFile{}, fmt.Errorf("read theme: %w", err)
-	}
-	defer file.Close()
-	config, err := decodeTheme(file)
-	if err != nil {
-		return themeFile{}, fmt.Errorf("theme file %q: %w", path, err)
-	}
-	return config, nil
-}
-
-func decodeTheme(in io.Reader) (themeFile, error) {
-	var config struct {
-		Base   string
-		Colors map[string]string
-	}
-	if err := decodeSingleYAML(in, &config); err != nil {
+func decodeTheme(in io.Reader, inline themeSpec) (themeFile, error) {
+	var spec themeSpec
+	if err := decodeSingleYAML(in, &spec); err != nil {
 		return themeFile{}, err
 	}
-	return parseTheme(config.Base, config.Colors)
+	if inline.Base != "" {
+		spec.Base = inline.Base
+	}
+	spec.Palette = mergeColors(spec.Palette, inline.Palette)
+	spec.Colors = mergeColors(spec.Colors, inline.Colors)
+	return spec.resolve()
+}
+
+func mergeColors(file, inline map[string]string) map[string]string {
+	if file == nil {
+		return inline
+	}
+	maps.Copy(file, inline)
+	return file
 }
 
 func decodeSingleYAML(in io.Reader, out any) error {
@@ -259,15 +263,37 @@ func decodeSingleYAML(in io.Reader, out any) error {
 	return nil
 }
 
-func parseTheme(base string, overrides map[string]string) (themeFile, error) {
+var paletteName = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
+
+func (spec themeSpec) resolve() (themeFile, error) {
+	base, overrides := spec.Base, spec.Colors
 	if !validTheme(base) {
-		return themeFile{}, fmt.Errorf("unknown base %q (choose terminal, dark, aurora or light)", base)
+		return themeFile{}, fmt.Errorf("unknown base %q (choose %s)", base, themeNames)
+	}
+	palette := make(map[string]themeColor, len(spec.Palette))
+	for name, value := range spec.Palette {
+		if !paletteName.MatchString(name) {
+			return themeFile{}, fmt.Errorf("invalid palette name %q", name)
+		}
+		color, err := parseThemeColor(value)
+		if err != nil {
+			return themeFile{}, fmt.Errorf("palette.%s: %w", name, err)
+		}
+		palette[name] = color
 	}
 	colors := make(map[int]themeColor, len(overrides))
 	for name, value := range overrides {
 		role, ok := themeRoles[name]
 		if !ok {
 			return themeFile{}, fmt.Errorf("unknown color role %q", name)
+		}
+		if ref, named := strings.CutPrefix(strings.TrimSpace(value), "$"); named {
+			color, found := palette[ref]
+			if !found {
+				return themeFile{}, fmt.Errorf("%s: unknown palette color %q", name, ref)
+			}
+			colors[role] = color
+			continue
 		}
 		color, err := parseThemeColor(value)
 		if err != nil {

@@ -4,7 +4,16 @@
 
 ## Language and appearance
 
-The default `terminal` theme inherits your terminal colors and transparency. Try `ghatop --theme aurora` on a dark background or `ghatop --theme light` on a light one. Both preserve your background. Use `ghatop --theme dark` for a fixed dark background.
+[Compare eight themes and pick a YAML file](themes.md)
+
+Set `theme.base` in `config.yaml` to choose a built-in theme. Save the file and run `ghatop`.
+
+```yaml
+theme:
+  base: tokyo-night
+```
+
+The default `terminal` theme inherits your terminal colors and transparency. Use `aurora` or `light` to keep your terminal background. Both `dark` and `tokyo-night` set a background color.
 
 In Actions and Jobs, `▌` marks the selected row, which is highlighted across its full width. Set `theme.colors.selection_background` to customize the highlight or use `default` to inherit the terminal background. Save your theme with `theme.base` as shown in the [theme reference](#theme-reference).
 
@@ -78,12 +87,33 @@ theme:
 
 This example assumes a dark background. In the selected row, `selection_foreground` colors names and durations, `selection_marker` colors the left indicator, and `selection_branch` colors the branch name. CI symbols keep their `success` and `failure` colors. Use `key_hint` for the keys in the footer.
 
+### Reuse colors by name
+
+In this example, editing `rose` changes both the CI failure color and the deletion marker.
+
+```yaml
+theme:
+  base: tokyo-night
+  palette:
+    rose: "#ff7694"
+    ocean: "#7dcfff"
+  colors:
+    failure: $rose
+    diff_removed: $rose
+    diff_removed_background: "#402536"
+    diff_hunk: $ocean
+    key_hint: $ocean
+```
+
+Define literal colors in `palette` and reference them as `$name` in `colors`. Names are case-sensitive and accept ASCII letters, digits, underscores and hyphens. When using `theme.file`, inline palette entries override matching names even for references inside that file. Start with the [Tokyo Night example](../examples/themes/tokyo-night.yaml).
+
+Set markers, text and row backgrounds independently in both PR diffs and log comparisons. For example, use `diff_added_background: default` to inherit the terminal background on added lines.
+
 ### Theme loading
 
 Color changes appear within about a second. Invalid edits leave the last working colors in place until you fix the file. Restart ghatop after changing `mouse`, `lang` or `details`.
 
-- A standalone theme uses top-level `base` and `colors`. Reference it with `theme.file` in `config.yaml`. Relative paths start in the directory containing `config.yaml`, and inline settings override the referenced file.
-- `--theme-file ./theme.yaml` uses the standalone file for that invocation and skips the configured theme. `--theme` overrides the base theme.
+- A standalone theme uses top-level `base`, `palette` and `colors`. Reference it with `theme.file` in `config.yaml`. Relative paths start in the directory containing `config.yaml`, and inline settings override the referenced file.
 - Config values accept `default`, ANSI names such as `cyan` and `bright-red`, indices `0`–`255`, and quoted hex colors. Hex colors fall back to the nearest indexed color when truecolor is unavailable.
 
 ### Color roles
@@ -94,4 +124,8 @@ Color changes appear within about a second. Invalid edits leave the last working
 | Backgrounds | `background`, `panel_background`, `popup_background`, `active_background` |
 | Selected row | `selection_background`, `selection_foreground`, `selection_marker`, `selection_branch` |
 | Active tab | `active_tab_foreground`, `active_tab_background` |
-| CI and diffs | `success`, `failure`, `pending`, `dependency_line`, `diff_added`, `diff_removed` |
+| CI | `success`, `failure`, `pending`, `dependency_line` |
+| Added marker, text and background | `diff_added`, `diff_added_text`, `diff_added_background` |
+| Removed marker, text and background | `diff_removed`, `diff_removed_text`, `diff_removed_background` |
+| Hunk header | `diff_hunk`, `diff_hunk_background` |
+| Line numbers, separator and context | `diff_line_number`, `diff_separator`, `diff_context` |
