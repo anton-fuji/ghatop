@@ -6,6 +6,70 @@ import (
 	"github.com/anton-fuji/ghatop/review"
 )
 
+type checkState struct {
+	workflowIndex  int
+	workflowChosen bool
+	runReplaced    bool
+	checkChoice    string
+	revealCheck    bool
+	checksTop      int
+	graphTop       int
+	historyTop     int
+	replay         replayState
+}
+
+// Pick once, before the first visit. Subsequent visits respect manual selection
+// and refresh keeps tracking the same run even after it turns green.
+func (a *app) chooseInitialWorkflow() {
+	if a.workflowChosen || a.runReplaced {
+		return
+	}
+	pr, _ := a.selectedPR()
+	runs := pr.WorkflowRuns()
+	if len(runs) == 0 {
+		return
+	}
+	a.workflowChosen = true
+	for i, run := range runs {
+		if slices.ContainsFunc(run.Jobs, func(j review.Job) bool { return j.State == review.Failing }) {
+			a.workflowIndex = i
+			return
+		}
+	}
+}
+
+func (a *app) retainWorkflow(previous review.Workflow) {
+	pr, _ := a.selectedPR()
+	for index, workflow := range pr.WorkflowRuns() {
+		if previous.RunID == workflow.RunID && (previous.RunID != 0 || previous.Name == workflow.Name) {
+			a.workflowIndex = index
+			return
+		}
+	}
+	a.checkState = checkState{workflowChosen: a.workflowChosen, runReplaced: true}
+}
+
+func (a *app) cycleWorkflow(key rune) {
+	_, index, count := a.currentWorkflow()
+	switch count {
+	case 0:
+		return
+	case 1:
+		a.workflowChosen = true
+		a.runReplaced = false
+		return
+	}
+	step := 1
+	if key == '[' {
+		step = -1
+	}
+	a.local = detailSearch{}
+	a.checkState = checkState{
+		workflowChosen: true,
+		workflowIndex:  (index + step + count) % count,
+	}
+}
+
 func (a *app) canOpenJobLog() bool {
 	return a.detailFocus && a.tab == checksTab && (a.checkView == summaryPane || a.checkView == graphPane)
 }

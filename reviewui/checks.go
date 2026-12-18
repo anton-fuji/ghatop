@@ -19,62 +19,6 @@ func (a *app) currentWorkflow() (review.Workflow, int, int) {
 	return review.Workflow{}, 0, 0
 }
 
-// Pick once, before the first visit. Subsequent visits respect manual selection
-// and refresh keeps tracking the same run even after it turns green.
-func (a *app) chooseInitialWorkflow() {
-	if a.workflowChosen || a.runReplaced {
-		return
-	}
-	pr, _ := a.selectedPR()
-	runs := pr.WorkflowRuns()
-	if len(runs) == 0 {
-		return
-	}
-	a.workflowChosen = true
-	for i, run := range runs {
-		if slices.ContainsFunc(run.Jobs, func(j review.Job) bool { return j.State == review.Failing }) {
-			a.workflowIndex = i
-			return
-		}
-	}
-}
-
-func (a *app) retainWorkflow(previous review.Workflow) {
-	pr, _ := a.selectedPR()
-	for index, workflow := range pr.WorkflowRuns() {
-		if previous.RunID == workflow.RunID && (previous.RunID != 0 || previous.Name == workflow.Name) {
-			a.workflowIndex = index
-			return
-		}
-	}
-	a.replay = replayState{}
-	a.workflowIndex, a.graphTop, a.checksTop = 0, 0, 0
-	a.checkChoice, a.revealCheck = "", false
-	a.historyTop = 0
-	a.runReplaced = true
-}
-
-func (a *app) cycleWorkflow(key rune) {
-	_, index, count := a.currentWorkflow()
-	if count > 0 {
-		a.workflowChosen = true
-		a.runReplaced = false
-	}
-	if count < 2 {
-		return
-	}
-	change := 1
-	if key == '[' {
-		change = count - 1
-	}
-	a.replay = replayState{}
-	a.local = detailSearch{}
-	a.workflowIndex = (index + change) % count
-	a.historyTop = 0
-	a.graphTop, a.checksTop = 0, 0
-	a.checkChoice, a.revealCheck = "", false
-}
-
 func (a *app) displayWorkflow() (review.Workflow, int, int, pageData, bool) {
 	workflow, index, total := a.currentWorkflow()
 	result, loaded := a.pages[pageKey{tab: checksTab, pr: a.selected, run: workflow.RunID}]
