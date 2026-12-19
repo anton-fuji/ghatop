@@ -19,13 +19,6 @@ func (a *app) drawFooter(c *screen.Canvas) {
 		horizontal(c, 0, y, w, rule, base)
 	}
 	status := a.footerStatus(w)
-	if a.runs.open {
-		if status != "" {
-			c.Text(2, y, w-4, status, style(link, base, false))
-		}
-		a.drawActionsContext(c)
-		return
-	}
 	if w >= splitAt && h >= 15 && screen.TextWidth(status) <= w-20 {
 		a.drawStatusRows(c, status, a.footerHints(w))
 		return
@@ -40,7 +33,9 @@ func (a *app) drawFooter(c *screen.Canvas) {
 func (a *app) drawPrompt(c *screen.Canvas, y, w int) {
 	c.Fill(0, y, w, 2, style(ink, chrome, false))
 	caption := a.tr("PRを検索  #番号・タイトル・作成者", "Find PRs  #number, title, author")
-	if a.prompt == logSearchPrompt {
+	if a.prompt == searchPrompt && a.localPrompt {
+		caption = a.localSearchCaption()
+	} else if a.prompt == logSearchPrompt {
 		caption = a.tr("ログ内検索  Enter 検索", "Find in log  Enter Find")
 	}
 	x := a.drawMode(c, y, w-4-screen.TextWidth(caption))
@@ -50,37 +45,16 @@ func (a *app) drawPrompt(c *screen.Canvas, y, w int) {
 }
 
 func (a *app) footerStatus(w int) string {
-	status := a.label(a.status)
+	status := a.statusText()
 	if status == "" {
 		status = a.deliveryNotice()
 	}
 	switch {
-	case a.jobLog != nil && a.jobLog.repository && a.prefix == 'g':
-		status = a.label(hint(shortcut(term.Home), "先頭", "top"))
-	case a.jobLog != nil && a.jobLog.repository && a.prefix == ' ':
-		status = a.label(hint(shortcut(toggleLanguage), "言語", "language"))
-	case a.prefix == 'g':
-		status = a.joinHints("   ",
-			hint(shortcut(term.Home), "先頭", "top"),
-			hint(shortcut(nextPageTab), "次のタブ", "next tab"), hint(shortcut(previousPageTab), "前のタブ", "previous tab"),
-			hint(shortcut(toggleGraph), "フロー", "graph"), hint(shortcut(toggleReplay), "再生", "replay"), historyHint,
-		)
-	case a.prefix == ' ':
-		suffix := func(action rune, ja, en string) message { return hint(keyName(keymap.byAction[action].key), ja, en) }
-		booth := suffix(toggleBooth, "実況", "booth")
-		send, lang := suffix(sendCI, "CI共有", "send CI"), suffix(toggleLanguage, "言語", "language")
-		if a.Agent != "" {
-			status = "Space + " + a.joinHints("   ", send, booth, lang)
-		} else {
-			status = "Space + " + a.joinHints("   ", booth, send, lang)
-		}
-	case a.prefix == 23:
-		status = a.tr("Ctrl+W + h 一覧   l 詳細   w 切替", "Ctrl+W + h list   l details   w switch")
 	case a.poll.limited(time.Now()):
 		status = a.limitNotice(w, time.Now())
 	case !a.retry.due.IsZero():
 		wait := countdown(time.Until(a.retry.due))
-		status = a.tr("再試行まで ", "Retry in ") + wait + a.tr(" · r 今すぐ", " · r now")
+		status = a.tr("再試行まで ", "Retry in ") + wait + " · " + a.scopeKeys().label("r") + a.tr(" 今すぐ", " now")
 	case a.loading:
 		status = a.refreshStatus(w)
 	case a.prReplaced && a.jobLog != nil && !a.jobLog.repository:
@@ -95,14 +69,34 @@ func (a *app) footerStatus(w int) string {
 		}
 		status = hint
 	case a.jobLog == nil && a.detailFocus && a.tab == checksTab && a.runReplaced:
-		status = a.tr("元の実行が一覧にありません · 4 または [ ] で選択", "Previous run unavailable · select with 4 or [ ]")
-	case a.jobLog == nil && a.query != "" && status == "":
+		key := a.paletteShortcut('4')
+		status = a.tr("元の実行が一覧にありません · "+key+" または [ ] で選択", "Previous run unavailable · select with "+key+" or [ ]")
+		if screen.TextWidth(status) > w-4 {
+			status = a.tr("実行変更 · ", "Run gone · ") + key + " / [ ]"
+		}
+	case a.showFileChange(w):
+		switch {
+		case len(a.pages[pageKey{tab: filesTab, pr: a.selected}].files) == 0:
+			status = a.tr("元のファイルなし", "File unavailable")
+		case w < 32:
+			status = a.tr("前の差分なし · 先頭", "File missing · first")
+		default:
+			status = a.tr("元のファイルなし · 先頭へ", "File missing · showing first")
+		}
+	case a.localSearchEnabled() && a.local.query != "" && status == "":
+		status = a.localSearchStatus()
+	case !a.localSearchEnabled() && a.jobLog == nil && a.query != "" && status == "":
 		status = a.tr("全CI状態を検索中  :noh 解除", "Searching all CI states  :noh clear")
 	}
 	if status == "" {
 		status = a.refreshStatus(w)
 	}
 	return status
+}
+
+func (a *app) showFileChange(w int) bool {
+	return a.fileReplaced && a.tab == filesTab && !a.titleOpen && a.jobLog == nil &&
+		a.local.query == "" && a.status == (message{}) && (a.detailFocus || w >= splitAt && !a.zoomList())
 }
 
 // Keep display keys and click targets in sync. These labels are built once,
@@ -125,7 +119,6 @@ var (
 	runsHint         = hint("[ ]", "実行", "Runs")
 	jobsHint         = hint("{}", "ジョブ", "Jobs")
 	graphHint        = hint(shortcut(toggleGraph), "図", "Graph")
-	boothHint        = hint(shortcut(toggleBooth), "実況", "Booth")
 	historyHint      = hint(shortcut(toggleHistory), "履歴", "History")
 	replayHint       = hint(shortcut(toggleReplay), "再生", "Replay")
 	shareHint        = hint(shortcut(sendCI), "共有", "Send")
@@ -149,6 +142,17 @@ func (a *app) joinHints(separator string, labels ...message) string {
 }
 
 func (a *app) footerHints(w int) string {
+	keys := a.baseHints(w)
+	if a.localSearchEnabled() && screen.TextWidth(keys)+9 <= w-4 {
+		keys += "  / n/N"
+	}
+	if a.titleOpen {
+		return keys
+	}
+	return a.scopeKeys().hints(keys)
+}
+
+func (a *app) baseHints(w int) string {
 	switch {
 	case a.jobLog != nil:
 		return a.jobLogHints(w)
@@ -236,11 +240,6 @@ func (a *app) detailHints(w int) string {
 				return "Space h/l jk Esc"
 			}
 			return "Space h/l jk " + endKeys + " [ ] Esc"
-		case boothPane:
-			if w < 42 {
-				return "jk [ ] Esc h K"
-			}
-			return a.hints(hint("jk", "実況全文", "Read all"), runsHint, backToChecksHint, listHint)
 		default:
 			return a.checkKeyHints(w, a.checkView == graphPane)
 		}
@@ -261,14 +260,14 @@ func (a *app) checkKeyHints(width int, graph bool) string {
 	if !a.hasCheckJobs() {
 		if graph {
 			if width < 50 {
-				return "jk [ ] " + shortcut(toggleBooth) + " Esc h K"
+				return "jk [ ] Esc h K"
 			}
-			return a.hints(scrollHint, runsHint, boothHint, backToChecksHint, listHint)
+			return a.hints(scrollHint, runsHint, backToChecksHint, listHint)
 		}
 		if width < 50 {
-			return "jk [ ] " + shortcut(toggleGraph) + " " + shortcut(toggleBooth) + " h K"
+			return "jk [ ] " + shortcut(toggleGraph) + " h K"
 		}
-		return a.hints(graphHint, boothHint, listHint, runsHint)
+		return a.hints(graphHint, listHint, runsHint)
 	}
 	var navigation string
 	switch {
@@ -277,9 +276,9 @@ func (a *app) checkKeyHints(width int, graph bool) string {
 	case width < 57:
 		navigation = "{} [ ] " + shortcut(toggleGraph) + " h"
 	case graph:
-		navigation = a.hints(jobsHint, runsHint, backToChecksHint, scrollHint, boothHint)
+		navigation = a.hints(jobsHint, runsHint, backToChecksHint, scrollHint)
 	default:
-		navigation = a.hints(jobsHint, runsHint, graphHint, listHint, boothHint)
+		navigation = a.hints(jobsHint, runsHint, graphHint, listHint)
 	}
 	if a.checkChoiceLost() {
 		return navigation
@@ -288,43 +287,31 @@ func (a *app) checkKeyHints(width int, graph bool) string {
 }
 
 func (a *app) drawKeyHints(c *screen.Canvas, x, y, width int, hints string, bg int) {
+	drawHintText(c, x, y, width, hints, bg, &a.mouse)
+}
+
+// Actions handles mouse events separately from the PR footer.
+func drawHintText(c *screen.Canvas, x, y, width int, hints string, bg int, mouse *mouseState) {
 	for _, segment := range strings.Split(hints, "  ") {
 		if width <= 0 {
 			return
 		}
 		segmentWidth := screen.TextWidth(segment)
-		a.mouse.footerTargets(x, y, min(width, segmentWidth), segment)
+		if mouse != nil {
+			mouse.footerTargets(x, y, min(width, segmentWidth), segment)
+		}
 		if segmentWidth > width {
 			c.Text(x, y, width, segment, style(muted, bg, false))
 			return
 		}
 		key, _, _ := strings.Cut(segment, " ")
 		c.Text(x, y, segmentWidth, segment, style(muted, bg, false))
-		c.Text(x, y, screen.TextWidth(key), key, style(ink, bg, true))
+		c.Text(x, y, screen.TextWidth(key), key, style(keyHintFG, bg, true))
 		x += segmentWidth + 2
 		width -= segmentWidth + 2
 	}
 }
 
 func (a *app) promptDisplay(width int) string {
-	// Leave room for the visible insertion marker even when editing a long prompt.
-	start, used := a.cursor, 1
-	for start > 0 {
-		next := screen.DefaultWidth(string(a.input[start-1]))
-		if used+next > width {
-			break
-		}
-		start--
-		used += next
-	}
-	suffix, used := a.cursor, used
-	for suffix < len(a.input) {
-		next := screen.DefaultWidth(string(a.input[suffix]))
-		if used+next > width {
-			break
-		}
-		suffix++
-		used += next
-	}
-	return string(a.input[start:a.cursor]) + "│" + string(a.input[a.cursor:suffix])
+	return lineDisplay(a.input, a.cursor, width, "│")
 }

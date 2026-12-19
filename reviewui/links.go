@@ -28,13 +28,13 @@ func (a *app) currentLink() (githubLink, message) {
 	pr, ok := a.selectedPR()
 	var run, job int64
 	if a.runs.open {
-		row, valid := a.runs.selected()
+		row, valid := a.runs.Selected()
 		if !valid {
 			return githubLink{}, unavailable
 		}
-		run = row.id
-		if parent := a.runs.parent; parent != nil {
-			run, job = parent.rows[parent.index].id, row.id
+		run = row.ID
+		if parent := a.runs.Parent(); parent != nil {
+			run, job = parent.ID, row.ID
 		}
 		if run <= 0 {
 			return githubLink{}, unavailable
@@ -52,7 +52,7 @@ func (a *app) currentLink() (githubLink, message) {
 		}
 		if a.detailFocus && !a.titleOpen && a.tab == checksTab {
 			if a.runReplaced {
-				return githubLink{}, message{"4 で実行を選び直す", "4 Select a run"}
+				return githubLink{}, a.selectRunHint()
 			}
 			workflow, _, _, _, _ := a.displayWorkflow()
 			run = workflow.RunID

@@ -18,7 +18,6 @@ func TestVimKeySequences(t *testing.T) {
 		{[]rune("gt"), nextPageTab},
 		{[]rune("gT"), previousPageTab},
 		{[]rune("gw"), toggleGraph},
-		{[]rune(" b"), toggleBooth},
 		{[]rune(" l"), toggleLanguage},
 		{[]rune{23, 'w'}, '\t'},
 		{[]rune{'g', 27}, 0},

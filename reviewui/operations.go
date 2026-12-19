@@ -33,6 +33,7 @@ type operation struct {
 	target     string
 	request    review.ActionRequest
 	input      []rune
+	cursor     int
 	overflow   bool
 	notice     string
 	pending    <-chan error
@@ -48,25 +49,25 @@ var operationLabels = map[string]message{
 
 func (a *app) beginOperation() {
 	s := &a.runs
-	row, ok := s.selected()
-	if !ok || s.pending != nil || s.err != nil || a.View.Source != "github" || a.Sources["github"] != nil || a.poll.limited(time.Now()) {
+	row, ok := s.Selected()
+	if !ok || s.pending != nil || s.Err != nil || a.View.Source != "github" || a.Sources["github"] != nil || a.poll.limited(time.Now()) {
 		return
 	}
 	run := row
-	if s.parent != nil {
-		run = s.parent.rows[s.parent.index]
+	if parent := s.Parent(); parent != nil {
+		run = *parent
 	}
-	o := operation{stage: opChoose, target: row.name, request: review.ActionRequest{RunID: run.id, WorkflowID: run.workflowID, Attempt: run.attempt}}
-	if s.parent != nil {
-		o.request.JobID = row.id
-		if run.status == "completed" && row.status == "completed" && row.conclusion != "skipped" && run.attempt > 0 {
+	o := operation{stage: opChoose, target: row.Name, request: review.ActionRequest{RunID: run.ID, WorkflowID: run.WorkflowID, Attempt: run.Attempt}}
+	if s.Parent() != nil {
+		o.request.JobID = row.ID
+		if run.Status == "completed" && row.Status == "completed" && row.Conclusion != "skipped" && run.Attempt > 0 {
 			o.choices = []string{"job"}
 		}
 	} else {
-		if run.attempt > 0 {
-			switch run.status {
+		if run.Attempt > 0 {
+			switch run.Status {
 			case "completed":
-				if run.conclusion == "failure" || run.conclusion == "timed_out" {
+				if run.Conclusion == "failure" || run.Conclusion == "timed_out" {
 					o.choices = append(o.choices, "failed")
 				}
 				o.choices = append(o.choices, "rerun")
@@ -74,7 +75,7 @@ func (a *app) beginOperation() {
 				o.choices = append(o.choices, "cancel")
 			}
 		}
-		if run.workflowID > 0 {
+		if run.WorkflowID > 0 {
 			o.choices = append(o.choices, "dispatch")
 		}
 	}
@@ -151,11 +152,12 @@ func (a *app) operationKey(ctx context.Context, key rune) {
 		o.notice = ""
 		switch key {
 		case 21:
-			o.overflow = false
-			o.input = nil
-		case 8, 127:
-			if len(o.input) > 0 {
-				o.input = o.input[:len(o.input)-1]
+			if o.overflow {
+				o.overflow = false
+				o.input = nil
+				o.cursor = 0
+			} else {
+				editLine(&o.input, &o.cursor, key, term.MaxPasteRunes)
 			}
 		case '\r', '\n':
 			value := strings.TrimSpace(string(o.input))
@@ -176,15 +178,14 @@ func (a *app) operationKey(ctx context.Context, key rune) {
 				o.stage = opConfirm
 			}
 			o.input = nil
+			o.cursor = 0
 		default:
-			if unicode.IsPrint(key) {
-				if len(o.input) >= term.MaxPasteRunes {
-					o.overflow = true
-					o.notice = a.tr("4096文字まで · Ctrl+U", "4096 max · Ctrl+U")
-					return
-				}
-				o.input = append(o.input, key)
+			if unicode.IsPrint(key) && len(o.input) >= term.MaxPasteRunes {
+				o.overflow = true
+				o.notice = a.tr("4096文字まで · Ctrl+U", "4096 max · Ctrl+U")
+				return
 			}
+			editLine(&o.input, &o.cursor, key, term.MaxPasteRunes)
 		}
 	case opConfirm:
 		switch key {
@@ -265,7 +266,7 @@ func (a *app) drawOperation(c *screen.Canvas) {
 		if len(o.input) > 0 {
 			hint = "Enter  Ctrl+U  Esc"
 		}
-		lines = []string{example, "> " + screen.TailText(string(o.input), room-3) + "▏", o.notice}
+		lines = []string{example, "> " + lineDisplay(o.input, o.cursor, room-2, "▏"), o.notice}
 	case opConfirm:
 		title = a.tr("操作の確認", "Confirm")
 		r := o.request
@@ -277,7 +278,7 @@ func (a *app) drawOperation(c *screen.Canvas) {
 				lines = append(lines, string(data))
 			}
 		} else {
-			lines = append(lines, fmt.Sprintf("Run #%d · %d", r.RunID, r.Attempt))
+			lines = append(lines, fmt.Sprintf("Run ID %d · %d", r.RunID, r.Attempt))
 			if r.JobID > 0 {
 				lines = append(lines, fmt.Sprintf("Job #%d", r.JobID))
 			}

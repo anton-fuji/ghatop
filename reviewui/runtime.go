@@ -31,7 +31,7 @@ func Run(ctx context.Context, opts Options) error {
 	if err != nil {
 		return err
 	}
-	a := app{Options: opts, pages: make(map[pageKey]pageData)}
+	a := app{bind: display.keys, Options: opts, pages: make(map[pageKey]pageData)}
 	if opts.Agent != "" || opts.AgentCommand != "" {
 		if err := a.openCIState(); err != nil {
 			return err

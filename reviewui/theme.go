@@ -3,20 +3,58 @@ package reviewui
 import (
 	"fmt"
 	"io"
+	"os"
 	"strings"
 
 	"github.com/anton-fuji/ghatop/screen"
 )
 
+const themeNames = "terminal, dark, aurora, light, tokyo-night"
+
+var themePresets = map[string]map[int]uint32{
+	"tokyo-night": {
+		base: 0x1a1b26, chrome: 0x24283b, active: 0x292e42, popupBG: 0x1f2335,
+		ink: 0xc0caf5, muted: 0xa9b1d6, rule: 0x565f89, wire: 0x737aa2,
+		link: 0x7aa2f7, branchFG: 0xbb9cf7, green: 0x9ece6a, red: 0xf78698, yellow: 0xe0af68,
+		runSelectionBG: 0x303750, selectionBG: 0x303750, tabBG: 0x303750,
+		diffAddedBG: 0x203b36, diffRemovedBG: 0x442d3b, diffHunkBG: 0x242f48,
+		diffHunkFG: 0x7dcfff,
+	},
+	"aurora": {
+		runSelectionBG: 0x283457,
+		link:           0x7dcfff, branchFG: 0xbb9af7, green: 0x9ece6a, red: 0xf7768e, yellow: 0xe0af68,
+		muted: 0x9aa5bb, rule: 0x56637d, wire: 0x899bbb,
+	},
+	"light": {
+		runSelectionBG: 0xdce8ff,
+		link:           0x005e87, branchFG: 0x683aa0, green: 0x176437, red: 0xb21e40, yellow: 0x895000,
+		muted: 0x515d70, rule: 0x8592a4, wire: 0x566580,
+	},
+}
+
+func validTheme(name string) bool {
+	return name == "" || name == "terminal" || name == "dark" || themePresets[name] != nil
+}
+
 func themeRenderer(out io.Writer, theme, term, colorTerm string, colors map[int]themeColor) (*screen.Renderer, error) {
-	if theme != "" && theme != "terminal" && theme != "dark" {
-		return nil, fmt.Errorf("unknown theme %q (choose terminal or dark)", theme)
+	if !validTheme(theme) {
+		return nil, fmt.Errorf("unknown theme %q (choose %s)", theme, themeNames)
 	}
 	palette := make(map[int]screen.RGB)
 	builtInRGB := terminalPalette(term, colorTerm)
 	if theme == "dark" {
 		for id, rgb := range builtInRGB {
 			palette[id+256] = rgb
+		}
+	}
+	preset := make(map[int]int)
+	for role, hex := range themePresets[theme] {
+		rgb := screen.RGB{R: uint8(hex >> 16), G: uint8(hex >> 8), B: uint8(hex)}
+		if builtInRGB != nil {
+			preset[role] = role + 512
+			palette[role+512] = rgb
+		} else {
+			preset[role] = nearestANSI(rgb) + 1
 		}
 	}
 	overrides := make(map[int]int, len(colors))
@@ -29,45 +67,130 @@ func themeRenderer(out io.Writer, theme, term, colorTerm string, colors map[int]
 			overrides[role] = color.ansi
 		}
 	}
-	if value, ok := overrides[tabFG]; ok {
-		overrides[tabKeyFG] = value
+	if theme == "dark" {
+		for text, marker := range map[int]int{diffAddedText: additionFG, diffRemovedText: deletionFG} {
+			value, custom := overrides[marker]
+			if _, explicit := overrides[text]; custom && !explicit {
+				overrides[text] = value
+			}
+		}
 	}
-	resolve := func(role, fallback int, background bool) int {
+	// Shared overrides have different defaults in PR patches and log comparisons.
+	for alias, role := range map[int]int{
+		tabKeyFG:   tabFG,
+		logAddedBG: diffAddedBG, logRemovedBG: diffRemovedBG, logHunkBG: diffHunkBG,
+		logAddedText: diffAddedText, logRemovedText: diffRemovedText,
+	} {
+		if value, ok := overrides[role]; ok {
+			overrides[alias] = value
+		}
+		if value, ok := preset[role]; ok {
+			preset[alias] = value
+		}
+	}
+	resolve := func(role int, background bool, defaultText int) int {
+		fallback := fallbackRole(role, theme)
 		if value, ok := overrides[role]; ok {
 			return value
 		}
 		if value, ok := overrides[fallback]; ok {
 			return value
 		}
+		if value, ok := preset[role]; ok {
+			return value
+		}
+		if value, ok := preset[fallback]; ok {
+			return value
+		}
 		if theme != "dark" {
 			if background {
 				return 0
 			}
-			return terminalForeground(fallback)
+			if fg := terminalForeground(fallback); fg != 0 {
+				return fg
+			}
+			return defaultText
 		}
 		if _, ok := builtInRGB[fallback]; ok {
 			return fallback + 256
 		}
 		return fallback
 	}
+	// Resolve overrides first, including an explicit "default" (transparent).
+	selection := resolve(selectionBG, true, 0)
+	_, customSelection := overrides[selectionBG]
+	_, customActive := overrides[active]
+	selectionText := 0
+	if !customSelection && !customActive && theme != "dark" {
+		if bg, ok := preset[runSelectionBG]; ok {
+			selection = bg
+		} else {
+			selection, selectionText = 237, ink // ANSI 236, charcoal
+			parts := strings.Split(os.Getenv("COLORFGBG"), ";")
+			switch parts[len(parts)-1] {
+			case "7", "15", "231", "255":
+				selection, selectionText = 254, chrome // ANSI 253, pale gray
+			}
+		}
+	}
+	// Apply selection colors only to text. Status markers retain their CI colors.
+	selectedRoles := map[int]int{}
+	if _, ok := overrides[selectionFG]; ok {
+		selectedRoles[ink], selectedRoles[link] = selectionFG, selectionFG
+		selectedRoles[diffContextFG], selectedRoles[diffHunkFG] = selectionFG, selectionFG
+		if theme != "dark" {
+			for _, role := range []int{diffAddedText, diffRemovedText, logAddedText, logRemovedText} {
+				selectedRoles[role] = selectionFG
+			}
+		}
+	}
+	if _, ok := overrides[selectionBranch]; ok {
+		selectedRoles[branchFG] = selectionBranch
+	}
 	mapStyle := func(s screen.Style) screen.Style {
-		s.FG = resolve(s.FG, fallbackRole(s.FG), false)
-		s.BG = resolve(s.BG, fallbackRole(s.BG), true)
+		if s.BG == selectionBG || s.BG == runSelectionBG {
+			if role, ok := selectedRoles[s.FG]; ok {
+				s.FG = role
+			}
+		}
+		if s.BG == runSelectionBG {
+			s.FG = resolve(s.FG, false, selectionText)
+			s.BG = selection
+		} else {
+			s.FG = resolve(s.FG, false, 0)
+			s.BG = resolve(s.BG, true, 0)
+		}
 		return s
 	}
 	return screen.NewRendererWithMappedPalette(out, mapStyle, palette), nil
 }
 
-func fallbackRole(role int) int {
+func fallbackRole(role int, theme string) int {
 	switch role {
 	case selectionBG, tabBG:
 		return active
-	case tabFG:
+	case tabFG, diffContextFG:
 		return ink
-	case tabKeyFG:
+	case diffHunkFG, tabKeyFG, branchFG, selectionMarker, keyHintFG:
 		return link
-	case popupBG:
+	case popupBG, diffAddedBG, diffRemovedBG, diffHunkBG:
 		return chrome
+	case logAddedBG, logRemovedBG, logHunkBG:
+		return base
+	case diffLineNumber:
+		return muted
+	case diffSeparator:
+		return rule
+	case diffAddedText, logAddedText:
+		if theme == "dark" {
+			return green
+		}
+		return ink
+	case diffRemovedText, logRemovedText:
+		if theme == "dark" {
+			return red
+		}
+		return ink
 	case additionFG:
 		return green
 	case deletionFG:

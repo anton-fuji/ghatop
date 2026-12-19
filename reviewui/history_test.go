@@ -5,25 +5,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/anton-fuji/ghatop/internal/citrends"
 	"github.com/anton-fuji/ghatop/review"
 )
 
-func TestHistoryPassRateAndFlips(t *testing.T) {
-	var runs []review.HistoryRun
-	for i, result := range []string{"success", "cancelled", "failure", "skipped", "timed_out", "success", "neutral", "success"} {
-		run := review.HistoryRun{Jobs: []review.Check{{Name: "test", Outcome: result}}}
-		if i == 6 {
-			run.Jobs = nil
-		}
-		if i == 7 {
-			run.Jobs = append(run.Jobs, run.Jobs[0])
-		}
-		runs = append(runs, run)
-	}
-	row := historyTrends(runs)[0]
-	if row.passed != 2 || row.failed != 2 || row.changes != 2 || string(row.marks) != "✓−×−×✓·?" {
-		t.Fatalf("%+v", row)
-	}
+func TestDurationSummary(t *testing.T) {
+	runs := make([]review.HistoryRun, 8)
 	runs[6].Duration = 10 * time.Second
 	runs[7].Duration = 8 * time.Second
 	if got := durationSummary(runs); !strings.HasSuffix(got, "00:08  -20%") {
@@ -150,16 +137,22 @@ func TestDurationGraphAndJobColumns(t *testing.T) {
 }
 
 func TestHistoryHalfRatesAndLayout(t *testing.T) {
-	for marks, want := range map[string]string{
-		"✓×✓✓": " 75%", "✓−?·": "100%", "−×·×": "  0%", "·−??": "   —",
+	for _, tc := range []struct {
+		results []citrends.Result
+		want    string
+	}{
+		{[]citrends.Result{citrends.Passed, citrends.Failed, citrends.Passed, citrends.Passed}, " 75%"},
+		{[]citrends.Result{citrends.Passed, citrends.Excluded, citrends.Duplicate, citrends.Absent}, "100%"},
+		{[]citrends.Result{citrends.Excluded, citrends.Failed, citrends.Absent, citrends.Failed}, "  0%"},
+		{[]citrends.Result{citrends.Absent, citrends.Excluded, citrends.Duplicate}, "   —"},
 	} {
-		if got := halfRate([]rune(marks)); got != want {
-			t.Fatalf("%s: got %q, want %q", marks, got, want)
+		if got := passRate(citrends.Count(tc.results)); got != tc.want {
+			t.Fatalf("%v: got %q, want %q", tc.results, got, tc.want)
 		}
 	}
 	for width := 54; width <= 180; width++ {
 		for n := 1; n <= 8; n++ {
-			col := wideHistoryColumns(4, width, n, []jobTrend{{name: "integration"}})
+			col := wideHistoryColumns(4, width, n, []citrends.Trend{{Name: "integration"}})
 			if col.rateX > 29 || col.barX+col.pitch*n > 4+width || col.barX < col.rateX+12 ||
 				col.halvesX != 0 && (n < 4 || col.halvesX < col.rateX+12 || col.halvesX+16 > col.barX) {
 				t.Fatalf("invalid layout at width %d for %d runs: %+v", width, n, col)

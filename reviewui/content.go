@@ -2,6 +2,7 @@ package reviewui
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/anton-fuji/ghatop/review"
 	"github.com/anton-fuji/ghatop/screen"
@@ -54,7 +55,7 @@ func (a *app) content(tab pageTab, number int) (pageData, string) {
 	case !ok:
 		return data, a.tr("読み込み中", "Loading")
 	case data.err != nil:
-		return data, a.tr("取得できません · r 再取得", "Unavailable · r retry")
+		return data, a.bind.prs.hints(a.tr("取得できません · r 再取得", "Unavailable · r retry"))
 	default:
 		return data, ""
 	}
@@ -78,10 +79,15 @@ func (a *app) drawConversation(c *screen.Canvas, x, y, w, h int, pr review.PR) {
 		if date != "" {
 			title += "  /  " + date
 		}
+		a.local.add(len(rows), title, "")
 		rows = append(rows, detailLine{text: title, fg: link, bold: true})
 		if body != "" {
-			for _, row := range screen.WrapWords(body, w-4) {
-				rows = append(rows, detailLine{text: row, fg: ink})
+			for line := range strings.SplitSeq(strings.ReplaceAll(body, "\r\n", "\n"), "\n") {
+				parts := screen.WrapWords(line, w-4)
+				a.local.wrapped(len(rows), line, parts)
+				for _, row := range parts {
+					rows = append(rows, detailLine{text: row, fg: ink})
+				}
 			}
 		}
 		rows = append(rows, detailLine{})
@@ -108,6 +114,7 @@ func (a *app) drawConversation(c *screen.Canvas, x, y, w, h int, pr review.PR) {
 		}
 		add(entry.Author, entry.Body, state, date)
 	}
+	a.local.reveal(&a.talkTop, h, w)
 	a.talkTop = min(a.talkTop, max(0, len(rows)-h))
 	for index, row := range rows[a.talkTop:min(len(rows), a.talkTop+h)] {
 		bg := base
@@ -115,7 +122,10 @@ func (a *app) drawConversation(c *screen.Canvas, x, y, w, h int, pr review.PR) {
 			bg = chrome
 			c.Fill(x+1, y+index, w-2, 1, style(row.fg, bg, true))
 		}
-		c.Text(x+2, y+index, w-4, row.text, style(row.fg, bg, row.bold))
+		if a.local.onRow(a.talkTop + index) {
+			c.Text(x+1, y+index, 1, "›", style(selectionMarker, base, true))
+		}
+		c.Text(x+2, y+index, w-4, row.text, a.local.rowStyle(a.talkTop+index, style(row.fg, bg, row.bold)))
 	}
 }
 
@@ -152,15 +162,16 @@ func (a *app) drawFiles(c *screen.Canvas, x, y, w, h int, pr review.PR) {
 	if file.PreviousFilename != "" {
 		filename = file.PreviousFilename + " → " + filename
 	}
-	c.Text(x+2, y+1, w-4, screen.TailText(filename, w-4), style(link, base, true))
-	if h < 3 {
-		return
+	a.local.add(-1, filename, "")
+	if h >= 3 && file.Patch != "" {
+		a.drawPatch(c, x+2, y+2, w-4, h-2, file.Patch)
+	} else {
+		a.local.reveal(&a.fileTop, h, w)
 	}
-	if file.Patch == "" {
+	c.Text(x+2, y+1, w-4, screen.TailText(filename, w-4), a.local.rowStyle(-1, style(link, base, true)))
+	if h >= 3 && file.Patch == "" {
 		c.Text(x+2, y+2, w-4, a.tr("このファイルの差分は取得できません", "No patch available for this file"), style(muted, base, false))
-		return
 	}
-	a.drawPatch(c, x+2, y+2, w-4, h-2, file.Patch)
 }
 
 func (a *app) drawFileList(c *screen.Canvas, x, y, w, h int, files []review.ChangedFile) {
@@ -170,7 +181,7 @@ func (a *app) drawFileList(c *screen.Canvas, x, y, w, h int, files []review.Chan
 		if i+start == a.fileIndex {
 			bg = selectionBG
 			c.Fill(x, y+i, w, 1, style(ink, bg, false))
-			c.Text(x, y+i, 1, "▎", style(link, bg, true))
+			c.Text(x, y+i, 1, "▎", style(selectionMarker, bg, true))
 		}
 		mark, color := "M", yellow
 		switch file.Status {

@@ -5,14 +5,8 @@ import (
 	"time"
 
 	"github.com/anton-fuji/ghatop/review"
+	"github.com/anton-fuji/ghatop/screen"
 )
-
-func (opts Options) pollInterval() time.Duration {
-	if opts.WatchCI > 0 {
-		return opts.WatchCI
-	}
-	return opts.RefreshInterval
-}
 
 // applyRefresh retains identities before replacing a snapshot. It returns true
 // when the pending page request should be canceled.
@@ -35,7 +29,7 @@ func (a *app) applyRefresh(result fetchResult, pending pageKey) bool {
 		// contents and row offsets until the reader explicitly reloads it.
 		for key := range a.pages {
 			if v := a.jobLog; v == nil || key != v.key() && (v.original == nil || key != v.original.key()) {
-				delete(a.pages, key)
+				a.invalidatePage(key)
 			}
 		}
 		cancel = true
@@ -57,6 +51,18 @@ func (a *app) applyRefresh(result fetchResult, pending pageKey) bool {
 		a.retainWorkflow(run)
 	}
 	return cancel
+}
+
+// A file's index only identifies it within a single GitHub response.
+// Keep the path through intervening polls, retries and tab changes.
+func (a *app) invalidatePage(key pageKey) {
+	if key.tab == filesTab && key.pr == a.selected {
+		a.fileReplaced = false
+		if files := a.pages[key].files; a.fileIndex < len(files) {
+			a.pendingFile = files[a.fileIndex].Filename
+		}
+	}
+	delete(a.pages, key)
 }
 
 func (a *app) invalidateChangedPages(next []review.PR, pending pageKey) bool {
@@ -98,7 +104,7 @@ func (a *app) invalidateChangedPages(next []review.PR, pending pageKey) bool {
 	}
 	for key := range a.pages {
 		if changed(key) {
-			delete(a.pages, key)
+			a.invalidatePage(key)
 		}
 	}
 	return changed(pending)
@@ -138,13 +144,17 @@ func (a *app) refreshStatus(width int) string {
 	}
 	if a.jobLog == nil && a.detailFocus {
 		if pr, ok := a.selectedPR(); ok && !a.matchesPR(pr) {
-			if width < 26 {
-				return a.tr("h 一覧 · 対象外", "h List · Filtered")
+			back := a.bind.prs.label("h")
+			for _, label := range []string{
+				a.tr(" 一覧 · 選択中のPRは絞り込み対象外", " List · PR is outside the filter"),
+				a.tr(" 一覧 · 絞り込み対象外", " List · Filtered out"),
+				a.tr(" 一覧 · 対象外", " List · Filtered"),
+			} {
+				if screen.TextWidth(back+label) <= width-4 {
+					return back + label
+				}
 			}
-			if width < 44 {
-				return a.tr("h 一覧 · 絞り込み対象外", "h List · Filtered out")
-			}
-			return a.tr("h 一覧 · 選択中のPRは絞り込み対象外", "h List · PR is outside the filter")
+			return back + a.tr(" · 対象外", " · Filtered")
 		}
 	}
 	if a.jobLog == nil && a.canOpenJobLog() {

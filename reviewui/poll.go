@@ -10,6 +10,7 @@ import (
 // on-demand reads, while a failed poll alone never blocks a manual retry.
 type pollSchedule struct {
 	next         time.Time
+	lastAttempt  time.Time
 	limitedUntil time.Time
 	failures     int
 	limits       int
@@ -50,6 +51,7 @@ func (p *pollSchedule) throttle(now time.Time, err error) bool {
 }
 
 func (p *pollSchedule) finish(now time.Time, interval time.Duration, err error) {
+	p.lastAttempt = now
 	p.next = time.Time{}
 	switch {
 	case err == nil:

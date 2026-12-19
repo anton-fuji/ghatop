@@ -2,6 +2,7 @@ package reviewui
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/anton-fuji/ghatop/review"
@@ -25,7 +26,6 @@ type checkPane uint8
 const (
 	summaryPane checkPane = iota
 	graphPane
-	boothPane
 	replayPane
 	historyPane
 )
@@ -64,6 +64,7 @@ func (a *app) openTab(tab pageTab) {
 		return
 	}
 	a.replay = replayState{}
+	a.local = detailSearch{}
 	a.tab = tab
 	if tab == checksTab {
 		a.chooseInitialWorkflow()
@@ -78,21 +79,22 @@ func (a *app) showChecks(view checkPane) {
 	}
 	a.replay = replayState{}
 	a.chooseInitialWorkflow()
+	a.local = detailSearch{}
 	a.tab, a.checkView = checksTab, view
 }
 
 func (a *app) resetPagePositions() {
-	a.replay = replayState{}
-	a.workflowIndex, a.graphTop, a.checksTop, a.boothTop = 0, 0, 0, 0
-	a.runReplaced = false
-	a.workflowChosen = false
-	a.historyTop = 0
+	a.local = detailSearch{}
+	a.checkState = checkState{}
 	a.radar = false
-	a.checkChoice, a.revealCheck = "", false
 	a.fileIndex, a.fileTop, a.talkTop = 0, 0, 0
+	a.pendingFile, a.fileReplaced = "", false
 }
 
 func (a *app) pageRequest() (pageKey, func(context.Context) pageData) {
+	if a.runs.open {
+		return pageKey{}, nil
+	}
 	if a.jobLog != nil {
 		target, view := a.jobLog.target(), a.View
 		if v := a.jobLog; v.original != nil {
@@ -113,7 +115,7 @@ func (a *app) pageRequest() (pageKey, func(context.Context) pageData) {
 	case checksTab:
 		workflow, _, count := a.currentWorkflow()
 		if a.checkView == historyPane {
-			if !a.detailFocus || count == 0 || a.runReplaced || (view.Source != "demo" && workflow.RunID == 0) {
+			if !a.detailFocus || count == 0 || a.runReplaced || (!view.IsDemo() && workflow.RunID == 0) {
 				return pageKey{}, nil
 			}
 			return a.historyKey(workflow), a.historyRequest(pr, workflow, a.radar, nil)
@@ -149,7 +151,36 @@ func (a *app) pageRequest() (pageKey, func(context.Context) pageData) {
 	return pageKey{}, nil
 }
 
+func (a *app) restoreFile(files []review.ChangedFile) {
+	name := a.pendingFile
+	a.pendingFile, a.fileReplaced = "", false
+	if name == "" {
+		return
+	}
+	i := slices.IndexFunc(files, func(f review.ChangedFile) bool { return f.Filename == name })
+	if i < 0 {
+		i = slices.IndexFunc(files, func(f review.ChangedFile) bool {
+			return f.Status == "renamed" && f.PreviousFilename == name
+		})
+	}
+	if i >= 0 {
+		if a.zoom.top == &a.fileTop && a.zoom.file == a.fileIndex {
+			a.zoom.file = i
+		}
+		a.fileIndex = i
+		return
+	}
+	a.fileIndex, a.fileTop, a.fileReplaced = 0, 0, true
+	if a.tab == filesTab {
+		a.local = detailSearch{}
+	}
+	if a.zoom.top == &a.fileTop {
+		a.zoom.top = nil
+	}
+}
+
 func (a *app) cycleFile(key rune) {
+	a.fileReplaced = false
 	data := a.pages[pageKey{tab: filesTab, pr: a.selected}]
 	count := len(data.files)
 	if count < 2 {
@@ -159,6 +190,7 @@ func (a *app) cycleFile(key rune) {
 	if key == '[' {
 		step = count - 1
 	}
+	a.local = detailSearch{}
 	a.fileIndex = (a.fileIndex + step) % count
 	a.fileTop = 0
 }

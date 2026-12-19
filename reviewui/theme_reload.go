@@ -3,13 +3,15 @@ package reviewui
 import (
 	"context"
 	"os"
+	"reflect"
 	"time"
 
 	"github.com/anton-fuji/ghatop/screen"
 )
 
 type themeFiles struct {
-	config, theme themeSnapshot
+	config, theme, keys themeSnapshot
+	configuredKeys      keyReference
 }
 
 type themeSnapshot struct {
@@ -54,10 +56,6 @@ func (f *themeFiles) prepare(configPath, override, fixedBase string) (themeUpdat
 // watch owns a copy of the file snapshots. Idle ticks do no YAML parsing,
 // send no events and never wake the UI to repaint an unchanged frame.
 func (f themeFiles) watch(ctx context.Context, fixedBase, override string) <-chan themeUpdate {
-	if override != "" {
-		// With --theme-file the config only supplies startup mouse settings.
-		f.config = themeSnapshot{}
-	}
 	if f.config.path == "" && f.theme.path == "" {
 		return nil
 	}
@@ -65,17 +63,29 @@ func (f themeFiles) watch(ctx context.Context, fixedBase, override string) <-cha
 	go func() {
 		ticker := time.NewTicker(time.Second)
 		defer ticker.Stop()
+		failed := false
 		for {
 			select {
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
 			}
-			if !f.config.changed() && !f.theme.changed() {
+			if !f.config.changed() && !f.theme.changed() && !f.keys.changed() {
 				continue
 			}
+			// With a CLI theme, unrelated changes to the config need no repaint.
+			// A failed load may have stopped before recording the theme or keys.
+			// Always rebuild the watch set on the next edit in that case.
+			if !failed && override != "" && !f.theme.changed() && !f.keys.changed() {
+				snapshot := snapshotThemeFile(f.config.path)
+				if config, err := readConfig(f.config.path, true); err == nil && reflect.DeepEqual(f.configuredKeys, config.Keybindings) {
+					f.config = snapshot
+					continue
+				}
+			}
 			update, err := f.prepare(f.config.path, override, fixedBase)
-			if err != nil {
+			failed = err != nil
+			if failed {
 				update = themeUpdate{}
 			}
 			select {
@@ -88,7 +98,7 @@ func (f themeFiles) watch(ctx context.Context, fixedBase, override string) <-cha
 	return changes
 }
 
-var themeLoadError = message{"配色エラー · 前の配色を維持", "Theme error · kept colors"}
+var themeLoadError = message{"設定エラー · 前の設定を維持", "Config error · kept settings"}
 
 func (l *eventLoop) applyTheme(update themeUpdate) {
 	if update.renderer == nil {
@@ -104,4 +114,7 @@ func (l *eventLoop) applyTheme(update themeUpdate) {
 	// changed. Diff highlighting also depends on the effective base theme.
 	l.draw = update.renderer.Draw
 	l.app.Theme = update.Base
+	l.app.bind = update.keys
+	l.app.count, l.app.prefix = 0, 0
+	l.app.replay.spaceTimeout = nil
 }

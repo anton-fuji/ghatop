@@ -51,10 +51,14 @@ func parsePatch(patch string) ([]diffLine, int) {
 
 type patchRow struct {
 	text, numbers, mark string
-	fg, bg              int
+	fg, bg, markerFG    int
 }
 
 func patchRows(patch string, width int) ([]patchRow, int) {
+	return (&detailSearch{}).patchRows(patch, width)
+}
+
+func (s *detailSearch) patchRows(patch string, width int) ([]patchRow, int) {
 	lines, digits := parsePatch(patch)
 	both := width >= 2*digits+9
 	gutter := min(digits+1, max(0, width-4))
@@ -69,15 +73,15 @@ func patchRows(patch string, width int) ([]patchRow, int) {
 	}
 	var rows []patchRow
 	for _, line := range lines {
-		fg, bg := ink, base
+		fg, bg, markerFG := diffContextFG, base, diffContextFG
 		mark, numbers := "", ""
 		switch line.kind {
 		case '@':
-			fg, bg = link, chrome
+			fg, bg = diffHunkFG, diffHunkBG
 		case '+':
-			fg, bg, mark = additionFG, chrome, "+"
+			fg, bg, markerFG, mark = diffAddedText, diffAddedBG, additionFG, "+"
 		case '-':
-			fg, bg, mark = deletionFG, chrome, "−"
+			fg, bg, markerFG, mark = diffRemovedText, diffRemovedBG, deletionFG, "−"
 		}
 		if line.old != 0 || line.new != 0 {
 			if both {
@@ -91,44 +95,51 @@ func patchRows(patch string, width int) ([]patchRow, int) {
 			}
 		}
 		if line.kind == '@' {
-			for i, text := range screen.WrapWords(line.text, width-2) {
+			parts := screen.WrapWords(line.text, width-2)
+			s.wrapped(len(rows), line.text, parts)
+			for i, text := range parts {
 				if i > 0 {
 					text = "↳ " + text
 				}
-				rows = append(rows, patchRow{text: text, fg: fg, bg: bg})
+				rows = append(rows, patchRow{text: text, fg: fg, bg: bg, markerFG: fg})
 			}
 			continue
 		}
 		if line.kind == 0 {
-			for _, text := range screen.WrapText(line.text, width) {
-				rows = append(rows, patchRow{text: text, fg: fg, bg: bg})
+			parts := screen.WrapText(line.text, width)
+			s.wrapped(len(rows), line.text, parts)
+			for _, text := range parts {
+				rows = append(rows, patchRow{text: text, fg: fg, bg: bg, markerFG: fg})
 			}
 			continue
 		}
-		for i, text := range screen.WrapText(line.text, width-gutter-2) {
+		parts := screen.WrapText(line.text, width-gutter-2)
+		s.wrapped(len(rows), line.text, parts)
+		for i, text := range parts {
 			if i > 0 {
 				mark, numbers = "↳", ""
 			}
-			rows = append(rows, patchRow{text: text, numbers: numbers, mark: mark, fg: fg, bg: bg})
+			rows = append(rows, patchRow{text: text, numbers: numbers, mark: mark, fg: fg, bg: bg, markerFG: markerFG})
 		}
 	}
 	return rows, gutter
 }
 
 func (a *app) drawPatch(c *screen.Canvas, x, y, w, h int, patch string) {
-	rows, gutter := patchRows(patch, w)
+	rows, gutter := a.local.patchRows(patch, w)
+	a.local.reveal(&a.fileTop, h, w)
 	a.fileTop = min(a.fileTop, max(0, len(rows)-h))
 	for i, row := range rows[a.fileTop:min(len(rows), a.fileTop+h)] {
-		c.Fill(x, y+i, w, 1, style(row.fg, row.bg, false))
+		if a.local.onRow(a.fileTop + i) {
+			row.bg = runSelectionBG
+			c.Text(x-1, y+i, 1, "›", style(selectionMarker, base, true))
+		}
+		c.Fill(x, y+i, w, 1, style(row.markerFG, row.bg, false))
 		if row.numbers != "" || row.mark != "" {
-			textColor := row.fg
-			if a.Theme != "dark" {
-				textColor = ink
-			}
-			c.Text(x, y+i, gutter, row.numbers, style(muted, row.bg, false))
-			c.Text(x+gutter-1, y+i, 1, "│", style(rule, row.bg, false))
-			c.Text(x+gutter, y+i, 1, row.mark, style(row.fg, row.bg, true))
-			c.Text(x+gutter+2, y+i, w-gutter-2, row.text, style(textColor, row.bg, false))
+			c.Text(x, y+i, gutter, row.numbers, style(diffLineNumber, row.bg, false))
+			c.Text(x+gutter-1, y+i, 1, "│", style(diffSeparator, row.bg, false))
+			c.Text(x+gutter, y+i, 1, row.mark, style(row.markerFG, row.bg, true))
+			c.Text(x+gutter+2, y+i, w-gutter-2, row.text, style(row.fg, row.bg, false))
 		} else {
 			c.Text(x, y+i, w, row.text, style(row.fg, row.bg, false))
 		}

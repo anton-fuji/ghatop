@@ -10,9 +10,9 @@ func TestMouseFlags(t *testing.T) {
 		args []string
 		want *bool
 	}{
-		{[]string{"demo"}, nil},
-		{[]string{"demo", "--mouse=false"}, new(false)},
-		{[]string{"demo", "--mouse=true"}, new(true)},
+		{[]string{"--repo", "owner/repo"}, nil},
+		{[]string{"--repo", "owner/repo", "--mouse=false"}, new(false)},
+		{[]string{"--repo", "owner/repo", "--mouse=true"}, new(true)},
 		{[]string{"github", "--repo", "owner/project", "--mouse=false"}, new(false)},
 		{[]string{"--repo", "owner/project", "--mouse"}, new(true)},
 		{[]string{"--repo", "owner/project", "--mouse=false"}, new(false)},
@@ -25,7 +25,7 @@ func TestMouseFlags(t *testing.T) {
 			t.Fatalf("unexpected mouse configuration for %v", tc.args)
 		}
 	}
-	if _, err := parseArgs([]string{"demo", "--mouse=typo"}); err == nil {
+	if _, err := parseArgs([]string{"--repo", "owner/repo", "--mouse=typo"}); err == nil {
 		t.Fatal("accepted invalid flag")
 	}
 }

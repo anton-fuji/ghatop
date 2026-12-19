@@ -35,6 +35,26 @@ const (
 	popupBG
 	additionFG
 	deletionFG
+	branchFG
+	runSelectionBG
+	selectionFG
+	selectionMarker
+	selectionBranch
+	keyHintFG
+	diffAddedBG
+	diffRemovedBG
+	diffAddedText
+	diffRemovedText
+	diffHunkFG
+	diffHunkBG
+	diffLineNumber
+	diffSeparator
+	diffContextFG
+	logAddedBG
+	logRemovedBG
+	logHunkBG
+	logAddedText
+	logRemovedText
 )
 
 func style(fg, bg int, bold bool) screen.Style { return screen.Style{FG: fg, BG: bg, Bold: bold} }
@@ -103,11 +123,39 @@ func (a *app) frame() *screen.Canvas {
 		}
 	}
 	a.mouse.beginFrame()
+	a.mouse.footer = a.scopeKeys().click
 	a.replay.track = image.Rectangle{}
-	canvas := screen.New(w, h, nil)
+	canvas := a.canvas
+	var cw, ch int
+	if canvas != nil {
+		cw, ch = canvas.Size()
+	}
+	if canvas == nil || cw != w || ch != h {
+		canvas = screen.New(w, h, nil)
+		a.canvas = canvas
+	}
 	canvas.Fill(0, 0, w, h, style(ink, base, false))
 	if w < 22 || h < 9 {
 		canvas.Text(0, 0, w, a.tr("端末を広げてください", "Enlarge the terminal"), style(yellow, base, true))
+		return canvas
+	}
+	if a.prefix != 0 || a.count != 0 {
+		defer a.drawPending(canvas)
+	}
+	if a.runs.open {
+		a.drawHeader(canvas, 0)
+		a.drawRuns(canvas)
+		a.drawActionsContext(canvas)
+		switch {
+		case a.panel.kind != 0:
+			a.drawActivity(canvas)
+		case a.quota.open:
+			a.drawQuota(canvas)
+		case a.helpOpen:
+			a.drawHelp(canvas)
+		case a.prompt == commandPrompt:
+			a.drawCommandPalette(canvas)
+		}
 		return canvas
 	}
 	prs := a.visible()
@@ -157,8 +205,6 @@ func (a *app) frame() *screen.Canvas {
 	}
 	if a.panel.kind != 0 {
 		a.drawActivity(canvas)
-	} else if a.runs.open && !a.helpOpen {
-		a.drawRuns(canvas)
 	} else if a.quota.open {
 		a.drawQuota(canvas)
 	} else if a.helpOpen {
@@ -215,6 +261,9 @@ func (a *app) drawHeader(c *screen.Canvas, count int) {
 		c.Text(start, 0, len(brand), brand, style(link, active, true))
 		c.Text(start+len(brand), 0, space-len(brand), strings.TrimPrefix(source, brand), style(ink, chrome, false))
 	}
+	if a.runs.open {
+		return
+	}
 	if w >= splitAt && a.height >= 15 && a.prompt == noPrompt && !a.helpOpen {
 		a.drawHeaderContext(c, start+screen.TextWidth(source), a.headerEnd)
 	}
@@ -231,17 +280,14 @@ func (a *app) drawHeader(c *screen.Canvas, count int) {
 	if count != len(a.prs) {
 		heading += fmt.Sprintf("/%d", len(a.prs))
 	}
-	limit := w - 4
 	if a.zoomList() && w < splitAt {
-		limit -= 4
-	}
-	c.Text(2, 1, limit, heading, style(ink, chrome, true))
-	if a.zoomList() && w < splitAt {
-		canvasLabel := "z ↙"
-		c.Text(w-5, 1, 3, canvasLabel, style(link, chrome, true))
-		a.mouse.add(w-5, 1, 3, 1, mouseTarget{key: 'z'})
+		restore := a.restoreLabel()
+		x := w - screen.TextWidth(restore) - 2
+		c.Text(2, 1, x-3, heading, style(ink, chrome, true))
+		a.drawRestore(c, restore, x, chrome)
 		return
 	}
+	c.Text(2, 1, w-4, heading, style(ink, chrome, true))
 	a.drawCICounts(c, w, screen.TextWidth(heading))
 	if a.dashboard() || a.zoomList() {
 		return
@@ -273,10 +319,6 @@ func scrollIndicator(top, total, height int) string {
 // Optional context always yields to repository identity and sync warnings.
 func (a *app) drawHeaderContext(c *screen.Canvas, x, end int) {
 	x += 2
-	if a.View.Source == "github" && a.pollInterval() > 0 && !a.lastRefresh.IsZero() && !a.loading && !a.refreshFailed && !a.poll.limited(time.Now()) && end-x >= 10 {
-		c.Text(x, 0, 6, "● LIVE", style(green, chrome, true))
-		x += 8
-	}
 	if a.titleOpen || a.jobLog != nil || (a.detailFocus && !a.zoom.active) {
 		return
 	}
@@ -289,5 +331,5 @@ func (a *app) drawHeaderContext(c *screen.Canvas, x, end int) {
 		branch += " → " + pr.Base
 	}
 	c.Text(x, 0, 1, "│", style(rule, chrome, false))
-	c.Text(x+3, 0, end-x-5, branch, style(link, chrome, false))
+	c.Text(x+3, 0, end-x-5, branch, style(branchFG, chrome, false))
 }

@@ -57,8 +57,6 @@ func (a *app) checkPaneLabel() string {
 		return a.tr("履歴", "History")
 	case replayPane:
 		return a.tr("再生", "Replay")
-	case boothPane:
-		return a.tr("実況", "Booth")
 	case graphPane:
 		return a.tr("依存図", "Graph")
 	default:
@@ -80,10 +78,13 @@ func stateLabel(a *app, filter review.Filter) string {
 }
 
 func (a *app) sourceLabel() string {
-	if a.View.Source == "demo" {
+	if a.View.IsDemo() {
 		return a.tr("ghatop  [デモ]", "ghatop  [Demo]")
 	}
 	if a.View.Source == "github" {
+		if a.runs.open || (a.jobLog != nil && a.jobLog.repository) {
+			return "ghatop / " + a.View.Repo
+		}
 		scope := a.tr("全PR", "All PRs")
 		if a.View.Scope == "requested" {
 			scope = a.tr("レビュー依頼", "Review requests")

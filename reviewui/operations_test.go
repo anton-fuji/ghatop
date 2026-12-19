@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/anton-fuji/ghatop/internal/actionsview"
 	"github.com/anton-fuji/ghatop/review"
 )
 
@@ -28,7 +29,7 @@ esac
 		t.Fatal(err)
 	}
 	a.runs.open = true
-	a.acceptRuns(runsResult{rows: []review.RepositoryRun{{ID: 101, WorkflowID: 5, Attempt: 1, Name: "CI", Status: "completed", Conclusion: "failure"}}})
+	a.acceptRuns(actionsview.Result{Runs: []review.RepositoryRun{{ID: 101, WorkflowID: 5, Attempt: 1, Name: "CI", Status: "completed", Conclusion: "failure"}}})
 	press := func(keys string) {
 		for _, k := range keys {
 			a.handleKey(t.Context(), k, nil, nil)

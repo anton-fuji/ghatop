@@ -39,8 +39,9 @@ func TestAutomaticRefreshPreservesUnchangedPage(t *testing.T) {
 func TestCIRefreshKeepsSelectedRunAcrossReordering(t *testing.T) {
 	first := review.Check{Name: "old failure", Workflow: "Test", State: review.Failing, RunID: 10}
 	second := review.Check{Name: "new failure", Workflow: "Build", State: review.Failing, RunID: 20}
-	a := app{selected: 7, detailFocus: true, tab: checksTab, workflowIndex: 1,
+	a := app{selected: 7, detailFocus: true, tab: checksTab,
 		prs: []review.PR{{Number: 7, Checks: []review.Check{first, second}}}}
+	a.cycleWorkflow(']')
 	old, _, _ := a.currentWorkflow()
 	a.prs[0].Checks = []review.Check{second, first}
 	a.retainWorkflow(old)

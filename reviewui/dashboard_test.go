@@ -74,7 +74,7 @@ func TestDashboardDistinguishesPRsFromChecks(t *testing.T) {
 	}})
 	a.height = 34
 	got := dashboardText(t, a)
-	for _, want := range []string{"PR CI", "×4  ○0  ✓1", "All PR checks  14", "− skipped", "NORMAL", "#1  × failed"} {
+	for _, want := range []string{"PR CI", "× 4  ○ 0  ✓ 1", "All PR checks  14", "− skipped", "NORMAL", "#1  × failed"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("missing %q: %s", want, got)
 		}
@@ -89,7 +89,7 @@ func TestDashboardDistinguishesPRsFromChecks(t *testing.T) {
 }
 
 func TestModePreservesShortcutsAndBranch(t *testing.T) {
-	a := mouseApp()
+	a := demoDashboard(t, "en", 120, 28)
 	a.prs[0].Head = "test-branch"
 	a.prs[0].Base = "main"
 	a.openTab(checksTab)

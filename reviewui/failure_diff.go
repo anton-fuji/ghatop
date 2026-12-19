@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 
+	"github.com/anton-fuji/ghatop/internal/logview"
 	"github.com/anton-fuji/ghatop/review"
 )
 
@@ -17,11 +18,8 @@ func (a *app) toggleFailureDiff() {
 	}
 	a.status = message{}
 	if v.original != nil {
-		if a.zoom.top == &v.top {
-			a.zoom.top = nil
-		}
 		delete(a.pages, v.key())
-		a.jobLog = v.original
+		a.jobLog, a.zoom = v.original, v.parentZoom
 		return
 	}
 	raw, ok := a.pages[v.key()]
@@ -29,7 +27,8 @@ func (a *app) toggleFailureDiff() {
 		a.status = message{"ログ取得後に gd", "Load a log before gd"}
 		return
 	}
-	a.jobLog = &jobLogView{targets: v.targets, index: v.index, match: -1, errorIndex: -1, original: v}
+	a.enterLog(v.targets, v.index)
+	a.jobLog.original = v
 }
 
 func compareJobLog(ctx context.Context, view review.View, check review.Check, current review.JobLog, history review.History) (review.JobLog, error) {
@@ -41,7 +40,7 @@ func compareJobLog(ctx context.Context, view review.View, check review.Check, cu
 			if first < 0 {
 				first = i
 			}
-			if logDiagnostic(text) {
+			if logview.Diagnostic(text) {
 				first = i
 				break
 			}

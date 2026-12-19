@@ -24,24 +24,27 @@ const (
 	jsonOutputLimit = 2 << 20
 )
 
-const jsonUsage = `Usage:
+const reportUsage = `Usage:
+  ghatop runs --json [--run ID] [--repo OWNER/REPO]
   ghatop status --json [--run ID] [--repo OWNER/REPO]
   ghatop failures --json [--run ID] [--repo OWNER/REPO]
-  ghatop logs --json (--failed | --job ID) [--run ID] [--repo OWNER/REPO]
+  ghatop logs (--failed | --job ID) [--json] [--run ID] [--repo OWNER/REPO]
 
 Reads the latest 30 Actions runs, or a specific run or job by ID.
-status lists runs. Add --run to include jobs.
+runs lists workflow runs with titles and run numbers. status --run also lists jobs.
 failures and logs --failed include jobs that failed while a run is still in progress.
 Only logs reads log text, which can contain sensitive or untrusted content.
-Output: schema_version 1, up to 100 jobs or 5 log excerpts (80 lines / 32 KiB each).
+logs defaults to plain text for pagers (up to 5 jobs, 2,500 lines each).
+JSON: schema_version 1, up to 100 jobs or 5 log excerpts (80 lines / 32 KiB each).
 Check truncated before assuming all jobs and lines were included.
 `
 
-type jsonOptions struct {
+type reportOptions struct {
 	command      string
 	view         review.View
 	runID, jobID int64
 	failed       bool
+	textLogs     bool
 }
 
 // Keep the public wire format independent of upstream GitHub and UI types.
@@ -57,6 +60,10 @@ type runReport struct {
 	RunID      int64       `json:"run_id"`
 	WorkflowID int64       `json:"workflow_id"`
 	Workflow   string      `json:"workflow"`
+	RunNumber  int64       `json:"run_number,omitempty"`
+	Title      string      `json:"title,omitempty"`
+	StartedAt  time.Time   `json:"started_at,omitzero"`
+	UpdatedAt  time.Time   `json:"updated_at,omitzero"`
 	Attempt    int         `json:"attempt"`
 	Branch     string      `json:"branch"`
 	HeadSHA    string      `json:"head_sha"`
@@ -97,8 +104,8 @@ func idFlag(fs *flag.FlagSet, name string, dst *int64) {
 	})
 }
 
-func runJSON(out io.Writer, command string, args []string) error {
-	opts := jsonOptions{command: command, view: review.DefaultView(), failed: command == "failures"}
+func runReportCommand(out io.Writer, command string, args []string) error {
+	opts := reportOptions{command: command, view: review.DefaultView(), failed: command == "failures"}
 	opts.view.Source, opts.view.Scope = "github", "all"
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
@@ -109,19 +116,20 @@ func runJSON(out io.Writer, command string, args []string) error {
 	case "logs":
 		flags.BoolVar(&opts.failed, "failed", false, "only failed jobs")
 		idFlag(flags, "job", &opts.jobID)
-	case "status", "failures":
+	case "runs", "status", "failures":
 	default:
-		return errors.New(jsonUsage)
+		return errors.New(reportUsage)
 	}
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			_, err = io.WriteString(out, jsonUsage)
+			_, err = io.WriteString(out, reportUsage)
 			return err
 		}
 		return err
 	}
-	if !*enabled || flags.NArg() != 0 || command == "logs" && !opts.failed && opts.jobID == 0 {
-		return errors.New(jsonUsage)
+	opts.textLogs = command == "logs" && !*enabled
+	if flags.NArg() != 0 || (command != "logs" && !*enabled) || (command == "logs" && !opts.failed && opts.jobID == 0) {
+		return errors.New(reportUsage)
 	}
 	explicit := false
 	flags.Visit(func(f *flag.Flag) {
@@ -148,6 +156,9 @@ func runJSON(out io.Writer, command string, args []string) error {
 	}
 	// Finish all reads before touching stdout so a later error cannot leave
 	// a plausible but incomplete report in an agent's pipe.
+	if opts.textLogs {
+		return writeLogText(out, report)
+	}
 	data, err := json.Marshal(report)
 	if err != nil {
 		return err
@@ -159,7 +170,7 @@ func runJSON(out io.Writer, command string, args []string) error {
 	return err
 }
 
-func (opts jsonOptions) targets(ctx context.Context) ([]review.RepositoryRun, *review.RepositoryJob, error) {
+func (opts reportOptions) targets(ctx context.Context) ([]review.RepositoryRun, *review.RepositoryJob, error) {
 	var selected *review.RepositoryJob
 	if opts.jobID > 0 {
 		job, err := review.LoadRepositoryJob(ctx, opts.view, opts.jobID)
@@ -191,7 +202,7 @@ func actionable(outcome string, state review.Filter) bool {
 	return state == review.Failing
 }
 
-func (opts jsonOptions) report(ctx context.Context) (actionsReport, error) {
+func (opts reportOptions) report(ctx context.Context) (actionsReport, error) {
 	result := actionsReport{SchemaVersion: 1, Command: opts.command, Repo: opts.view.Repo, Runs: []runReport{}}
 	host := os.Getenv("GH_HOST")
 	if host == "" {
@@ -228,7 +239,13 @@ func (opts jsonOptions) report(ctx context.Context) (actionsReport, error) {
 			Status: run.Status, Conclusion: run.Conclusion,
 			URL: fmt.Sprintf("%s/%s/actions/runs/%d", origin, opts.view.Repo, run.ID),
 		}
-		if opts.command == "status" && opts.runID == 0 {
+		// Keep the v1 status/failures/logs schemas unchanged. The runs
+		// command never expands jobs, even when selecting a single run.
+		if opts.command == "runs" {
+			entry.RunNumber, entry.Title = run.Number, run.Title
+			entry.StartedAt, entry.UpdatedAt = run.Started, run.Updated
+		}
+		if opts.command == "runs" || opts.command == "status" && opts.runID == 0 {
 			result.Runs = append(result.Runs, entry)
 			continue
 		}
@@ -256,12 +273,16 @@ func (opts jsonOptions) report(ctx context.Context) (actionsReport, error) {
 				URL: fmt.Sprintf("%s/job/%d", entry.URL, job.ID),
 			}
 			if opts.command == "logs" {
-				log, err := review.ReadJobLog(ctx, opts.view, review.Check{RunID: run.ID, JobID: job.ID})
+				log, err := review.ReadJobLog(ctx, opts.view, review.Check{RunID: run.ID, JobID: job.ID, State: job.State(), Outcome: job.Conclusion})
 				if err != nil {
 					return result, err
 				}
-				item.Log = logExcerpt(log)
-				result.Truncated = result.Truncated || item.Log.Truncated
+				if opts.textLogs {
+					item.Log = &logReport{FirstLine: log.OmittedBefore + 1, StepOnly: log.StepOnly, Truncated: log.Truncated, Lines: log.Lines}
+				} else {
+					item.Log = logExcerpt(log)
+					result.Truncated = result.Truncated || item.Log.Truncated
+				}
 			}
 			included = append(included, item)
 			remaining--

@@ -1,99 +1,35 @@
 package reviewui
 
 import (
-	"cmp"
 	"fmt"
-	"slices"
 
-	"github.com/anton-fuji/ghatop/review"
+	"github.com/anton-fuji/ghatop/internal/citrends"
 	"github.com/anton-fuji/ghatop/screen"
 )
 
-type radarRow struct {
-	jobTrend
-	retry   string
-	sameSHA bool
-}
-
-// Each column remains one run. The previous attempt is evidence of a flip,
-// never an extra sample in the timeline or in the pass rate.
-func radarRows(rows []jobTrend, runs []review.HistoryRun) []radarRow {
-	previous := make([]map[string]rune, len(runs))
-	for i, run := range runs {
-		if len(run.PreviousJobs) == 0 {
-			continue
-		}
-		marks := make(map[string]rune)
-		for _, job := range run.PreviousJobs {
-			marks[job.Name] = historyMark(marks[job.Name], job.Outcome)
-		}
-		previous[i] = marks
-	}
-	out := make([]radarRow, len(rows))
-	for i, trend := range rows {
-		row := radarRow{jobTrend: trend}
-		bySHA := make(map[string]rune)
-		for j, mark := range trend.marks {
-			if mark != '✓' && mark != '×' {
-				continue
-			}
-			if before := previous[j][trend.name]; (before == '✓' || before == '×') && before != mark {
-				row.retry = fmt.Sprintf("%c→%c", before, mark)
-			}
-			if sha := runs[j].HeadSHA; sha != "" {
-				if before := bySHA[sha]; before != 0 && before != mark {
-					row.sameSHA = true
-				}
-				bySHA[sha] = mark
-			}
-		}
-		out[i] = row
-	}
-	slices.SortStableFunc(out, func(a, b radarRow) int {
-		if x := cmp.Compare(b.priority(), a.priority()); x != 0 {
-			return x
-		}
-		return cmp.Compare(b.changes, a.changes)
-	})
-	return out
-}
-
-func (r radarRow) priority() int {
-	switch {
-	case r.retry != "":
-		return 3
-	case r.sameSHA:
-		return 2
-	case r.changes >= 2:
-		return 1
-	default:
-		return 0
-	}
-}
-
-func (a *app) radarSignal(row radarRow) (string, int) {
-	switch {
-	case row.retry != "":
-		return a.tr("再実行 ", "Retry ") + row.retry, yellow
-	case row.sameSHA:
+func (a *app) radarSignal(row citrends.RadarRow) (string, int) {
+	switch row.Signal() {
+	case citrends.Retry:
+		return a.tr("再実行 ", "Retry ") + fmt.Sprintf("%c→%c", historyMarks[row.Before], historyMarks[row.After]), yellow
+	case citrends.SameSHA:
 		return a.tr("同一SHA", "Same SHA"), yellow
-	case row.changes >= 2:
+	case citrends.Variable:
 		return a.tr("変動あり", "Variable"), link
-	case row.passed+row.failed < 3:
-		return a.tr("件数不足", "Too few"), muted
-	default:
-		return "—", muted
 	}
+	if row.Passed+row.Failed < 3 {
+		return a.tr("件数不足", "Too few"), muted
+	}
+	return "—", muted
 }
 
-func (a *app) drawRadar(c *screen.Canvas, x, y, w, h int, rows []radarRow) {
+func (a *app) drawRadar(c *screen.Canvas, x, y, w, h int, rows []citrends.RadarRow) {
 	// Keep all three metrics even with only two lines on a narrow terminal.
 	wide := w >= 58 && h >= 3
 	stride := min(h, 2)
 	if h == 3 && !wide {
 		stride = 3
 	}
-	count := len(rows[0].marks)
+	count := len(rows[0].Results)
 	pitch := max(1, min(5, (w-55)/count))
 	signalX := x + w - 14
 	chartX := signalX - max(5, count*pitch) - 1
@@ -122,32 +58,38 @@ func (a *app) drawRadar(c *screen.Canvas, x, y, w, h int, rows []radarRow) {
 		h--
 	}
 	capacity := h / stride
+	if a.local.query != "" {
+		for i, r := range rows {
+			a.local.add(i, r.Name, "")
+		}
+		a.local.reveal(&a.historyTop, capacity, w)
+	}
 	a.historyTop = min(a.historyTop, max(0, len(rows)-capacity))
 	c.Text(x+w+1, y, 1, scrollIndicator(a.historyTop, len(rows), capacity), style(link, base, true))
 	for i, row := range rows[a.historyTop:min(len(rows), a.historyTop+capacity)] {
 		line := y + i*stride
-		total := row.passed + row.failed
-		rate := passRate(row.passed, total)
-		samples := fmt.Sprintf("%d/%d", row.passed, total)
+		total := row.Passed + row.Failed
+		rate := passRate(row.Passed, total)
+		samples := fmt.Sprintf("%d/%d", row.Passed, total)
 		if total == 0 {
 			samples = "—"
 		}
 		label, tone := a.radarSignal(row)
 		if wide {
-			c.Text(x, line, passX-x-1, screen.TailText(row.name, passX-x-1), style(ink, base, row.priority() > 0))
+			c.Text(x, line, passX-x-1, screen.TailText(row.Name, passX-x-1), a.local.rowStyle(a.historyTop+i, style(ink, base, row.Signal() != citrends.NoSignal)))
 			c.Text(passX, line, 4, rate, style(ink, base, true))
 			if showCount {
 				c.Text(passX+7, line, 4, samples, style(muted, base, false))
 			}
-			c.Text(flipX, line, 3, fmt.Sprint(row.changes), style(tone, base, true))
-			drawMarks(c, chartX, line, pitch, row.marks)
+			c.Text(flipX, line, 3, fmt.Sprint(row.Changes), style(tone, base, true))
+			drawMarks(c, chartX, line, pitch, row.Results)
 			c.Text(signalX, line, 14, label, style(tone, base, true))
 			continue
 		}
-		c.Text(x, line, w-5, screen.TailText(row.name, w-5), style(ink, base, true))
+		c.Text(x, line, w-5, screen.TailText(row.Name, w-5), a.local.rowStyle(a.historyTop+i, style(ink, base, true)))
 		c.Text(x+w-4, line, 4, rate, style(ink, base, true))
 		if stride == 3 {
-			drawMarks(c, x, line+1, 1, row.marks)
+			drawMarks(c, x, line+1, 1, row.Results)
 			order := a.tr("→新", "→new")
 			if count+2+screen.TextWidth(order)+len(samples) <= w {
 				c.Text(x+count+1, line+1, w-count-1, order, style(muted, base, true))
@@ -156,14 +98,14 @@ func (a *app) drawRadar(c *screen.Canvas, x, y, w, h int, rows []radarRow) {
 			line++
 		}
 		if stride >= 2 {
-			stats := fmt.Sprintf(a.tr("反転%d  %s", "Flips %d  %s"), row.changes, label)
+			stats := fmt.Sprintf(a.tr("反転%d  %s", "Flips %d  %s"), row.Changes, label)
 			if screen.TextWidth(stats) > w {
-				stats = fmt.Sprintf("↕%d %s", row.changes, label)
+				stats = fmt.Sprintf("↕%d %s", row.Changes, label)
 			}
 			start := x
 			if stride == 2 && count+1+screen.TextWidth(stats) <= w {
-				drawMarks(c, x, line+1, 1, row.marks)
-				start += len(row.marks) + 1
+				drawMarks(c, x, line+1, 1, row.Results)
+				start += len(row.Results) + 1
 			}
 			c.Text(start, line+1, w-(start-x), stats, style(tone, base, true))
 		}

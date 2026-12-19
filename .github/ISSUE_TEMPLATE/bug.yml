@@ -10,9 +10,9 @@ body:
     id: steps
     attributes:
       label: Steps to reproduce / 再現手順
-      description: Include the launch command and keys or clicks. Try demo mode if possible.
+      description: Include the launch command and keys or clicks.
       placeholder: |
-        go run ./cmd/ghatop demo --lang ja
+        ghatop prs --lang ja
         4 → Enter → gd → Esc
     validations:
       required: true

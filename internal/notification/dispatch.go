@@ -23,7 +23,7 @@ type Report struct {
 	Status   Status
 }
 
-func (e *Engine) Dispatch(ctx context.Context, prs []review.PR, results chan<- Result) (string, Skip) {
+func (e *Engine) Dispatch(ctx context.Context, prs []review.PR, results chan<- Result) (string, []Skip) {
 	return e.dispatch(ctx, prs, results, e.send)
 }
 
@@ -37,11 +37,11 @@ func (e *Engine) send(ctx context.Context, t task) error {
 	return review.SendCIFailures(ctx, t.agent, e.repo, t.failures)
 }
 
-func (e *Engine) dispatch(ctx context.Context, prs []review.PR, results chan<- Result, send func(context.Context, task) error) (string, Skip) {
-	ready, skip := e.take(prs)
+func (e *Engine) dispatch(ctx context.Context, prs []review.PR, results chan<- Result, send func(context.Context, task) error) (string, []Skip) {
+	ready, skipped := e.take(prs)
 	// Commit in-flight markers before any external send can start.
 	if !e.checkpoint() {
-		return "", skip
+		return "", skipped
 	}
 	var last string
 	for _, t := range ready {
@@ -56,7 +56,7 @@ func (e *Engine) dispatch(ctx context.Context, prs []review.PR, results chan<- R
 			}
 		}()
 	}
-	return last, skip
+	return last, skipped
 }
 
 func (e *Engine) Finish(result Result) (Report, bool) {

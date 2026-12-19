@@ -9,11 +9,11 @@ import (
 
 func TestRefreshIntervalDoesNotRequireAnAgent(t *testing.T) {
 	opts := Options{View: review.View{Source: "github"}, RefreshInterval: 5 * time.Second}
-	if err := opts.validateCI(); err != nil || opts.pollInterval() != 5*time.Second {
+	if err := opts.validateCI(); err != nil || (&app{Options: opts}).pollInterval() != 5*time.Second {
 		t.Fatalf("view-only polling is unavailable: %v", err)
 	}
 	opts.Agent, opts.WatchCI = "triage", 45*time.Second
-	if err := opts.validateCI(); err != nil || opts.pollInterval() != 45*time.Second {
+	if err := opts.validateCI(); err != nil || (&app{Options: opts}).pollInterval() != 45*time.Second {
 		t.Fatalf("notification interval was not retained: %v", err)
 	}
 	opts.WatchCI = 0

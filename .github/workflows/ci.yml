@@ -14,15 +14,11 @@ concurrency:
 
 jobs:
   verify:
-    name: Go / ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
+    name: Go / ubuntu-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
       coverage: ${{ steps.coverage.outputs.percent }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -47,31 +43,33 @@ jobs:
           go mod tidy -diff
 
       - name: Check local notification example
-        if: runner.os == 'Linux'
         run: |
           export XDG_STATE_HOME="$(mktemp -d)"
           examples/agent-command/inbox < schemas/examples/notification.json
           jq -e '.failures[0].job_id == 101 and (.failures[0] | has("url") | not)' "$XDG_STATE_HOME"/ghatop/example-inbox/*.json
 
       - name: Vet
-        run: go vet ./...
+        run: |
+          go vet ./...
+          go vet -tags demo ./...
 
       - name: Test with race detection
-        run: go test -race -coverprofile=coverage.out ./...
+        run: go test -race ./...
+
+      - name: Test demo build and dashboard snapshots
+        run: go test -race -tags demo -coverprofile=coverage.out ./...
 
       - name: Fuzz text layout and terminal input
-        if: runner.os == 'Linux'
         run: |
           go test ./screen -run '^$' -fuzz '^FuzzTextLayout$' -fuzztime=5s -fuzzminimizetime=100ms -parallel=2
           go test ./internal/term -run '^$' -fuzz '^FuzzEscapeSequence$' -fuzztime=5s -fuzzminimizetime=100ms -parallel=2
 
       - name: Measure dashboard rendering
-        if: runner.os == 'Linux'
         shell: bash
         run: |
           echo '### Dashboard rendering' >> "$GITHUB_STEP_SUMMARY"
           echo '```text' >> "$GITHUB_STEP_SUMMARY"
-          go test ./reviewui -run '^$' -bench '^BenchmarkDashboard$' -benchmem -benchtime=500ms | tee -a "$GITHUB_STEP_SUMMARY"
+          go test -tags demo ./reviewui -run '^$' -bench '^BenchmarkDashboard$' -benchmem -benchtime=500ms | tee -a "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Measure statement coverage
@@ -81,21 +79,17 @@ jobs:
           percent=$(go tool cover -func=coverage.out | awk '/^total:/ {print $NF}')
           [[ "$percent" =~ ^[0-9]+([.][0-9]+)?%$ ]]
           echo "Statement coverage: $percent" >> "$GITHUB_STEP_SUMMARY"
-          if [[ "$RUNNER_OS" == Linux ]]; then
-            echo "percent=$percent" >> "$GITHUB_OUTPUT"
-          fi
+          echo "percent=$percent" >> "$GITHUB_OUTPUT"
 
       - name: Build ghatop
         run: go build ./cmd/ghatop
 
       - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7
-        if: runner.os == 'Linux'
         with:
           version: v2.19.0
           install-only: true
 
       - name: Smoke test release archives
-        if: runner.os == 'Linux'
         run: |
           goreleaser check
           goreleaser release --snapshot

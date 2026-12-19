@@ -56,3 +56,29 @@ func TestRendererTrueColorAndANSIFallback(t *testing.T) {
 		t.Fatalf("unexpected ANSI fallback output: %q", draw)
 	}
 }
+
+// A reused canvas must erase tails of wide characters and all old styling.
+func TestRendererRepaintAfterResize(t *testing.T) {
+	var out bytes.Buffer
+	r := NewRenderer(&out)
+	for _, width := range []int{120, 32, 120} {
+		c := New(width, 2, nil)
+		c.Text(0, 0, width, "日本語", Style{BG: 3, Bold: true})
+		if err := r.Draw(c); err != nil {
+			t.Fatal(err)
+		}
+		out.Reset()
+		c.Fill(0, 0, width, 2, Style{})
+		c.Text(0, 0, width, "hello!", Style{})
+		if err := r.Draw(c); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(out.String(), "hello!") || strings.Contains(out.String(), "日本語") {
+			t.Fatal(out.String())
+		}
+		out.Reset()
+		if err := r.Draw(c); err != nil || out.Len() != 0 {
+			t.Fatal(err, out.String())
+		}
+	}
+}

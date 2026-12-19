@@ -26,11 +26,11 @@ func (a *app) jumpSource(ctx context.Context) {
 		return
 	}
 	data, ok := a.pages[v.key()]
-	line := v.match
-	if v.errorIndex >= 0 && v.errorIndex < len(v.errors) {
-		line = v.errors[v.errorIndex]
-	} else if line < 0 && v.top >= 0 && v.top < len(v.rows) {
-		line = v.rows[v.top].line
+	line := v.Match
+	if v.ErrorIndex >= 0 && v.ErrorIndex < len(v.Errors) {
+		line = v.Errors[v.ErrorIndex]
+	} else if line < 0 && v.Top >= 0 && v.Top < v.RowCount() {
+		line = v.LineAt(v.Top)
 	}
 	var location string
 	if ok && data.err == nil && line >= 0 && line < len(data.log.Lines) {
@@ -41,8 +41,12 @@ func (a *app) jumpSource(ctx context.Context) {
 		a.status = message{"位置情報なし · [e ]e で移動", "No source here · try [e ]e"}
 		return
 	}
-	if a.View.Source != "github" {
+	if a.View.IsDemo() {
 		a.status = message{"デモ · " + location, "Demo · " + location}
+		return
+	}
+	if a.View.Source != "github" {
+		a.status = message{location, location}
 		return
 	}
 	number, err := strconv.ParseUint(location[sep+1:], 10, 31)

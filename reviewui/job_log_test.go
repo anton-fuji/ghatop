@@ -60,17 +60,17 @@ func TestJobLogSharesTheDisplayedMatrixInstance(t *testing.T) {
 }
 
 func TestLogSearchLocatesStartAcrossRows(t *testing.T) {
-	v := &jobLogView{targets: []review.CIFailure{{}}, match: -1}
+	v := newJobLogView([]review.CIFailure{{}}, 0)
 	log := review.JobLog{Lines: []string{
 		strings.Repeat("x", 239) + "FAIL",
 		"\t" + strings.Repeat("界", 33) + "失敗",
 	}}
-	v.wrap(log, 24)
+	v.Layout(log, 24, 10, false)
 	a := app{jobLog: v, pages: map[pageKey]pageData{v.key(): {log: log}}}
 	for query, want := range map[string]int{"fail": 9, "失敗": 13, "ail": 10} {
 		a.searchJobLog(query)
-		if v.top != want {
-			t.Errorf("search %q landed on row %d, want %d", query, v.top, want)
+		if v.Top != want {
+			t.Errorf("search %q landed on row %d, want %d", query, v.Top, want)
 		}
 	}
 }
@@ -140,11 +140,11 @@ func TestLogSourceAndChord(t *testing.T) {
 	}
 	a := mouseApp()
 	a.width, a.height = 32, 12
-	v := &jobLogView{targets: []review.CIFailure{{PRNumber: 1}, {PRNumber: 2}}, match: -1}
+	v := newJobLogView([]review.CIFailure{{PRNumber: 1}, {PRNumber: 2}}, 0)
 	a.jobLog = v
 	lines := []string{"Run", "ok", "ok", "ok", "ok", "ok", "foo_test.go:42: mismatch", "--- FAIL: TestA", "##[error]exit"}
 	a.pages = map[pageKey]pageData{v.key(): {log: review.JobLog{Lines: lines, FailedLine: 0}}}
-	if got := dashboardText(t, a); !strings.Contains(got, "foo_test.go:42") || v.top == 0 {
+	if got := dashboardText(t, a); !strings.Contains(got, "foo_test.go:42") || v.Top == 0 {
 		t.Fatal(got)
 	}
 	press := func(keys string) {
@@ -153,20 +153,20 @@ func TestLogSourceAndChord(t *testing.T) {
 		}
 	}
 	press("]e")
-	if v.index != 0 || v.match != 7 || v.timeout != nil {
+	if v.index != 0 || v.Match != 7 || v.timeout != nil {
 		t.Fatal("chord switched job or missed error")
 	}
 	press("[e[e")
-	if v.match != 8 || v.index != 0 {
+	if v.Match != 8 || v.index != 0 {
 		t.Fatal("previous error did not wrap")
 	}
 	press("/[e]\r")
-	if v.query != "[e]" || v.timeout != nil {
+	if v.Query != "[e]" || v.timeout != nil {
 		t.Fatal("search consumed chord")
 	}
 	press("]")
 	a.finishLogChord()
-	if v.index != 1 || v.timeout != nil || len(v.errors) != 0 {
+	if v.index != 1 || v.timeout != nil || len(v.Errors) != 0 {
 		t.Fatal("single bracket did not switch jobs")
 	}
 }
@@ -211,11 +211,11 @@ func TestRepositoryLogNavigation(t *testing.T) {
 			}
 			press("\x1b")
 			press("/hit\rn")
-			if v.match != 2 {
+			if v.Match != 2 {
 				t.Fatal("forward search")
 			}
 			press("N")
-			if v.match != 1 {
+			if v.Match != 1 {
 				t.Fatal("reverse search")
 			}
 			press("z")
@@ -236,7 +236,11 @@ func TestRepositoryLogNavigation(t *testing.T) {
 			for _, keys := range []string{"gd", "gf", " c"} {
 				a.status = message{}
 				press(keys)
-				if a.status != prLogOnly || a.editor != nil || a.jobLog != v || len(a.selectedFailures()) != 0 {
+				want := prLogOnly
+				if keys == " c" {
+					want = a.failureSelectionIssue()
+				}
+				if a.status != want || a.editor != nil || a.jobLog != v || len(a.selectedFailures()) != 0 {
 					t.Fatalf("PR action %q escaped the repository context", keys)
 				}
 			}
@@ -246,4 +250,47 @@ func TestRepositoryLogNavigation(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestCountedErrorJumpsConsumeCount(t *testing.T) {
+	a := demoDashboard(t, "en", 32, 12)
+	a.bind.vim = true
+	detailPress(t, a, "4gt\r")
+	v := a.jobLog
+	lines := make([]string, 30)
+	for _, i := range []int{3, 7, 11, 15, 19} {
+		lines[i] = "##[error] failure"
+	}
+	a.pages[v.key()] = pageData{log: review.JobLog{Lines: lines, FailedLine: 3}}
+	a.frame()
+	check := func(keys string, want int) {
+		t.Helper()
+		detailPress(t, a, keys)
+		if v.ErrorIndex != want || a.count != 0 || v.timeout != nil || v.bracketCount != 0 {
+			t.Fatalf("%q: index=%d count=%d pending=%d", keys, v.ErrorIndex, a.count, v.bracketCount)
+		}
+	}
+	check("2]e", 2)
+	top := v.Top
+	check("j", -1)
+	if v.Top != top+1 {
+		t.Fatalf("j moved %d rows", v.Top-top)
+	}
+	check("2[e", 0)
+	check("2[e", 3)
+	check("999999]e", 2)
+	check("3]\x1b", 2)
+	detailPress(t, a, "2[")
+	a.finishLogChord()
+	if a.count != 0 || v.bracketCount != 0 || v.timeout != nil {
+		t.Fatal("timeout retained count")
+	}
+	var err error
+	a.bind.logs, err = compileKeys(map[string]string{"next_error": "J", "previous_error": "K"}, logsNames)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check("2J", 4)
+	check("2K", 2)
+	check("2]e", 2)
 }

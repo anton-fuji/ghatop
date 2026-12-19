@@ -76,6 +76,7 @@ func TestHelpSearchFitsPopup(t *testing.T) {
 				}
 			}
 			a.helpSearch.query = []rune(strings.Repeat("長", 60) + "尾")
+			a.helpSearch.cursor = len(a.helpSearch.query)
 			title := a.helpSearch.title(width - 6)
 			if screen.TextWidth(title) > width-6 || !strings.Contains(title, "尾") {
 				t.Errorf("%d: search clipped %q", w, title)

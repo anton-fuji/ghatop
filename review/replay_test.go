@@ -80,34 +80,6 @@ func TestReplayRunningAndUntimedJobs(t *testing.T) {
 	}
 }
 
-func TestDemoReplayMatchesWorkflow(t *testing.T) {
-	t.Setenv("PATH", "")
-	for _, pr := range demoPRs("ja") {
-		for _, run := range pr.WorkflowRuns() {
-			r, err := LoadReplay(t.Context(), DefaultView(), run)
-			if err != nil || r.Duration <= 0 || len(r.Jobs) != len(run.Jobs) {
-				t.Fatalf("demo replay: %+v, %v", r, err)
-			}
-			ends := map[string]time.Duration{}
-			for i, job := range run.Jobs {
-				item := r.Jobs[i]
-				if item.Name != job.Name || item.State != job.State || item.End > r.Duration {
-					t.Fatalf("job mismatch %+v vs %+v", item, job)
-				}
-				for _, dep := range job.Needs {
-					if item.Start < ends[dep] {
-						t.Fatalf("%s starts before %s ends", job.ID, dep)
-					}
-				}
-				if item.Outcome == "skipped" && (item.Started || item.Start != item.End) {
-					t.Fatalf("skipped job has runtime %+v", item)
-				}
-				ends[job.ID] = item.End
-			}
-		}
-	}
-}
-
 func TestLoadReplayUnusableInput(t *testing.T) {
 	t.Setenv("PATH", "")
 	for _, v := range []View{{Source: "github", Repo: "team/../project"}, {Source: "other", Repo: "team/project"}} {

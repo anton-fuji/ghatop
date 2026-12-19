@@ -12,6 +12,8 @@ import (
 type RepositoryRun struct {
 	WorkflowID                      int64  `json:"workflow_id"`
 	Attempt                         int    `json:"run_attempt"`
+	Number                          int64  `json:"run_number"`
+	Title                           string `json:"display_title"`
 	HeadSHA                         string `json:"head_sha"`
 	ID                              int64
 	Name, Event, Status, Conclusion string
@@ -43,8 +45,7 @@ func RecentRuns(ctx context.Context, view View) ([]RepositoryRun, error) {
 			return nil, fmt.Errorf("invalid or duplicate Actions run ID")
 		}
 		seen[run.ID] = true
-		run.Name = cleanRunLabel(run.Name)
-		run.Branch = cleanRunLabel(run.Branch)
+		run.cleanLabels()
 	}
 	return response.Runs, nil
 }
@@ -85,6 +86,12 @@ func actionsDuration(status, conclusion string, start, end, now time.Time) time.
 		return 0
 	}
 	return max(0, end.Sub(start))
+}
+
+func (r *RepositoryRun) cleanLabels() {
+	r.Name = cleanRunLabel(r.Name)
+	r.Title = cleanRunLabel(r.Title)
+	r.Branch = cleanRunLabel(r.Branch)
 }
 
 func cleanRunLabel(label string) string {

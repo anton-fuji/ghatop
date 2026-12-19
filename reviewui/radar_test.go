@@ -4,37 +4,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/anton-fuji/ghatop/review"
+	"github.com/anton-fuji/ghatop/internal/citrends"
 )
 
-func TestRadarSignals(t *testing.T) {
-	check := func(name, outcome string) review.Check { return review.Check{Name: name, Outcome: outcome} }
-	runs := []review.HistoryRun{
-		{HeadSHA: "a", Jobs: []review.Check{check("retry", "success"), check("sha", "failure"), check("changed", "success"), check("few", "success")}},
-		{HeadSHA: "b", Jobs: []review.Check{check("retry", "failure"), check("sha", "skipped"), check("changed", "timed_out")}},
-		{HeadSHA: "a", Jobs: []review.Check{check("retry", "success"), check("sha", "success"), check("changed", "success"), check("few", "cancelled")}, PreviousJobs: []review.Check{check("retry", "failure"), check("sha", "skipped"), check("changed", "failure"), check("changed", "failure")}},
-	}
-	rows := radarRows(historyTrends(runs), runs)
-	if len(rows) != 4 || rows[0].name != "retry" || rows[0].retry != "×→✓" || rows[0].changes != 2 || rows[0].passed != 2 || rows[0].failed != 1 || rows[0].sameSHA {
-		t.Fatalf("rerun leaked into trend: %+v", rows)
-	}
-	if rows[1].name != "sha" || !rows[1].sameSHA || rows[1].retry != "" || rows[1].changes != 1 {
-		t.Fatalf("same SHA: %+v", rows[1])
-	}
-	if rows[2].name != "changed" || rows[2].priority() != 1 {
-		t.Fatalf("ambiguous retry: %+v", rows[2])
-	}
+func TestRadarSignalTooFew(t *testing.T) {
 	a := demoDashboard(t, "en", 120, 28)
-	if s, _ := a.radarSignal(rows[3]); s != "Too few" {
-		t.Fatalf("few: %+v", rows[3])
-	}
-	for i := range runs {
-		runs[i].HeadSHA = ""
-	}
-	for _, row := range radarRows(historyTrends(runs), runs) {
-		if row.sameSHA {
-			t.Fatal("missing SHA treated as equal")
-		}
+	row := citrends.RadarRow{Trend: citrends.Trend{Passed: 1}}
+	if s, _ := a.radarSignal(row); s != "Too few" {
+		t.Fatal(s)
 	}
 }
 

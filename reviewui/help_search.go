@@ -2,8 +2,8 @@ package reviewui
 
 import (
 	"strings"
-	"unicode"
 
+	"github.com/anton-fuji/ghatop/internal/term"
 	"github.com/anton-fuji/ghatop/screen"
 )
 
@@ -11,6 +11,7 @@ type helpSearchState struct {
 	active, editing bool
 	query           []rune
 	previousTop     int
+	cursor          int
 }
 
 func (b helpBinding) matches(query string) bool {
@@ -37,37 +38,37 @@ func (a *app) handleHelpSearch(key rune) bool {
 			a.helpTop = 0
 		}
 		s.editing, a.prefix = true, 0
+		s.cursor = len(s.query)
+		a.history.help.offset = 0
 	case !s.editing:
 		if key == '?' || key == 'q' {
 			*s = helpSearchState{}
 		}
 		return false
 	case key == '\r' || key == '\n':
+		a.history.help.save(string(s.query))
 		s.editing = false
-	case key == 127 || key == 8:
-		if len(s.query) > 0 {
-			s.query = s.query[:len(s.query)-1]
-			a.helpTop = 0
-		}
-	case key == 21: // Ctrl+U
-		s.query, a.helpTop = nil, 0
-	case unicode.IsPrint(key):
-		if len(s.query) < 500 {
-			s.query = append(s.query, key)
-			a.helpTop = 0
-		}
 	default:
-		a.handleHelpKey(key)
+		if len(a.history.help.entries) == 0 && (key == term.Up || key == term.Down) {
+			a.handleHelpKey(key)
+			return true
+		}
+		if text, ok := a.history.help.recall(key, string(s.query)); ok {
+			s.query = []rune(text)
+			s.cursor = len(s.query)
+		} else {
+			editLine(&s.query, &s.cursor, key, 500)
+		}
+		a.helpTop = 0
 	}
 	return true
 }
 
 func (s helpSearchState) title(width int) string {
-	cursor := ""
 	if s.editing {
-		cursor = "▏"
+		return " /" + lineDisplay(s.query, s.cursor, width-3, "▏") + " "
 	}
-	return " /" + screen.TailText(string(s.query), width-3-screen.TextWidth(cursor)) + cursor + " "
+	return " /" + screen.TailText(string(s.query), width-3) + " "
 }
 
 func (a *app) helpHint(width int) string {
@@ -76,7 +77,7 @@ func (a *app) helpHint(width int) string {
 			if width < 34 {
 				return "↑↓  Enter  Esc"
 			}
-			return a.tr("↑↓ 移動  Enter 確定  Esc 解除", "↑↓ Scroll  Enter Apply  Esc Clear")
+			return a.tr("↑↓ 履歴  Enter 確定  Esc 解除", "↑↓ History  Enter Apply  Esc Clear")
 		}
 		return a.tr("jk /編集 Esc 解除", "jk /Edit Esc Clear")
 	}

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -48,7 +47,7 @@ func TestCLIOriginAndRefreshDefaults(t *testing.T) {
 	t.Chdir(root)
 	t.Setenv("XDG_CONFIG_HOME", root)
 	opts, err := parseArgs(nil)
-	if !errors.Is(err, errOfferDemo) || opts.RememberView || opts.View.Source != "demo" || opts.RefreshInterval != 0 {
+	if err == nil || !strings.Contains(err.Error(), "--repo OWNER/REPO") || opts.RememberView {
 		t.Fatalf("outside Git: view=%+v refresh=%s error=%v", opts.View, opts.RefreshInterval, err)
 	}
 	if _, err := parseArgs([]string{"github"}); err == nil || !strings.Contains(err.Error(), "--repo OWNER/REPO") {
@@ -77,7 +76,7 @@ func TestCLIOriginAndRefreshDefaults(t *testing.T) {
 		refresh time.Duration
 	}{
 		{nil, "owner/example", "all", 30 * time.Second},
-		{[]string{"--theme", "dark", "--lang", "ja"}, "owner/example", "all", 30 * time.Second},
+		{[]string{"--mouse=false", "--lang", "ja"}, "owner/example", "all", 30 * time.Second},
 		{[]string{"--scope", "requested"}, "owner/example", "requested", 30 * time.Second},
 		{[]string{"--repo", "other/explicit", "--refresh", "9s"}, "other/explicit", "all", 9 * time.Second},
 		{[]string{"github"}, "owner/example", "requested", 30 * time.Second},
@@ -102,8 +101,23 @@ func TestCLIOriginAndRefreshDefaults(t *testing.T) {
 	if err != nil || opts.View.Repo != "other/explicit" {
 		t.Fatalf("explicit repo with unsupported origin: view=%+v error=%v", opts.View, err)
 	}
-	opts, err = parseArgs([]string{"demo"})
-	if err != nil || opts.View.Source != "demo" {
-		t.Fatalf("demo with unsupported origin: view=%+v error=%v", opts.View, err)
+
+}
+
+func TestStartupScreen(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	for _, tc := range []struct {
+		args   []string
+		wantPR bool
+	}{
+		{nil, false},
+		{[]string{"prs"}, true},
+		{[]string{"--scope", "requested"}, true},
+		{[]string{"github", "--scope", "all"}, true},
+	} {
+		opts, err := parseArgs(append(tc.args, "--repo", "owner/repo"))
+		if err != nil || opts.StartOnPRs != tc.wantPR {
+			t.Fatalf("%v: start on PRs=%v err=%v", tc.args, opts.StartOnPRs, err)
+		}
 	}
 }

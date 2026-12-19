@@ -3,8 +3,7 @@ package reviewui
 import "github.com/anton-fuji/ghatop/internal/term"
 
 const (
-	toggleBooth rune = -100 - iota
-	toggleLanguage
+	toggleLanguage rune = -100 - iota
 	toggleGraph
 	toggleReplay
 	toggleHistory
@@ -20,6 +19,7 @@ const (
 	showRuns
 	showTimeline
 	showContext
+	toggleSync
 )
 
 // A binding describes an action across input, the palette, help and footer.
@@ -45,7 +45,6 @@ var bindings = []binding{
 	{name: "radar", action: toggleRadar, clickable: true, prefix: 'g', key: 'a', description: message{"ジョブの不安定さを調べる", "Inspect flaky jobs"}},
 	{name: "failure-diff", action: compareLogs, clickable: true, prefix: 'g', key: 'd', description: message{"ログで前回成功時と比較", "Compare job log with previous success"}},
 	{name: "source", action: jumpFile, explicit: true, prefix: 'g', key: 'f', description: message{"ログの該当行をエディタで開く", "Open log location in editor"}},
-	{name: "booth", action: toggleBooth, clickable: true, prefix: ' ', key: 'b', description: message{"CI実況席を切り替え", "Toggle the CI Booth"}},
 	{name: "ci-send", action: sendCI, prefix: ' ', key: 'c', description: message{"CI失敗をエージェントへ送る", "Send CI failures to the agent"}, explicit: true},
 	{name: "open", action: 'o', explicit: true, description: message{"GitHubで開く", "Open in browser"}},
 	{name: "copy", aliases: []string{"yank"}, action: 'y', explicit: true, description: message{"URLをコピー", "Copy URL"}},
@@ -61,6 +60,7 @@ var bindings = []binding{
 	{name: "filter", action: 'f', description: message{"CIフィルターを切り替え", "Cycle the CI filter"}},
 	{name: "refresh", action: 'r', clickable: true, description: message{"PRを再取得", "Refresh pull requests"}},
 	{name: "noh", aliases: []string{"nohlsearch"}, action: clearSearch, description: message{"PR検索を解除", "Clear the PR search"}},
+	{name: "sync", action: toggleSync, prefix: ' ', key: 's', explicit: true, description: message{"自動更新 · auto / off / 10s", "Refresh · auto / off / 10s"}},
 	{name: "lang", action: toggleLanguage, prefix: ' ', key: 'l', description: message{"日本語 / 英語の切り替え", "Switch Japanese / English"}},
 	{name: "help", aliases: []string{"h"}, action: '?', description: message{"キー操作のヘルプ", "Open keyboard help"}},
 	{name: "q", aliases: []string{"quit"}, action: 'q', description: message{"終了", "Quit"}, explicit: true},
@@ -147,22 +147,3 @@ var keymap = indexBindings(bindings)
 func shortcut(action rune) string    { return keymap.byAction[action].shortcut("+") }
 func helpKey(action rune) string     { return keymap.byAction[action].shortcut(" ") }
 func commandName(action rune) string { return ":" + keymap.byAction[action].name }
-
-func (a *app) normalKey(key rune) rune {
-	prefix := a.prefix
-	a.prefix = 0
-	if key == '?' {
-		return key
-	}
-	if prefix != 0 {
-		return keymap.byPrefix[prefix][key]
-	}
-	if key != 0 && keymap.byPrefix[key] != nil {
-		a.prefix = key
-		return 0
-	}
-	if action, ok := keymap.byPrefix[0][key]; ok {
-		return action
-	}
-	return key
-}

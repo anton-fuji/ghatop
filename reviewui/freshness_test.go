@@ -48,6 +48,7 @@ func TestFreshnessAcrossFailureAndRecovery(t *testing.T) {
 
 func TestHighlightOnlyChangedJob(t *testing.T) {
 	a := mouseApp()
+	a.View.Source = "local" // No GitHub freshness timer.
 	a.openTab(checksTab)
 	next := append([]review.PR(nil), a.prs...)
 	first := next[0].Checks
@@ -77,7 +78,7 @@ func TestHighlightOnlyChangedJob(t *testing.T) {
 	a.changedChecks[id] = time.Now().Add(-time.Second)
 	a.frame()
 	if len(a.changedChecks) != 0 || a.freshnessTick(time.Now()) != nil {
-		t.Fatal("expired highlight kept demo active")
+		t.Fatal("expired highlight kept timer active")
 	}
 }
 

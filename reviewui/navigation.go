@@ -27,6 +27,7 @@ func (a *app) matchesPR(pr review.PR) bool {
 }
 
 func (a *app) focusList() {
+	a.local = detailSearch{}
 	a.detailFocus = false
 	if a.tab == checksTab && a.checkView == historyPane {
 		a.checkView = summaryPane
@@ -96,8 +97,6 @@ func (a *app) detailOffset() *int {
 			top = &a.replay.top
 		case graphPane:
 			top = &a.graphTop
-		case boothPane:
-			top = &a.boothTop
 		default:
 			top = &a.checksTop
 		}

@@ -44,6 +44,12 @@ func (a *app) drawReplay(c *screen.Canvas, x, y, width, height int, data review.
 		return
 	}
 	rows := replayPageRows(width, height)
+	if a.local.query != "" {
+		for i, job := range data.Jobs {
+			a.local.add(i, job.Name, "")
+		}
+		a.local.reveal(&r.top, rows, width)
+	}
 	r.top = max(0, min(r.top, len(data.Jobs)-rows))
 	at := max(0, min(r.position, data.Duration))
 	x, width = x+2, width-4
@@ -95,7 +101,7 @@ func (a *app) drawReplay(c *screen.Canvas, x, y, width, height int, data review.
 			duration = replayClock(min(job.End, at) - job.Start)
 		}
 		c.Text(x, row, 1, mark, style(fg, base, true))
-		c.Text(x+2, row, name-3, screen.TailText(job.Name, name-3), style(ink, base, mark == "●" || mark == "×"))
+		c.Text(x+2, row, name-3, screen.TailText(job.Name, name-3), a.local.rowStyle(r.top+i, style(ink, base, mark == "●" || mark == "×")))
 		if elapsed > 0 {
 			c.Text(end+2, row, elapsed-2, duration, style(fg, base, false))
 		}

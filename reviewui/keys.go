@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/anton-fuji/ghatop/internal/term"
 	"github.com/anton-fuji/ghatop/review"
@@ -21,6 +20,9 @@ const (
 )
 
 func (a *app) openPrompt(mode promptMode, initial string) {
+	if mode != commandPrompt {
+		a.searchHistory().offset = 0
+	}
 	a.prompt, a.input = mode, []rune(initial)
 	a.cursor = len(a.input)
 	if mode == commandPrompt {
@@ -37,7 +39,7 @@ func (a *app) handleKey(ctx context.Context, key rune, refresh func(bool), deliv
 	if a.helpOpen && a.handleHelpSearch(key) {
 		return false
 	}
-	if a.runs.open && !a.helpOpen {
+	if a.runs.open && !a.helpOpen && !a.quota.open {
 		return a.runsKey(ctx, key)
 	}
 	if a.quota.open {
@@ -55,17 +57,18 @@ func (a *app) handleKey(ctx context.Context, key rune, refresh func(bool), deliv
 	switch a.prompt {
 	case commandPrompt:
 		var run bool
-		key, run = a.commandKey(key)
+		key, run = a.dispatchCommand(key)
 		if !run {
 			return false
 		}
 	case noPrompt:
-		// In replay, an unprefixed Space controls playback instead of starting a sequence.
-		if a.inReplay() && a.prefix == 0 && key == ' ' {
-			a.replayInput(key)
+		if a.inReplay() && a.replaySpace(key) {
 			return false
 		}
 		key = a.normalKey(key)
+		if key == 0 {
+			return false
+		}
 		if a.inReplay() && a.replayInput(key) {
 			return false
 		}
@@ -83,7 +86,8 @@ func (a *app) handleKey(ctx context.Context, key rune, refresh func(bool), deliv
 			a.status = message{"GitHub表示で利用できます", "Use a GitHub view"}
 			return false
 		}
-		a.runs.open, a.runs.initialized = true, true
+		a.local = detailSearch{}
+		a.runs.open = true
 		a.refreshRuns(ctx)
 	case key == showTimeline || key == showContext:
 		a.panel = activityPanel{kind: key}
@@ -105,6 +109,8 @@ func (a *app) handleKey(ctx context.Context, key rune, refresh func(bool), deliv
 		return true
 	case key == sendCI:
 		a.manualCI(ctx, delivered)
+	case key == toggleSync:
+		a.setSync("toggle")
 	case key == toggleLanguage:
 		a.toggleLocale()
 	case key == 'r' && a.poll.limited(time.Now()):
@@ -112,7 +118,8 @@ func (a *app) handleKey(ctx context.Context, key rune, refresh func(bool), deliv
 		return false
 	case key == jumpFile || key == compareLogs:
 		if a.jobLog == nil {
-			a.status = message{"失敗ログで使用 · 4 → Enter", "Open a log first · 4 → Enter"}
+			path := a.paletteShortcut('4') + " → Enter"
+			a.status = message{"失敗ログで使用 · " + path, "Open a log first · " + path}
 		} else if key == compareLogs {
 			a.toggleFailureDiff()
 		} else if a.jobLog.original == nil {
@@ -130,12 +137,26 @@ func (a *app) handleKey(ctx context.Context, key rune, refresh func(bool), deliv
 
 func (a *app) handlePromptInput(key rune) {
 	mode := a.prompt
+	if text, ok := a.searchHistory().recall(key, string(a.input)); ok {
+		a.input = []rune(text)
+		a.cursor = len(a.input)
+		return
+	}
 	request := a.promptKey(key)
 	if key != '\r' && key != '\n' {
 		return
 	}
+	a.searchHistory().save(request)
 	switch mode {
 	case searchPrompt:
+		if a.localPrompt {
+			if a.localSearchEnabled() {
+				a.local = detailSearch{query: strings.ToLower(request), index: -1}
+				a.status = message{}
+			}
+			return
+		}
+		a.local = detailSearch{}
 		a.query = strings.ToLower(request)
 		a.tab, a.detailFocus = overviewTab, false
 		a.reconcile()
@@ -174,13 +195,27 @@ func (a *app) handleViewKey(key rune, refresh func(bool)) bool {
 			a.titleOpen, a.titleTop = true, 0
 		}
 	case '/', 's':
+		a.localPrompt = key == '/' && a.localSearchEnabled()
 		a.openPrompt(searchPrompt, "")
 	case resetView:
 		a.resetPreferences()
 	case clearSearch:
+		if a.localSearchEnabled() {
+			a.local = detailSearch{}
+			a.status = message{}
+			break
+		}
 		a.query = ""
 		a.reconcile()
 	case 'n', 'N':
+		if a.localSearchEnabled() {
+			a.status = message{}
+			a.local.step = 1
+			if key == 'N' {
+				a.local.step = -1
+			}
+			break
+		}
 		if a.query != "" {
 			offset := 1
 			if key == 'N' {
@@ -236,8 +271,6 @@ func (a *app) handleNavigation(key rune) {
 		a.toggleChecksView(replayPane)
 	case toggleGraph:
 		a.toggleChecksView(graphPane)
-	case toggleBooth:
-		a.toggleChecksView(boothPane)
 	case '[', ']':
 		if a.tab == checksTab {
 			a.cycleWorkflow(key)
@@ -279,22 +312,9 @@ func (a *app) handleNavigation(key rune) {
 	}
 }
 
-// The booth is a temporary view over the current checks pane. Toggling
-// other panes off always returns to the summary.
 func (a *app) toggleChecksView(pane checkPane) {
 	if a.tab == checksTab && a.checkView == pane {
-		back := summaryPane
-		if pane == boothPane {
-			back = a.boothReturn
-		}
-		a.showChecks(back)
-		return
-	}
-	if pane == boothPane {
-		a.boothReturn = summaryPane
-		if a.tab == checksTab {
-			a.boothReturn = a.checkView
-		}
+		pane = summaryPane
 	}
 	a.showChecks(pane)
 }
@@ -306,28 +326,8 @@ func (a *app) promptKey(key rune) string {
 	case '\r', '\n':
 		a.prompt = noPrompt
 		return strings.TrimSpace(string(a.input))
-	case term.Left:
-		a.cursor = max(0, a.cursor-1)
-	case term.Right:
-		a.cursor = min(len(a.input), a.cursor+1)
-	case term.Home:
-		a.cursor = 0
-	case term.End:
-		a.cursor = len(a.input)
-	case 8, 127:
-		if a.cursor > 0 {
-			a.input = slices.Delete(a.input, a.cursor-1, a.cursor)
-			a.cursor--
-		}
-	case term.Delete:
-		if a.cursor < len(a.input) {
-			a.input = slices.Delete(a.input, a.cursor, a.cursor+1)
-		}
 	default:
-		if len(a.input) < 500 && unicode.IsPrint(key) {
-			a.input = slices.Insert(a.input, a.cursor, key)
-			a.cursor++
-		}
+		editLine(&a.input, &a.cursor, key, 500)
 	}
 	return ""
 }

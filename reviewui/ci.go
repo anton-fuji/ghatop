@@ -35,18 +35,20 @@ func (opts Options) validateCI() error {
 }
 
 func (a *app) manualCI(ctx context.Context, results chan<- deliveryResult) {
-	if a.jobLog != nil && a.jobLog.repository {
-		a.status = prLogOnly
+	a.status = message{}
+	if a.jobLog != nil && a.jobLog.repository && a.Agent == "auto" {
+		a.status = message{"送信先を明示してください", "Specify a destination"}
 		return
 	}
-	a.status = message{}
 	if a.Agent == "" {
 		a.ciStatus = message{"--agent または --agent-command で起動", "Start with --agent or --agent-command"}
 		return
 	}
 	if reason := a.failureSelectionIssue(); reason != (message{}) {
 		// PR replacement already has a persistent selection hint in the footer.
-		if !a.prReplaced {
+		if a.jobLog != nil && a.jobLog.repository {
+			a.status = reason
+		} else if !a.prReplaced {
 			a.ciStatus = reason
 		}
 		return

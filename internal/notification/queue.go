@@ -26,6 +26,7 @@ const (
 	PinnedElsewhere
 	DestinationChanged
 	PRChanged
+	ChecksChanged
 )
 
 type Skip struct {
@@ -76,6 +77,12 @@ func (e *Engine) Queue(failures []review.CIFailure, manual bool) (skip Skip) {
 	queued := e.queuedIDs()
 	byPR := make(map[int]int)
 	for _, f := range failures {
+		// Repository logs are immutable, single job snapshots. Never infer a
+		// worktree or deliver them through automatic PR monitoring.
+		if f.PRNumber == 0 && (!manual || e.agent == "auto" || len(failures) != 1 ||
+			f.Check.RunID <= 0 || f.Check.JobID <= 0 || !f.Check.ReportableFailure()) {
+			return Skip{NoAgent, 0}
+		}
 		id := deliveryID(f)
 		if queued[id] {
 			continue
@@ -116,35 +123,68 @@ type task struct {
 	pr review.PR
 }
 
+// Recheck queued jobs against the latest PR snapshot, including reruns that
+// replace a job without changing the commit. Keep any still-failing siblings.
+func (e *Engine) validate(b *batch, prs []review.PR) (review.PR, SkipReason) {
+	if e.destination(b.number) != b.agent {
+		return review.PR{}, DestinationChanged
+	}
+	if b.number == 0 {
+		// Explicit repository logs were already verified at the job endpoint.
+		return review.PR{}, 0
+	}
+	i := slices.IndexFunc(prs, func(pr review.PR) bool { return pr.Number == b.number })
+	if i < 0 || prs[i].HeadOID != b.failures[0].HeadOID {
+		return review.PR{}, PRChanged
+	}
+	pr := prs[i]
+	live := review.CIFailures([]review.PR{pr})
+	b.failures = slices.DeleteFunc(b.failures, func(f review.CIFailure) bool {
+		return !slices.ContainsFunc(live, func(current review.CIFailure) bool { return current.Check == f.Check })
+	})
+	if len(b.failures) == 0 {
+		// An automatic route can still show the previous busy receipt when a
+		// rerun is pending or has a different failing job. Preserve recovery.
+		if h := e.history[b.number]; b.manual && h.Agent == b.agent && h.SHA == pr.HeadOID && h.Status == busy {
+			h.Status = rerun
+			e.history[b.number] = h
+		}
+		return pr, ChecksChanged
+	}
+	return pr, 0
+}
+
 // Skip blocked destinations to fill free slots while preserving per-agent FIFO.
-func (e *Engine) take(prs []review.PR) (ready []task, skip Skip) {
+func (e *Engine) take(prs []review.PR) (ready []task, skipped []Skip) {
 	if e.discoveryFailed {
 		return
 	}
 	if e.active == nil {
 		e.active = make(map[string]batch)
 	}
+	// A refresh can invalidate a busy manual delivery before the retry tick.
+	// Remove stale work now without advancing the retry time for valid jobs.
+	waiting := e.retry[:0]
+	for _, b := range e.retry {
+		if _, reason := e.validate(&b, prs); reason != 0 {
+			skipped = append(skipped, Skip{reason, b.number})
+			continue
+		}
+		waiting = append(waiting, b)
+	}
+	clear(e.retry[len(waiting):])
+	e.retry = waiting
 	pending := e.queue[:0]
 	for _, b := range e.queue {
 		if _, busy := e.active[b.agent]; busy || len(e.active) >= MaxParallel {
 			pending = append(pending, b)
 			continue
 		}
-		if e.destination(b.number) != b.agent {
-			skip = Skip{DestinationChanged, b.number}
-			continue
-		}
-		i := slices.IndexFunc(prs, func(pr review.PR) bool { return pr.Number == b.number })
-		if i < 0 || prs[i].HeadOID != b.failures[0].HeadOID {
-			skip = Skip{PRChanged, b.number}
-			continue
-		}
-		pr := prs[i]
-		live := review.CIFailures([]review.PR{pr})
-		b.failures = slices.DeleteFunc(b.failures, func(f review.CIFailure) bool {
-			return !slices.ContainsFunc(live, func(current review.CIFailure) bool { return current.Check == f.Check })
-		})
-		if len(b.failures) == 0 {
+		pr, reason := e.validate(&b, prs)
+		if reason != 0 {
+			if b.manual || reason != ChecksChanged {
+				skipped = append(skipped, Skip{reason, b.number})
+			}
 			continue
 		}
 		if e.agent == "auto" {

@@ -22,7 +22,8 @@ const (
 // JobLog holds displayable lines and the best available location of the first failed step.
 type JobLog struct {
 	Lines                        []string
-	FailedLine                   int // Zero-based within Lines, or -1 if no failure could be located.
+	Conclusion                   string // Verified conclusion of a completed Actions job, if available.
+	FailedLine                   int    // Zero-based within Lines, or -1 if no failure could be located.
 	FailedStep                   string
 	Truncated                    bool
 	OmittedBefore, OmittedAfter  int   // Complete lines outside the displayed window in the downloaded data.
@@ -30,6 +31,9 @@ type JobLog struct {
 	StepOnly                     bool  // Line numbers are relative to the failed step.
 	BaselineRunID, BaselineJobID int64 // Only set for a log comparison.
 }
+
+// State returns the job's result, independent of error markers in the log text.
+func (log JobLog) State() Filter { return checkState(log.Conclusion) }
 
 type jobLogStep struct {
 	Name, Conclusion string
@@ -40,8 +44,8 @@ type jobLogStep struct {
 
 // ReadJobLog retrieves an individual Actions job's log, or a local demo log.
 func ReadJobLog(ctx context.Context, view View, check Check) (JobLog, error) {
-	if view.Source == "demo" {
-		return demoJobLog(check), nil
+	if view.IsDemo() {
+		return fixtures.jobLog(check), nil
 	}
 	owner, repository, ok := strings.Cut(view.Repo, "/")
 	if view.Source != "github" || !ok || !validName(owner) || !validName(repository) ||
@@ -58,15 +62,24 @@ func ReadJobLog(ctx context.Context, view View, check Check) (JobLog, error) {
 		return JobLog{}, fmt.Errorf("Actions job metadata exceeds the size limit")
 	}
 	var job struct {
-		ID    int64
-		RunID int64 `json:"run_id"`
-		Steps []jobLogStep
+		ID         int64
+		RunID      int64 `json:"run_id"`
+		Status     string
+		Conclusion string
+		Steps      []jobLogStep
 	}
 	if err := json.Unmarshal(metadata, &job); err != nil {
 		return JobLog{}, fmt.Errorf("decode Actions job: %w", err)
 	}
 	if job.ID != check.JobID || job.RunID != check.RunID {
 		return JobLog{}, fmt.Errorf("Actions job no longer matches the selected run")
+	}
+
+	actual := Check{State: checkState(job.Conclusion), Outcome: job.Conclusion}
+	// A stale failure must not enable a report when the job is still
+	// running or GitHub has not returned a final conclusion.
+	if check.ReportableFailure() && (!actual.ReportableFailure() || job.Status != "" && job.Status != "completed") {
+		return JobLog{}, fmt.Errorf("Actions job no longer matches the selected failure")
 	}
 
 	data, limited, err := readRawJobLog(ctx, endpoint+"/logs")
@@ -92,6 +105,9 @@ func ReadJobLog(ctx context.Context, view View, check Check) (JobLog, error) {
 				log.FailedLine = 0
 			}
 		}
+	}
+	if job.Status == "completed" {
+		log.Conclusion = job.Conclusion
 	}
 	return log, nil
 }

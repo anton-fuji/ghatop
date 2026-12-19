@@ -10,12 +10,13 @@ import (
 )
 
 type replayState struct {
-	position  time.Duration
-	playing   bool
-	top       int
-	track     image.Rectangle
-	scrubbing bool
-	last      time.Time
+	spaceTimeout <-chan time.Time
+	position     time.Duration
+	playing      bool
+	top          int
+	track        image.Rectangle
+	scrubbing    bool
+	last         time.Time
 }
 
 func (a *app) inReplay() bool {
@@ -40,11 +41,11 @@ func (a *app) renderReplay(c *screen.Canvas, x, y, width, height int, w review.W
 	var notice string
 	switch {
 	case a.runReplaced:
-		notice = a.tr("4 で実行を選び直す", "4 Select a run")
+		notice = a.label(a.selectRunHint())
 	case !loaded:
 		notice = a.tr("実行時刻を取得中", "Loading job times")
 	case page.err != nil:
-		notice = a.tr("r 再試行 · 時刻取得エラー", "r Retry · Timing unavailable")
+		notice = a.retryHint() + a.tr(" · 時刻取得エラー", " · Timing unavailable")
 	case len(page.replay.Jobs) == 0:
 		notice = a.tr("ジョブの記録なし", "No jobs recorded")
 	default:
@@ -72,6 +73,44 @@ func (a *app) tickReplay(now time.Time) {
 	r.position = min(duration, r.position+time.Duration(speed*float64(elapsed)))
 	if r.position >= duration {
 		r.playing = false
+	}
+}
+
+// Space is immediate by default. Only explicitly configured PR shortcuts
+// compete with playback. Never turn a playback keystroke into a CI send.
+func (a *app) replaySpace(key rune) bool {
+	if a.replay.spaceTimeout != nil {
+		a.replay.spaceTimeout = nil
+		if key == 27 {
+			a.count = 0
+			return true
+		}
+		if !a.pointerInput && a.bind.prs.keys[stroke{' ', key}] != 0 {
+			a.prefix = ' '
+			return false
+		}
+		a.finishReplaySpace()
+	}
+	if key != ' ' || a.prefix != 0 {
+		return false
+	}
+	if !a.pointerInput {
+		for s, action := range a.bind.prs.keys {
+			if s.prefix == ' ' && action != 0 {
+				a.replay.spaceTimeout = time.After(400 * time.Millisecond)
+				return true
+			}
+		}
+	}
+	a.finishReplaySpace()
+	return true
+}
+
+func (a *app) finishReplaySpace() {
+	a.replay.spaceTimeout = nil
+	a.count = 0
+	if a.inReplay() {
+		a.replayInput(' ')
 	}
 }
 

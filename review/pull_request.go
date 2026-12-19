@@ -57,10 +57,14 @@ func first(values ...string) string {
 }
 
 func checkState(state string) Filter {
-	switch strings.ToUpper(state) {
-	case "SUCCESS", "NEUTRAL", "SKIPPED":
+	// REST returns lowercase conclusions and GraphQL returns uppercase ones.
+	switch {
+	case strings.EqualFold(state, "success"), strings.EqualFold(state, "neutral"), strings.EqualFold(state, "skipped"):
 		return Passing
-	case "FAILURE", "ERROR", "TIMED_OUT", "ACTION_REQUIRED", "CANCELLED", "STALE", "STARTUP_FAILURE":
+	case strings.EqualFold(state, "failure"), strings.EqualFold(state, "error"),
+		strings.EqualFold(state, "timed_out"), strings.EqualFold(state, "action_required"),
+		strings.EqualFold(state, "cancelled"), strings.EqualFold(state, "stale"),
+		strings.EqualFold(state, "startup_failure"):
 		return Failing
 	default:
 		return Pending

@@ -1,4 +1,4 @@
-name: Go vulnerability scan
+name: Security
 
 on:
   pull_request:
@@ -26,3 +26,103 @@ jobs:
 
       - name: Check reachable vulnerabilities
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.4.0 ./...
+
+  trivy:
+    name: Trivy
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      security-events: write
+    env:
+      TRIVY_DISABLE_TELEMETRY: "true"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Install verified Trivy CLI
+        id: install
+        working-directory: ${{ runner.temp }}
+        env:
+          VERSION: "0.77.0"
+          SHA256: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
+        run: |
+          curl --fail --silent --show-error --location --retry 3 \
+            "https://github.com/aquasecurity/trivy/releases/download/v${VERSION}/trivy_${VERSION}_Linux-64bit.tar.gz" -o trivy.tar.gz
+          echo "$SHA256  trivy.tar.gz" | sha256sum --check -
+          mkdir trivy-bin
+          tar -xzf trivy.tar.gz -C trivy-bin trivy
+          echo "$RUNNER_TEMP/trivy-bin" >> "$GITHUB_PATH"
+
+      - name: Check for secrets without publishing matches
+        run: |
+          trivy fs --scanners secret --exit-code 2 --quiet --output /dev/null . || {
+            status=$?
+            if [ "$status" -eq 2 ]; then
+              echo "::error::Possible secret detected. Run trivy fs --scanners secret . locally to investigate privately."
+            fi
+            exit "$status"
+          }
+
+      - name: List dependency licenses for review
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: |
+          go mod download
+          trivy fs --scanners license --offline-scan --format table .
+
+      - name: Check high and critical vulnerabilities
+        id: vulnerabilities
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: |
+          status=0
+          trivy fs --scanners vuln --severity HIGH,CRITICAL --exit-code 1 \
+            --format sarif --output "$RUNNER_TEMP/trivy.sarif" . || status=$?
+          test -s "$RUNNER_TEMP/trivy.sarif"
+          echo "report=true" >> "$GITHUB_OUTPUT"
+          exit "$status"
+
+      - name: Upload vulnerability findings even when the scan fails
+        if: ${{ !cancelled() && steps.vulnerabilities.outputs.report == 'true' }}
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: ${{ runner.temp }}/trivy.sarif
+          category: trivy-fs
+
+  codeql:
+    name: CodeQL (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [go, actions]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: matrix.language == 'go'
+        with:
+          go-version-file: go.mod
+
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.language == 'go' && 'manual' || 'none' }}
+
+      - name: Build Go packages for CodeQL
+        if: matrix.language == 'go'
+        run: go build -a ./...
+
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: /language:${{ matrix.language }}

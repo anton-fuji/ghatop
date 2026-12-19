@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
+	"time"
 
 	"github.com/anton-fuji/ghatop/review"
 )
@@ -39,10 +41,10 @@ func readPreferences(path string, fallback preferences) preferences {
 	}
 	view := review.DefaultView()
 	view.Filter = p.Filter
-	if view.Validate() != nil {
+	if view.ValidateDisplay() != nil {
 		p.Filter = fallback.Filter
 	}
-	if p.PaneWidth < 32 || p.PaneWidth > 65535 {
+	if p.PaneWidth != 0 && (p.PaneWidth < 32 || p.PaneWidth > 65535) {
 		p.PaneWidth = fallback.PaneWidth
 	}
 	return p
@@ -65,22 +67,39 @@ func (a *app) restorePreferences() func() {
 		if current == initial {
 			return
 		}
-		// Preserve independent changes from another session that exited first.
-		latest := readPreferences(path, initial)
-		if current.Filter == initial.Filter {
-			current.Filter = latest.Filter
-		}
-		if current.PaneWidth == initial.PaneWidth {
-			current.PaneWidth = latest.PaneWidth
-		}
-		current.save(path)
+		current.save(path, initial)
 	}
 }
 
-func (p preferences) save(path string) {
+func (p preferences) save(path string, initial preferences) {
 	dir := filepath.Dir(path)
 	if os.MkdirAll(dir, 0700) != nil {
 		return
+	}
+	// Rename replaces the data file, so lock a stable sibling through the merge.
+	lock, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		return
+	}
+	defer lock.Close()
+	// A stalled peer must not prevent the terminal from closing.
+	deadline := time.Now().Add(500 * time.Millisecond)
+	for {
+		err = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+		if err == nil {
+			break
+		}
+		if err != syscall.EWOULDBLOCK || time.Now().After(deadline) {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	latest := readPreferences(path, initial)
+	if p.Filter == initial.Filter {
+		p.Filter = latest.Filter
+	}
+	if p.PaneWidth == initial.PaneWidth {
+		p.PaneWidth = latest.PaneWidth
 	}
 	file, err := os.CreateTemp(dir, ".view-*")
 	if err != nil {

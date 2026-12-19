@@ -23,6 +23,7 @@ type mouseTarget struct {
 }
 
 type mouseState struct {
+	footer    map[string]rune
 	targets   []mouseTarget
 	popup     image.Rectangle
 	divider   int
@@ -147,8 +148,13 @@ func (a *app) mouseKey(e term.Mouse, now time.Time) rune {
 			continue
 		}
 		if a.prompt == commandPrompt || a.helpOpen || a.quota.open || a.runs.open {
-			if t.run > 0 && a.runs.open && !a.helpOpen && !a.runs.editing && t.run <= len(a.runs.rows) {
-				a.runs.index, a.runs.missing = t.run-1, false
+			if a.runs.open && a.prompt == noPrompt && !a.quota.open && !a.helpOpen && !a.runs.Editing {
+				if t.key == ':' || t.key == '?' || t.key == '\t' {
+					return t.key
+				}
+				if t.run > 0 {
+					a.runs.Select(t.run - 1)
+				}
 			}
 			if t.command > 0 && a.prompt == commandPrompt {
 				a.commandIndex = t.command - 1
@@ -184,6 +190,7 @@ func (a *app) mouseKey(e term.Mouse, now time.Time) rune {
 				if index != selected {
 					member = 0
 				}
+				a.local = detailSearch{}
 				a.checkChoice = job.failures[member].Key()
 				a.status = message{}
 				t.failure = a.checkChoice
@@ -206,7 +213,7 @@ func (a *app) mouseKey(e term.Mouse, now time.Time) rune {
 // changing the workflow, tab or matrix selection in Checks.
 func (a *app) openOverviewLog(key string) {
 	pr, ok := a.selectedPR()
-	if !ok || a.runReplaced || (a.View.Source != "github" && a.View.Source != "demo") {
+	if !ok || a.runReplaced || (a.View.Source != "github" && !a.View.IsDemo()) {
 		return
 	}
 	for _, f := range review.CIFailures([]review.PR{pr}) {
@@ -214,13 +221,17 @@ func (a *app) openOverviewLog(key string) {
 			continue
 		}
 		a.prReplaced = false
-		a.jobLog = &jobLogView{targets: []review.CIFailure{f}, match: -1}
+		a.enterLog([]review.CIFailure{f}, 0)
 		a.status = message{}
 		return
 	}
 }
 
 func (m *mouseState) footerTargets(x, y, width int, segment string) {
+	footer := m.footer
+	if footer == nil {
+		footer = keymap.footer
+	}
 	for _, word := range strings.Split(segment, " ") {
 		size := screen.TextWidth(word)
 		if size > width {
@@ -232,7 +243,7 @@ func (m *mouseState) footerTargets(x, y, width int, segment string) {
 			for i, brace := range word {
 				m.add(x+i, y, 1, 1, mouseTarget{key: keymap.footer[string(brace)]})
 			}
-		} else if key, ok := keymap.footer[word]; ok {
+		} else if key, ok := footer[word]; ok {
 			m.add(x, y, size, 1, mouseTarget{key: key})
 		}
 		x += size + 1

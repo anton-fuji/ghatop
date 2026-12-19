@@ -8,6 +8,10 @@ import (
 	"github.com/anton-fuji/ghatop/review"
 )
 
+func testReplayPage() pageData {
+	return pageData{replay: review.Replay{Duration: time.Minute, Jobs: []review.ReplayJob{{Name: "test", Started: true, Finished: true, End: time.Minute}}}}
+}
+
 func TestReplayControlsAndRunIsolation(t *testing.T) {
 	a := mouseApp()
 	a.pages = map[pageKey]pageData{}
@@ -26,7 +30,7 @@ func TestReplayControlsAndRunIsolation(t *testing.T) {
 	if k.tab != replayTab || load == nil {
 		t.Fatal("missing replay page")
 	}
-	a.pages[k] = load(t.Context())
+	a.pages[k] = testReplayPage()
 	a.frame()
 	duration := a.replayDuration()
 	if duration == 0 || a.replay.track.Empty() {

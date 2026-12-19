@@ -17,6 +17,17 @@ type detailRetry struct {
 }
 
 func (a *app) finishPage(key pageKey, data pageData, now time.Time) {
+	if key.tab == filesTab && key.pr == a.selected && data.err == nil {
+		a.restoreFile(data.files)
+	}
+	// The job can finish while its log is open. Only a successful read for
+	// the pinned Actions job may resolve the pending check used for sharing.
+	if v := a.jobLog; v != nil && v.repository && key == v.key() && data.err == nil {
+		check := &v.targets[v.index].Check
+		if state := data.log.State(); check.State == review.Pending && state != review.Pending {
+			check.State, check.Outcome = state, data.log.Conclusion
+		}
+	}
 	if a.View.Source == "github" && data.err != nil && !a.poll.throttle(now, data.err) &&
 		(errors.Is(data.err, context.DeadlineExceeded) || errors.Is(data.err, review.ErrGitHubNetwork) || errors.Is(data.err, review.ErrGitHubTemporary)) &&
 		!(a.retry.key == key && a.retry.retried) {

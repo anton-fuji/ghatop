@@ -45,7 +45,7 @@ func TestContextFromLog(t *testing.T) {
 	a.openJobLog()
 	v := a.jobLog
 	a.pages[v.key()] = pageData{log: review.JobLog{FailedStep: "test", Lines: []string{"secret", "filters_test.go:24: secret"}}}
-	v.errors = []int{1}
+	v.Errors = []int{1}
 	for _, k := range ":context\r" {
 		a.handleKey(t.Context(), k, nil, nil)
 	}

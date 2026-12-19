@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"flag"
@@ -13,27 +12,28 @@ import (
 	"runtime/debug"
 	"strings"
 	"syscall"
-	"time"
 
-	"github.com/anton-fuji/ghatop/internal/term"
 	"github.com/anton-fuji/ghatop/review"
 	"github.com/anton-fuji/ghatop/reviewui"
 )
 
 const usage = `Usage:
   ghatop [--repo OWNER/REPO] [--scope all|requested] [options]
+  ghatop prs [options]        Start on pull requests
   ghatop github [options]     Alias with --scope requested by default
-  ghatop demo [display options]
   ghatop doctor [--lang ja|en] [--repo OWNER/REPO] [--mouse=false]
-  ghatop status|failures|logs --json [options]
+  ghatop runs|status|failures --json [--run ID] [--repo OWNER/REPO]
+  ghatop logs (--failed | --job ID) [--run ID] [--json] [--repo OWNER/REPO]
   ghatop --version
 
-GitHub:    Open PR checks for the current checkout's GitHub origin.
-           Defaults to all open PRs. Outside Git, prompts before opening a demo.
-           :runs lists recent Actions runs, including pushes and scheduled runs.
+GitHub:    Open recent Actions runs for the checkout's GitHub origin.
+           Tab or :prs switches to pull requests. :runs returns to Actions.
+           --scope requested starts on PRs awaiting your review.
+           Outside Git, specify --repo OWNER/REPO.
            Remembers the filter and pane width per repository on exit.
-Refresh:   --refresh 30s (GitHub views by default)
-           Use 0 to disable or an interval of at least 5s.
+Refresh:   Adaptive by default (30s normally, 15s during active runs).
+           --refresh 10s sets a fixed interval (at least 5s), 0 disables polling.
+           Space+s toggles polling · :sync auto|off|10s
 GitHub CI: --agent SESSION|auto OR --agent-command EXE [--watch-ci 30s]
            EXE reads one failure report as JSON on stdin. Exit 75 if busy.
            auto matches a unique local Herdr Codex session by Git worktree.
@@ -42,13 +42,15 @@ GitHub CI: --agent SESSION|auto OR --agent-command EXE [--watch-ci 30s]
 
 Display:   --lang ja|en (default: config.yaml, then system locale)
            --mouse=false or --mouse=true (overrides config.yaml)
-           --theme terminal|dark [--theme-file FILE]
 Config:    $XDG_CONFIG_HOME/ghatop/config.yaml or ~/.config/ghatop/config.yaml
+           Set theme.base or theme.file in config.yaml.
 
+Actions:   Enter jobs/log · a manage · / filter · Esc back
+           :context inspect failed job JSON · :timeline PR events
 Keys: ? help (/ to search) · : or Ctrl+P command palette · hjkl navigate
       gg/G top/end · Ctrl+U/D half-page · Ctrl+B/F page
       gt/gT next/previous tab · 1 Overview · 2 Talk · 3 Diff · 4 Checks
-      / find · n/N matches · Space+b booth · Space+l language
+      / find · n/N matches · Space+l language
       gw workflow graph · gr CI replay · [ ] switch file or run · K full PR title
       o open URL · y copy URL · :reset clear search and reset filter and pane width
       Tab switch panes · f filter · r refresh · :q quit
@@ -58,6 +60,9 @@ func main() {
 	err := run(os.Args[1:])
 	if errors.Is(err, flag.ErrHelp) {
 		fmt.Print(usage)
+		if review.DemoEnabled {
+			fmt.Println("Development: ghatop demo [display options]")
+		}
 	} else if err != nil {
 		fmt.Fprintln(os.Stderr, "ghatop:", err)
 		os.Exit(1)
@@ -87,8 +92,8 @@ func version() string {
 func run(args []string) error {
 	if len(args) > 0 {
 		switch args[0] {
-		case "status", "failures", "logs":
-			return runJSON(os.Stdout, args[0], args[1:])
+		case "runs", "status", "failures", "logs":
+			return runReportCommand(os.Stdout, args[0], args[1:])
 		case "doctor":
 			return runDoctor(os.Stdout, args[1:])
 		case "--version", "version":
@@ -100,14 +105,7 @@ func run(args []string) error {
 		}
 	}
 	opts, err := parseArgs(args)
-	if errors.Is(err, errOfferDemo) {
-		if !term.IsTerminal(os.Stdin) || !term.IsTerminal(os.Stdout) {
-			return originError(errNoGitRepository, opts.View.Locale)
-		}
-		if !confirmDemo(os.Stdin, os.Stdout, opts.View.Locale) {
-			return nil
-		}
-	} else if err != nil {
+	if err != nil {
 		return err
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
@@ -154,31 +152,34 @@ func parseArgs(args []string) (reviewui.Options, error) {
 		switch command {
 		case "help":
 			return opts, flag.ErrHelp
-		case "github", "demo":
+		case "github", "prs":
 		default:
+			if review.DemoEnabled && command == "demo" {
+				break
+			}
 			return opts, fmt.Errorf("unknown command %q (try ghatop --help)", command)
 		}
 	}
-	view, configErr := configuredView(opts.ConfigPath)
-	opts.View = view
+	opts.View = review.DefaultView()
+	opts.View.Locale = systemLanguage()
+	configErr := opts.ApplyStartupConfig()
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	mouse := flags.Bool("mouse", true, "enable mouse controls")
 	flags.StringVar(&opts.View.Locale, "lang", opts.View.Locale, "display language")
-	flags.StringVar(&opts.Theme, "theme", "", "inherit the terminal theme or use the built-in dark theme")
-	flags.StringVar(&opts.ThemeFile, "theme-file", "", "load color overrides from a YAML file")
 	var repo string
 	scope := "all"
 	if command == "github" {
 		scope = "requested"
 	}
-	if command != "demo" {
+	demo := review.DemoEnabled && command == "demo"
+	if !demo {
 		flags.StringVar(&repo, "repo", "", "GitHub owner/repo")
 		flags.StringVar(&scope, "scope", scope, "requested or all")
 		flags.StringVar(&opts.Agent, "agent", "", "Herdr target session or auto for worktree routing")
 		flags.StringVar(&opts.AgentCommand, "agent-command", "", "executable receiving a JSON report on stdin")
 		flags.DurationVar(&opts.WatchCI, "watch-ci", 0, "poll CI and report new failures after the first scan")
-		flags.DurationVar(&opts.RefreshInterval, "refresh", 30*time.Second, "refresh a GitHub view without sending notifications")
+		flags.DurationVar(&opts.RefreshInterval, "refresh", opts.RefreshInterval, "use a fixed refresh interval (at least 5s) or 0 for manual refresh")
 	}
 	if err := flags.Parse(args); err != nil {
 		return opts, err
@@ -189,10 +190,10 @@ func parseArgs(args []string) (reviewui.Options, error) {
 	if configErr != nil {
 		return opts, configErr
 	}
-	if err := opts.View.Validate(); err != nil {
+	if err := opts.View.ValidateDisplay(); err != nil {
 		return opts, err
 	}
-	repoProvided, requiresRepo := false, command == "github"
+	repoProvided := false
 	var agentSet, commandSet bool
 	flags.Visit(func(f *flag.Flag) {
 		switch f.Name {
@@ -201,14 +202,16 @@ func parseArgs(args []string) (reviewui.Options, error) {
 		case "repo":
 			repoProvided = true
 		case "agent":
-			agentSet, requiresRepo = true, true
+			agentSet = true
 		case "agent-command":
-			commandSet, requiresRepo = true, true
-		case "scope", "watch-ci", "refresh":
-			requiresRepo = true
+			commandSet = true
+		case "refresh":
+			opts.Adaptive = false
 		}
 	})
-	if command == "demo" {
+	if demo {
+		opts.View.Source = "demo"
+		opts.Adaptive, opts.RefreshInterval = false, 0
 		return opts, nil
 	}
 	if agentSet && commandSet {
@@ -220,35 +223,13 @@ func parseArgs(args []string) (reviewui.Options, error) {
 	if !repoProvided {
 		var err error
 		repo, err = detectGitHubOrigin()
-		if errors.Is(err, errNoGitRepository) && !requiresRepo {
-			opts.RefreshInterval = 0
-			return opts, errOfferDemo
-		}
 		if err != nil {
 			return opts, originError(err, opts.View.Locale)
 		}
 	}
 	opts.View.Source, opts.View.Repo, opts.View.Scope = "github", repo, scope
 	opts.View.Filter = review.All
+	opts.StartOnPRs = command == "prs" || command == "github" || scope == "requested"
 	opts.RememberView = true
 	return opts, opts.View.Validate()
-}
-
-var errOfferDemo = errors.New("outside Git: offer demo")
-
-func confirmDemo(in io.Reader, out io.Writer, lang string) bool {
-	if lang == "ja" {
-		fmt.Fprint(out, "Gitリポジトリではありません。デモを開きますか？ (y/N): ")
-	} else {
-		fmt.Fprint(out, "Not in a Git repository. Open the demo? (y/N): ")
-	}
-	answer, err := bufio.NewReader(in).ReadString('\n')
-	if err != nil {
-		return false
-	}
-	switch strings.ToLower(strings.TrimSpace(answer)) {
-	case "y", "yes":
-		return true
-	}
-	return false
 }

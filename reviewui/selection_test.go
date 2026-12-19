@@ -130,7 +130,7 @@ func TestNoDetailWhenNoResults(t *testing.T) {
 	for _, k := range "/nobody\r" {
 		a.handleKey(t.Context(), k, nil, nil)
 	}
-	for _, key := range []rune{'l', term.Right, '\r', '\n', '\t', '1', '2', '3', '4', nextPageTab, previousPageTab, toggleGraph, toggleReplay, toggleBooth, 'K'} {
+	for _, key := range []rune{'l', term.Right, '\r', '\n', '\t', '1', '2', '3', '4', nextPageTab, previousPageTab, toggleGraph, toggleReplay, 'K'} {
 		a.handleViewKey(key, nil)
 		if a.selected != 0 || a.detailFocus || a.jobLog != nil || a.titleOpen {
 			t.Fatalf("opened empty details via %d", key)

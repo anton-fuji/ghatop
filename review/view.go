@@ -39,19 +39,31 @@ type View struct {
 }
 
 func DefaultView() View {
-	return View{Locale: "ja", Source: "demo", Filter: Failing, Details: []Field{CI, Branches}}
+	return View{Locale: "ja", Filter: Failing, Details: []Field{CI, Branches}}
 }
 
-func (v View) Validate() error {
+func (v View) IsDemo() bool {
+	return DemoEnabled && v.Source == "demo"
+}
+
+// ValidateDisplay checks settings that can be loaded before selecting a source.
+func (v View) ValidateDisplay() error {
 	if v.Locale != "ja" && v.Locale != "en" {
 		return fmt.Errorf("unknown locale %q", v.Locale)
 	}
-	switch v.Source {
-	case "demo":
+	return validateLayout(v.Filter, v.Details)
+}
+
+func (v View) Validate() error {
+	if err := v.ValidateDisplay(); err != nil {
+		return err
+	}
+	switch {
+	case v.IsDemo():
 		if v.Repo != "" || v.Scope != "" {
 			return errors.New("demo source does not take a repo or scope")
 		}
-	case "github":
+	case v.Source == "github":
 		owner, repo, ok := strings.Cut(v.Repo, "/")
 		if !ok || !validName(owner) || !validName(repo) {
 			return errors.New("GitHub source requires owner/repo")
@@ -64,7 +76,7 @@ func (v View) Validate() error {
 			return fmt.Errorf("invalid custom source %q", v.Source)
 		}
 	}
-	return validateLayout(v.Filter, v.Details)
+	return nil
 }
 
 func validName(s string) bool {

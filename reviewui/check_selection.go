@@ -6,12 +6,79 @@ import (
 	"github.com/anton-fuji/ghatop/review"
 )
 
+type checkState struct {
+	workflowIndex  int
+	workflowChosen bool
+	runReplaced    bool
+	checkChoice    string
+	revealCheck    bool
+	checksTop      int
+	graphTop       int
+	historyTop     int
+	replay         replayState
+}
+
+// Pick once, before the first visit. Subsequent visits respect manual selection
+// and refresh keeps tracking the same run even after it turns green.
+func (a *app) chooseInitialWorkflow() {
+	if a.workflowChosen || a.runReplaced {
+		return
+	}
+	pr, _ := a.selectedPR()
+	runs := pr.WorkflowRuns()
+	if len(runs) == 0 {
+		return
+	}
+	a.workflowChosen = true
+	for i, run := range runs {
+		if slices.ContainsFunc(run.Jobs, func(j review.Job) bool { return j.State == review.Failing }) {
+			a.workflowIndex = i
+			return
+		}
+	}
+}
+
+func (a *app) retainWorkflow(previous review.Workflow) {
+	pr, _ := a.selectedPR()
+	for index, workflow := range pr.WorkflowRuns() {
+		if previous.RunID == workflow.RunID && (previous.RunID != 0 || previous.Name == workflow.Name) {
+			a.workflowIndex = index
+			return
+		}
+	}
+	a.checkState = checkState{workflowChosen: a.workflowChosen, runReplaced: true}
+}
+
+func (a *app) cycleWorkflow(key rune) {
+	_, index, count := a.currentWorkflow()
+	switch count {
+	case 0:
+		return
+	case 1:
+		a.workflowChosen = true
+		a.runReplaced = false
+		return
+	}
+	step := 1
+	if key == '[' {
+		step = -1
+	}
+	a.local = detailSearch{}
+	a.checkState = checkState{
+		workflowChosen: true,
+		workflowIndex:  (index + step + count) % count,
+	}
+}
+
 func (a *app) canOpenJobLog() bool {
 	return a.detailFocus && a.tab == checksTab && (a.checkView == summaryPane || a.checkView == graphPane)
 }
 
 func (a *app) hasCheckJobs() bool {
 	workflow, _, _, _, _ := a.displayWorkflow()
+	if a.local.query != "" {
+		return a.chosenCheckID(workflow) != ""
+	}
 	return len(a.checkJobs(workflow)) > 0
 }
 
@@ -21,7 +88,7 @@ type checkJob struct {
 }
 
 func (a *app) checkJobs(workflow review.Workflow) []checkJob {
-	if a.runReplaced || (a.View.Source != "github" && a.View.Source != "demo") {
+	if a.runReplaced || (a.View.Source != "github" && !a.View.IsDemo()) {
 		return nil
 	}
 	pr, ok := a.selectedPR()
@@ -45,10 +112,17 @@ func (a *app) checkJobs(workflow review.Workflow) []checkJob {
 }
 
 func (a *app) chosenCheckJob(jobs []checkJob) (int, int) {
-	if a.checkChoice != "" {
+	choice := a.checkChoice
+	if a.local.query != "" && a.canOpenJobLog() && a.jobLog == nil {
+		choice = a.local.failure
+		if choice == "" || a.local.index < 0 {
+			return -1, -1
+		}
+	}
+	if choice != "" {
 		for index, job := range jobs {
 			if member := slices.IndexFunc(job.failures, func(f review.CIFailure) bool {
-				return f.Key() == a.checkChoice
+				return f.Key() == choice
 			}); member >= 0 {
 				return index, member
 			}
@@ -59,7 +133,7 @@ func (a *app) chosenCheckJob(jobs []checkJob) (int, int) {
 }
 
 func (a *app) checkChoiceLost() bool {
-	if a.checkChoice == "" || a.runReplaced {
+	if a.checkChoice == "" || a.runReplaced || a.local.query != "" {
 		return false
 	}
 	workflow, _, _, _, _ := a.displayWorkflow()
@@ -93,6 +167,7 @@ func (a *app) moveCheckJob(key rune) {
 			index = 0
 		}
 	}
+	a.local = detailSearch{}
 	a.checkChoice = jobs[(index+step+len(jobs))%len(jobs)].failures[0].Key()
 	a.revealCheck = true
 	a.status = message{}
@@ -113,11 +188,15 @@ func (a *app) openJobLog() {
 	index, member := a.chosenCheckJob(jobs)
 	if index < 0 {
 		a.status = selectAnotherJob
+		if a.local.query != "" {
+			a.status = message{"該当する失敗ログなし", "No matching failure log"}
+		}
 		return
 	}
 	a.checkChoice = jobs[index].failures[member].Key()
 	a.prReplaced = false
 	pr, _ := a.selectedPR()
-	a.jobLog = &jobLogView{pr: pr, workflow: workflow, targets: jobs[index].failures, index: member, match: -1}
+	a.enterLog(jobs[index].failures, member)
+	a.jobLog.pr, a.jobLog.workflow = pr, workflow
 	a.status = message{}
 }

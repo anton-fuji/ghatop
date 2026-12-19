@@ -95,7 +95,7 @@ func drawChangeStats(c *screen.Canvas, x, y, width int, stats *changeStats, labe
 
 // The status line may contain a refresh time or a warning. Keep it intact.
 func drawDetailBorder(c *screen.Canvas, w, h int) {
-	border := style(rule, base, false)
+	border := style(link, base, false)
 	c.Text(0, 1, 2, " ╭", border)
 	c.Text(w-2, 1, 2, "╮ ", border)
 	c.Text(0, h-2, 2, " ╰", border)

@@ -56,13 +56,17 @@ func (l *eventLoop) acceptRefresh(ctx context.Context, result fetchResult) {
 	a.loading = false
 	a.refreshFailed = result.err != nil
 	a.refreshIssue = describeRefreshIssue(result.err)
-	a.poll.finish(time.Now(), a.pollInterval(), result.err)
+	if !a.viewingActions() || a.WatchCI > 0 {
+		a.scheduleSync(time.Now(), result.err)
+	} else if result.err != nil {
+		a.poll.throttle(time.Now(), result.err)
+	}
 	if a.poll.limited(time.Now()) {
 		l.page.cancel()
 	}
 	if result.err != nil {
 		l.fullNext = true
-		a.status = a.refreshIssue.retry(a.lastRefresh.IsZero())
+		a.status = a.refreshRemedy()
 		return
 	}
 	l.fullNext = result.fullNext

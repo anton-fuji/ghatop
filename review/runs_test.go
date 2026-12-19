@@ -103,3 +103,21 @@ func TestActionsIdentity(t *testing.T) {
 		}
 	}
 }
+
+func TestRunIdentityLabels(t *testing.T) {
+	view := runFixture(t, `
+run='{"id":17,"run_number":182,"name":"CI","display_title":"Fix: \u001b[31munsafe\u001b[0m","head_sha":"a34f812bc"}'
+case "$2" in
+ "repos/team/project/actions/runs?per_page=30") printf '{"workflow_runs":[%s]}' "$run";;
+ "repos/team/project/actions/runs/17") printf '%s' "$run";;
+ *) exit 64;;
+esac`)
+	runs, err := RecentRuns(t.Context(), view)
+	if err != nil || len(runs) != 1 {
+		t.Fatalf("runs %+v: %v", runs, err)
+	}
+	run, err := LoadRepositoryRun(t.Context(), view, 17)
+	if err != nil || runs[0] != run || run.Number != 182 || run.Title != "Fix: unsafe" || run.HeadSHA != "a34f812bc" {
+		t.Fatalf("run %+v list %+v: %v", run, runs, err)
+	}
+}

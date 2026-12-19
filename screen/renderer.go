@@ -1,16 +1,17 @@
 package screen
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"maps"
 	"slices"
-	"strings"
 )
 
 // Renderer writes only rows that changed since the last successful draw.
 type Renderer struct {
 	out           io.Writer
+	output        bytes.Buffer
 	width, height int
 	previous      []cell
 	palette       map[int]RGB
@@ -38,7 +39,8 @@ func NewRendererWithMappedPalette(out io.Writer, mapStyle func(Style) Style, pal
 
 func (r *Renderer) Draw(c *Canvas) error {
 	reset := r.width != c.w || r.height != c.h
-	var output strings.Builder
+	output := &r.output
+	output.Reset()
 	if reset {
 		output.WriteString("\x1b[0m\x1b[2J")
 	}
@@ -48,7 +50,7 @@ func (r *Renderer) Draw(c *Canvas) error {
 		if !reset && slices.Equal(row, r.previous[start:end]) {
 			continue
 		}
-		fmt.Fprintf(&output, "\x1b[%d;1H\x1b[0m", y+1)
+		fmt.Fprintf(output, "\x1b[%d;1H\x1b[0m", y+1)
 		style, encoded := Style{}, Style{}
 		for _, entry := range row {
 			if entry.tail {
@@ -61,7 +63,7 @@ func (r *Renderer) Draw(c *Canvas) error {
 					mapped = r.mapStyle(style)
 				}
 				if mapped != encoded {
-					r.writeStyle(&output, mapped)
+					r.writeStyle(output, mapped)
 					encoded = mapped
 				}
 			}
@@ -74,8 +76,8 @@ func (r *Renderer) Draw(c *Canvas) error {
 		output.WriteString("\x1b[0m")
 	}
 	if output.Len() > 0 {
-		data := output.String()
-		n, err := io.WriteString(r.out, data)
+		data := output.Bytes()
+		n, err := r.out.Write(data)
 		if err != nil || n != len(data) {
 			r.width, r.height = -1, -1
 			if err == nil {
@@ -85,11 +87,16 @@ func (r *Renderer) Draw(c *Canvas) error {
 		}
 	}
 	r.width, r.height = c.w, c.h
-	r.previous = append(r.previous[:0], c.cells...)
+	if reset {
+		// Release references to hidden rows after shrinking the terminal.
+		r.previous = slices.Clone(c.cells)
+	} else if output.Len() > 0 {
+		copy(r.previous, c.cells)
+	}
 	return nil
 }
 
-func (r *Renderer) writeStyle(out *strings.Builder, style Style) {
+func (r *Renderer) writeStyle(out *bytes.Buffer, style Style) {
 	out.WriteString("\x1b[0")
 	if style.Bold {
 		out.WriteString(";1")
@@ -99,7 +106,7 @@ func (r *Renderer) writeStyle(out *strings.Builder, style Style) {
 	out.WriteByte('m')
 }
 
-func (r *Renderer) writeColor(out *strings.Builder, channel, color int) {
+func (r *Renderer) writeColor(out *bytes.Buffer, channel, color int) {
 	if color < 1 {
 		return
 	}

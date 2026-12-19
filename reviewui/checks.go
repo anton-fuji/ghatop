@@ -19,61 +19,6 @@ func (a *app) currentWorkflow() (review.Workflow, int, int) {
 	return review.Workflow{}, 0, 0
 }
 
-// Pick once, before the first visit. Subsequent visits respect manual selection
-// and refresh keeps tracking the same run even after it turns green.
-func (a *app) chooseInitialWorkflow() {
-	if a.workflowChosen || a.runReplaced {
-		return
-	}
-	pr, _ := a.selectedPR()
-	runs := pr.WorkflowRuns()
-	if len(runs) == 0 {
-		return
-	}
-	a.workflowChosen = true
-	for i, run := range runs {
-		if slices.ContainsFunc(run.Jobs, func(j review.Job) bool { return j.State == review.Failing }) {
-			a.workflowIndex = i
-			return
-		}
-	}
-}
-
-func (a *app) retainWorkflow(previous review.Workflow) {
-	pr, _ := a.selectedPR()
-	for index, workflow := range pr.WorkflowRuns() {
-		if previous.RunID == workflow.RunID && (previous.RunID != 0 || previous.Name == workflow.Name) {
-			a.workflowIndex = index
-			return
-		}
-	}
-	a.replay = replayState{}
-	a.workflowIndex, a.graphTop, a.checksTop, a.boothTop = 0, 0, 0, 0
-	a.checkChoice, a.revealCheck = "", false
-	a.historyTop = 0
-	a.runReplaced = true
-}
-
-func (a *app) cycleWorkflow(key rune) {
-	_, index, count := a.currentWorkflow()
-	if count > 0 {
-		a.workflowChosen = true
-		a.runReplaced = false
-	}
-	if count < 2 {
-		return
-	}
-	change := 1
-	if key == '[' {
-		change = count - 1
-	}
-	a.replay = replayState{}
-	a.workflowIndex = (index + change) % count
-	a.historyTop = 0
-	a.graphTop, a.checksTop, a.boothTop = 0, 0, 0
-	a.checkChoice, a.revealCheck = "", false
-}
-
 func (a *app) displayWorkflow() (review.Workflow, int, int, pageData, bool) {
 	workflow, index, total := a.currentWorkflow()
 	result, loaded := a.pages[pageKey{tab: checksTab, pr: a.selected, run: workflow.RunID}]
@@ -145,15 +90,25 @@ func (a *app) drawChecks(c *screen.Canvas, x, y, width, height int) {
 		indicator = a.drawWorkflow(c, x, y+1, width, height-1, workflow, notice)
 	default:
 		top := &a.checksTop
-		var lines []detailLine
-		if a.checkView == boothPane {
-			top, lines = &a.boothTop, a.boothLines(workflow, width-4)
-		} else {
-			lines = a.checkLines(workflow, width-4)
-			if a.revealCheck {
-				if row := slices.IndexFunc(lines, func(line detailLine) bool { return line.selected }); row >= 0 {
-					revealRow(top, row, height-1)
+		lines := a.checkLines(workflow, width-4)
+		if a.local.query != "" {
+			a.revealSearchJob(workflow, top, height-1, width)
+		}
+		selected := a.chosenCheckID(workflow)
+		if selected != "" {
+			for i := range lines {
+				if lines[i].jobID == selected {
+					lines[i].selected = true
+					if a.detailFocus {
+						lines[i].action = a.label(openLogHint)
+					}
+					break
 				}
+			}
+		}
+		if a.revealCheck {
+			if row := slices.IndexFunc(lines, func(line detailLine) bool { return line.selected }); row >= 0 {
+				revealRow(top, row, height-1)
 			}
 		}
 		if notice.text != "" {
@@ -200,16 +155,12 @@ func (a *app) checkLines(workflow review.Workflow, width int) []detailLine {
 	}
 
 	lines := []detailLine{{text: a.workflowSummary(jobs, width), fg: muted}}
-	selected := a.chosenCheckID(workflow)
 	for _, job := range jobs {
+		a.local.add(len(lines), job.Name, job.ID)
 		line := detailLine{
 			jobID: job.ID, text: job.Name, fg: ink, bold: job.State == review.Failing,
 			mark: job.State, outcome: job.Outcome, job: true, changed: a.jobChanged(job),
 			running: a.runningJob(job), previous: a.previousMark(job),
-			selected: selected != "" && job.ID == selected,
-		}
-		if line.selected && a.detailFocus {
-			line.action = a.label(openLogHint)
 		}
 		deps := dependencyNames(job.Needs, names)
 		if len(deps) == 0 {
@@ -273,7 +224,7 @@ func (a *app) dependencyNotice(workflow review.Workflow, result pageData, loaded
 	case workflow.HasGraph:
 		return detailLine{}
 	case loaded && result.err != nil:
-		return detailLine{text: a.tr("r 依存関係を再取得", "r Retry dependencies"), fg: yellow}
+		return detailLine{text: a.bind.prs.hints(a.tr("r 依存関係を再取得", "r Retry dependencies")), fg: yellow}
 	case workflow.RunID > 0 && a.View.Source == "github":
 		return detailLine{text: a.tr("依存関係を読み込み中", "Loading dependencies"), fg: muted}
 	default:

@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/anton-fuji/ghatop/review"
 )
 
 func TestZoomRestoresViewport(t *testing.T) {
@@ -71,22 +73,22 @@ func TestZoomClickAndSearch(t *testing.T) {
 	}
 }
 
-func TestLiveRequiresSuccessfulPolling(t *testing.T) {
+func TestSyncRequiresSuccessfulPolling(t *testing.T) {
 	a := demoDashboard(t, "en", 120, 28)
 	a.View.Source = "github"
 	a.View.Repo = "team/repo"
 	a.RefreshInterval = 30 * time.Second
-	live := func() bool { return strings.Contains(dashboardText(t, a), "● LIVE") }
-	if live() {
-		t.Fatal("live before initial refresh")
+	synced := func() bool { return strings.Contains(dashboardText(t, a), "SYNC") }
+	if synced() {
+		t.Fatal("sync before initial refresh")
 	}
 	a.lastRefresh = time.Now()
-	if !live() {
-		t.Fatal("missing live indicator")
+	if !synced() {
+		t.Fatal("missing sync indicator")
 	}
 	a.refreshFailed = true
-	if live() {
-		t.Fatal("live after failed refresh")
+	if synced() {
+		t.Fatal("sync after failed refresh")
 	}
 }
 
@@ -104,6 +106,47 @@ func TestZoomShortcutAtSplitWidth(t *testing.T) {
 			if a.zoomList() != (i == 0) {
 				t.Fatalf("%s: missing zoom shortcut on click %d", lang, i+1)
 			}
+		}
+	}
+}
+
+func TestLogZoomRestoresParent(t *testing.T) {
+	for _, initial := range []bool{false, true} {
+		a := demoDashboard(t, "en", 120, 28)
+		if initial {
+			a.toggleZoom()
+		}
+		initialZoom := a.zoom
+		a.openRunLog(review.Check{RunID: 10, JobID: 20})
+		if a.zoom.active {
+			t.Fatal("Actions log inherited PR zoom")
+		}
+		a.toggleZoom()
+		a.handleJobLogKey('h')
+		if a.zoom != initialZoom || !a.runs.open {
+			t.Fatal("Actions log leaked zoom to PRs")
+		}
+		a.runs.open = false
+		if initial {
+			a.toggleZoom()
+		}
+		detailPress(t, a, "4")
+		if initial {
+			a.toggleZoom()
+		}
+		a.frame()
+		parent := a.zoom
+		detailPress(t, a, "\rzgd")
+		if a.zoom.active || a.jobLog.original == nil {
+			t.Fatal("comparison inherited zoom")
+		}
+		detailPress(t, a, "h")
+		if !a.zoom.active {
+			t.Fatal("comparison did not restore zoomed log")
+		}
+		detailPress(t, a, "h")
+		if a.zoom != parent || a.jobLog != nil {
+			t.Fatal("log did not restore checks")
 		}
 	}
 }

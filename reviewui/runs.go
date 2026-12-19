@@ -2,138 +2,30 @@ package reviewui
 
 import (
 	"context"
-	"slices"
-	"strings"
 	"time"
-	"unicode"
 
+	"github.com/anton-fuji/ghatop/internal/actionsview"
 	"github.com/anton-fuji/ghatop/review"
 )
 
-type runsResult struct {
-	parent *review.RepositoryRun
-	rows   []review.RepositoryRun
-	jobs   []review.RepositoryJob
-	err    error
-}
-
-// The run list stays pinned while drilling into a job and its log.
 type runsState struct {
-	op                operation
-	open, initialized bool
-	actionList
-	parent  *actionList
-	pending <-chan runsResult
-	cancel  context.CancelFunc
+	actionsview.Model
+	cursor                  int
+	lastAttempt, retryAfter time.Time
+	op                      operation
+	open                    bool
+	pending                 <-chan actionsview.Result
+	cancel                  context.CancelFunc
 }
 
-type actionRow struct {
-	workflowID                              int64
-	attempt                                 int
-	id                                      int64
-	name, branch, event, status, conclusion string
-	created                                 time.Time
-	duration                                func(time.Time) time.Duration
-	state                                   review.Filter
-}
-
-type actionList struct {
-	all, rows     []actionRow
-	index         int
-	missing       bool
-	err           error
-	query         string
-	editing       bool
-	originalQuery string
-	originalID    int64
-}
-
-func (l *actionList) selected() (actionRow, bool) {
-	if l.missing || l.index >= len(l.rows) {
-		return actionRow{}, false
+// Start the repository request independently of the PR list. PR access
+// and Actions access can differ, and a large PR list may take much longer.
+func (a *app) startRuns(ctx context.Context) {
+	if a.StartOnPRs || a.View.Scope != "all" || a.View.Source != "github" || a.Sources["github"] != nil {
+		return
 	}
-	return l.rows[l.index], true
-}
-
-var actionAliases = map[string]string{
-	"success": "成功", "failure": "失敗", "cancelled": "キャンセル", "skipped": "スキップ",
-	"in_progress": "実行中", "queued": "待機中", "timed_out": "タイムアウト",
-}
-
-func (row actionRow) matches(terms []string) bool {
-	if len(terms) == 0 {
-		return true
-	}
-	result := row.conclusion
-	if result == "" {
-		result = row.status
-	}
-	name, branch := strings.ToLower(row.name), strings.ToLower(row.branch)
-	status := strings.ToLower(result + " " + actionAliases[result])
-	event := strings.ToLower(row.event)
-	for _, term := range terms {
-		field, value, qualified := strings.Cut(term, ":")
-		if !qualified {
-			field = ""
-		}
-		switch field {
-		case "workflow", "job":
-			if !strings.Contains(name, value) {
-				return false
-			}
-		case "branch":
-			if !strings.Contains(branch, value) {
-				return false
-			}
-		case "status":
-			if !strings.Contains(status, value) {
-				return false
-			}
-		default:
-			if !strings.Contains(name, term) && !strings.Contains(branch, term) && !strings.Contains(status, term) && !strings.Contains(event, term) {
-				return false
-			}
-		}
-	}
-	return true
-}
-
-// A refresh may hide a row through a changed conclusion or the 30-run limit.
-// Never silently retarget an action to the replacement row.
-func (l *actionList) filter(id int64, refresh bool) {
-	terms := strings.Fields(strings.ToLower(l.query))
-	l.rows = l.rows[:0]
-	l.index = 0
-	found := false
-	for _, row := range l.all {
-		if !row.matches(terms) {
-			continue
-		}
-		if row.id == id {
-			l.index = len(l.rows)
-			found = true
-		}
-		l.rows = append(l.rows, row)
-	}
-	if refresh && id != 0 && !found {
-		l.missing = true
-	}
-}
-
-// Defer the empty-repository fallback while a startup prompt or help is in use.
-func (a *app) openInitialRuns() bool {
-	if a.runs.initialized || a.View.Source != "github" || a.Sources["github"] != nil || a.lastRefresh.IsZero() {
-		return false
-	}
-	if a.View.Scope != "all" || len(a.prs) > 0 {
-		a.runs.initialized = true
-		return false
-	}
-	if a.prompt != noPrompt || a.helpOpen || a.quota.open || a.panel.kind != 0 {
-		return false
-	}
-	a.runs.initialized, a.runs.open = true, true
-	return true
+	a.runs.open = true
+	a.refreshRuns(ctx)
 }
 
 func (s *runsState) stop() {
@@ -144,119 +36,71 @@ func (s *runsState) stop() {
 	s.pending = nil
 }
 
-func (a *app) refreshRuns(ctx context.Context) {
+func (a *app) canRefreshRuns(now time.Time) bool {
 	s := &a.runs
-	if (s.op.stage != opClosed && s.op.stage != opResult) || a.View.Source != "github" || a.Sources["github"] != nil || s.pending != nil || a.poll.limited(time.Now()) {
+	return (s.op.stage == opClosed || s.op.stage == opResult) && a.View.Source == "github" && a.Sources["github"] == nil && s.pending == nil && !a.poll.limited(now)
+}
+
+func (a *app) refreshRuns(ctx context.Context) {
+	if !a.canRefreshRuns(time.Now()) {
 		return
 	}
-	var parent actionRow
-	if s.parent != nil {
-		parent = s.parent.rows[s.parent.index]
+	s := &a.runs
+	var parent actionsview.Row
+	if run := s.Parent(); run != nil {
+		parent = *run
 	}
-	ch := make(chan runsResult, 1)
+	ch := make(chan actionsview.Result, 1)
 	req, cancel := context.WithTimeout(ctx, 30*time.Second)
 	s.pending, s.cancel = ch, cancel
+	if a.WatchCI == 0 {
+		a.poll.next = time.Time{}
+	}
 	view := a.View
 	go func() {
 		defer cancel()
-		var result runsResult
-		if parent.id != 0 {
-			result = refreshJobList(req, view, parent)
-		} else {
-			result.rows, result.err = review.RecentRuns(req, view)
-		}
-		ch <- result
+		ch <- actionsview.Load(req, view, parent)
 	}()
 }
 
-// Avoid a second API call on every tick. Refresh the parent when all jobs
-// finish or a newer attempt appears. Only the run API can confirm completion.
-func refreshJobList(ctx context.Context, view review.View, parent actionRow) runsResult {
-	jobs, err := review.LoadRunJobs(ctx, view, parent.id)
-	result := runsResult{jobs: jobs, err: err}
-	if err != nil || len(jobs) == 0 {
-		return result
+func (a *app) acceptRuns(result actionsview.Result) {
+	a.runs.stop()
+	a.runs.Apply(result)
+	now := time.Now()
+	a.runs.lastAttempt = now
+	a.runs.retryAfter = time.Time{}
+	if a.runs.Err == nil {
+		a.syncState.runsUpdated = now
 	}
-	complete, newer := true, false
-	for _, job := range jobs {
-		complete = complete && job.Status == "completed"
-		newer = newer || job.Attempt > parent.attempt
+	if a.WatchCI == 0 && a.runs.open {
+		a.scheduleSync(now, a.runs.Err)
+	} else if a.runs.Err != nil {
+		a.poll.throttle(now, a.runs.Err)
+		a.runs.retryAfter = now.Add(2 * a.RefreshInterval)
 	}
-	if newer || (complete && parent.status != "completed") {
-		run, err := review.LoadRepositoryRun(ctx, view, parent.id)
-		if err != nil {
-			return runsResult{err: err}
-		}
-		result.parent = &run
-	}
-	return result
 }
 
-func runRow(r review.RepositoryRun) actionRow {
-	return actionRow{id: r.ID, workflowID: r.WorkflowID, attempt: r.Attempt, name: r.Name, branch: r.Branch, event: r.Event, status: r.Status, conclusion: r.Conclusion, created: r.Created, duration: r.Duration, state: r.State()}
-}
-
-func (a *app) acceptRuns(result runsResult) {
+func (a *app) searchKey(key rune) {
 	s := &a.runs
-	s.stop()
-	s.err = result.err
-	if s.err != nil {
-		a.poll.throttle(time.Now(), s.err)
-		return
-	}
-	if r := result.parent; r != nil {
-		if s.parent == nil {
-			s.err = review.ErrActionChanged
-			return
-		}
-		parent, ok := s.parent.selected()
-		if !ok || parent.id != r.ID {
-			s.err = review.ErrActionChanged
-			return
-		}
-		s.parent.rows[s.parent.index] = runRow(*r)
-		for i, row := range s.parent.all {
-			if row.id == r.ID {
-				s.parent.all[i] = runRow(*r)
-				break
-			}
-		}
-	}
-	old, _ := s.selected()
-	s.all = s.all[:0]
-	for _, r := range result.rows {
-		s.all = append(s.all, runRow(r))
-	}
-	for _, j := range result.jobs {
-		s.all = append(s.all, actionRow{id: j.ID, name: j.Name, status: j.Status, conclusion: j.Conclusion, created: j.Created, duration: j.Duration, state: j.State()})
-	}
-	s.filter(old.id, true)
-}
-
-func (l *actionList) searchKey(key rune) {
+	h := a.searchHistory()
 	switch key {
 	case 27:
-		l.editing = false
-		l.query = l.originalQuery
-		l.filter(l.originalID, true)
-		return
+		s.EndSearch(true)
 	case '\r', '\n':
-		l.editing = false
-		return
-	case 21:
-		l.query = ""
-	case 8, 127:
-		if l.query != "" {
-			r := []rune(l.query)
-			l.query = string(r[:len(r)-1])
-		}
+		h.save(s.Query)
+		s.EndSearch(false)
 	default:
-		if !unicode.IsPrint(key) || len(l.query) >= 500 {
+		if v, ok := h.recall(key, s.Query); ok {
+			s.SetQuery(v)
+			s.cursor = len([]rune(v))
 			return
 		}
-		l.query += string(key)
+		text := []rune(s.Query)
+		editLine(&text, &s.cursor, key, 500)
+		if string(text) != s.Query {
+			s.SetQuery(string(text))
+		}
 	}
-	l.filter(l.originalID, false)
 }
 
 func (a *app) runsKey(ctx context.Context, key rune) bool {
@@ -265,17 +109,45 @@ func (a *app) runsKey(ctx context.Context, key rune) bool {
 		a.operationKey(ctx, key)
 		return false
 	}
-	if s.editing {
-		s.searchKey(key)
+	if s.Editing {
+		a.searchKey(key)
 		return false
 	}
-	if key != 27 {
-		key = a.normalKey(key)
+	if a.prompt == commandPrompt {
+		var execute bool
+		key, execute = a.dispatchCommand(key)
+		if !execute {
+			return false
+		}
 	} else {
-		a.prefix = 0
+		key = a.normalKey(key)
+		if key == 0 {
+			return false
+		}
 	}
-	row, selected := s.selected()
+	row, selected := s.Selected()
 	switch key {
+	case ':', 16:
+		a.openPrompt(commandPrompt, "")
+	case '\t':
+		s.stop()
+		s.Back()
+		s.open = false
+	case showRuns:
+		s.stop()
+		s.Back()
+		a.refreshRuns(ctx)
+	case clearSearch:
+		s.SetQuery("")
+	case toggleSync:
+		a.setSync("toggle")
+	case toggleLanguage:
+		a.toggleLocale()
+	case showAPI:
+		a.quota.open = true
+		a.requestQuota(ctx, true)
+	case showTimeline:
+		a.panel = activityPanel{kind: showTimeline}
 	case 'a':
 		a.beginOperation()
 	case '?':
@@ -283,16 +155,16 @@ func (a *app) runsKey(ctx context.Context, key rune) bool {
 	case 'q':
 		return true
 	case '/':
-		s.editing, s.originalQuery, s.originalID = true, s.query, row.id
+		s.BeginSearch()
+		s.cursor = len([]rune(s.Query))
+		a.searchHistory().offset = 0
 	case 27, 'h':
-		if key == 27 && s.query != "" {
-			s.query = ""
-			s.filter(row.id, false)
+		if key == 27 && s.Query != "" {
+			s.SetQuery("")
 			break
 		}
 		s.stop()
-		if s.parent != nil {
-			s.actionList, s.parent = *s.parent, nil
+		if s.Back() {
 			a.refreshRuns(ctx)
 		} else {
 			s.open = false
@@ -308,27 +180,43 @@ func (a *app) runsKey(ctx context.Context, key rune) bool {
 			break
 		}
 		s.stop()
-		if s.parent == nil {
-			parent := s.actionList
-			s.parent, s.actionList = &parent, actionList{}
+		if run := s.Parent(); run == nil {
+			s.OpenJobs()
 			a.refreshRuns(ctx)
 		} else {
-			run := s.parent.rows[s.parent.index]
-			a.openRunLog(review.Check{RunID: run.id, JobID: row.id, Name: row.name, Workflow: run.name, State: row.state, Outcome: row.conclusion})
+			a.openRunLog(review.Check{RunID: run.ID, JobID: row.ID, Name: row.Name, Workflow: run.Name, State: row.State, Outcome: row.Conclusion})
 		}
 	default:
-		offset := scrollOffset(key, max(1, min(30, a.height-7)))
-		if offset != 0 && len(s.rows) > 0 {
-			if s.missing && offset == 1 {
-				offset = 0
-			}
-			s.index = max(0, min(len(s.rows)-1, s.index+offset))
-			s.missing = false
-		}
+		s.Move(scrollOffset(key, max(1, min(30, a.height-7))))
 	}
 	return false
 }
 
-func (s *runsState) ticking() bool {
-	return s.open && slices.ContainsFunc(s.rows, func(r actionRow) bool { return r.status == "in_progress" })
+func (s *runsState) visibleRange(height int) (int, int) {
+	page := max(0, height-6)
+	start := max(0, min(len(s.Rows)-page, s.Index-page/2))
+	return start, min(len(s.Rows), start+page)
+}
+
+// The clock only redraws local data. It never schedules an API request.
+func (s *runsState) clockDelay(now time.Time, width, height int) time.Duration {
+	if !s.open || height < 9 || width < 22 {
+		return 0
+	}
+	start, end := s.visibleRange(height)
+	var next time.Duration
+	for _, row := range s.Rows[start:end] {
+		if row.Started.IsZero() || (row.Status != "in_progress" && width-6 < actionDateMin) {
+			continue
+		}
+		age := max(0, now.Sub(row.Started))
+		unit := ageUnit(age)
+		if row.Status == "in_progress" {
+			unit = time.Second
+		}
+		if d := unit - age%unit; next == 0 || d < next {
+			next = d
+		}
+	}
+	return next
 }

@@ -136,3 +136,45 @@ func TestThemeUpdateKeepsViewAndRepaints(t *testing.T) {
 		t.Fatal("theme changed navigation state")
 	}
 }
+
+func TestThemeOverrideRecoversAfterInvalidConfig(t *testing.T) {
+	dir := t.TempDir()
+	config, theme := filepath.Join(dir, "config.yaml"), filepath.Join(dir, "style.yaml")
+	writeKeys(t, config, "keybindings: {preset: vim}\n")
+	writeKeys(t, theme, "base: dark\n")
+	synctest.Test(t, func(t *testing.T) {
+		var files themeFiles
+		initial, err := files.prepare(config, theme, "")
+		if err != nil || !initial.keys.vim {
+			t.Fatalf("initial settings: %v", err)
+		}
+		l := eventLoop{app: &app{}}
+		l.applyTheme(initial)
+		updates := files.watch(t.Context(), "", theme)
+		synctest.Wait()
+		save := func(path, body string) {
+			t.Helper()
+			writeKeys(t, path, body)
+			time.Sleep(time.Second)
+			synctest.Wait()
+			select {
+			case update := <-updates:
+				l.applyTheme(update)
+			default:
+				t.Fatalf("no update after writing %s", path)
+			}
+		}
+		save(config, "keybindings: [\n")
+		if !l.app.bind.vim || l.app.Theme != "dark" || l.app.status != themeLoadError {
+			t.Fatal("last valid settings not retained")
+		}
+		save(config, "lang: en\n")
+		if l.app.bind.vim || l.app.status != (message{}) {
+			t.Fatal("valid config failed to restore defaults")
+		}
+		save(theme, "base: light\n")
+		if l.app.Theme != "light" {
+			t.Fatal("lost CLI theme watch")
+		}
+	})
+}

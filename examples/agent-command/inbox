@@ -14,8 +14,10 @@ def select(report):
     selected = []
     for item in failures:
         job = {}
+        if "pr" not in item and not ("run_id" in item and "job_id" in item):
+            raise ValueError("expected a PR or run and job IDs")
         for field in ("pr", "run_id", "job_id"):
-            if field == "pr" or field in item:
+            if field in item:
                 value = item[field]
                 if type(value) is not int or value <= 0:
                     raise ValueError(field)

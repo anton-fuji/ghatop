@@ -15,7 +15,7 @@ func TestAgentCommandFlag(t *testing.T) {
 		{"--repo", "team/project", "--agent-command", "adapter", "--agent="},
 		{"--agent-command", "adapter"},
 	} {
-		if _, err := parseArgs(args); err == nil || err == errOfferDemo {
+		if _, err := parseArgs(args); err == nil {
 			t.Fatalf("accepted invalid flags %v: %v", args, err)
 		}
 	}

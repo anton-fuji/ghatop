@@ -12,6 +12,7 @@ import (
 func mouseApp() *app {
 	view := review.DefaultView()
 	view.Locale = "en"
+	view.Source = "github"
 	a := &app{Options: Options{View: view}, width: 120, height: 28, selected: 1}
 	for i := 1; i <= 4; i++ {
 		pr := review.PR{Number: i, Title: "PR", Checks: []review.Check{

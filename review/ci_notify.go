@@ -42,6 +42,15 @@ func (f CIFailure) Key() string {
 	return fmt.Sprintf("%d:check:%q:%q:%q:%q", f.PRNumber, f.HeadOID, f.Check.Workflow, f.Check.Name, f.Check.URL)
 }
 
+// ReportableFailure excludes cancelled and non-actionable checks from reports.
+func (check Check) ReportableFailure() bool {
+	switch strings.ToUpper(check.Outcome) {
+	case "CANCELLED", "STALE", "ACTION_REQUIRED":
+		return false
+	}
+	return check.State == Failing
+}
+
 // CIFailures selects actionable failures from a PR snapshot, without duplicates.
 func CIFailures(prs []PR) []CIFailure {
 	var failures []CIFailure
@@ -51,11 +60,7 @@ func CIFailures(prs []PR) []CIFailure {
 			continue
 		}
 		for _, check := range pr.Checks {
-			if check.State != Failing {
-				continue
-			}
-			switch strings.ToUpper(check.Outcome) {
-			case "CANCELLED", "STALE", "ACTION_REQUIRED":
+			if !check.ReportableFailure() {
 				continue
 			}
 			failure := CIFailure{PRNumber: pr.Number, HeadOID: pr.HeadOID, Check: check}
@@ -88,7 +93,7 @@ func actionsJobID(runID int64, target string) int64 {
 type ciReportJob struct {
 	BaselineRunID int64  `json:"baseline_run_id,omitempty"`
 	BaselineJobID int64  `json:"baseline_job_id,omitempty"`
-	PR            int    `json:"pr"`
+	PR            int    `json:"pr,omitempty"`
 	HeadOID       string `json:"head_oid,omitempty"`
 	Workflow      string `json:"workflow,omitempty"`
 	Job           string `json:"job"`
